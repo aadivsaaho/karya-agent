@@ -22,3 +22,7 @@
 .hero-grid div{padding-top:18px}.hero-grid div:before{content:"";position:absolute;top:7px;right:12px;width:28px;height:28px;background:url('/diya.svg') center/contain no-repeat;opacity:.26;transition:opacity .35s ease,filter .35s ease;pointer-events:none}.hero-grid div[data-done]:before,.hero-grid div[aria-current="step"]:before{opacity:1;filter:drop-shadow(0 0 7px #fac47788)}.hero-grid div[aria-current="step"]:before{animation:lamp-glow .7s ease-out both}
 @keyframes heritage-enter{from{opacity:0;transform:translateY(-4px)}to{opacity:.45;transform:translateY(0)}}@keyframes lamp-glow{from{opacity:.28;filter:drop-shadow(0 0 0 #fac47700)}to{opacity:1;filter:drop-shadow(0 0 7px #fac47788)}}
 @media(max-width:520px){.hero-arch{inset:12px -4px auto auto;width:260px;height:146px;opacity:.22;animation:none}.hero-grid div{padding:19px 7px 11px}.hero-grid div:before{top:4px;right:5px;width:17px;height:17px}}
+
+.native-phrase{font-family:"Noto Sans Telugu","Nirmala UI",system-ui,sans-serif;letter-spacing:0;font-weight:500}
+.subline+.subline{margin-top:4px}.event span{line-height:1.5}
+@media(max-width:520px){.hero-arch{opacity:.42}.hero-motif{opacity:.24}}

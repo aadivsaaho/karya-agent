@@ -42,14 +42,15 @@ $('#execute').onclick=async()=>{
  catch(e){error(e.message);navigate($('#error'))}
  finally{b.disabled=false;text(b,'Approve & create local artifact →')}
 };
+function eventDescription(e){const m=e.meta||{};const option=id=>run.options.find(x=>x.id===id)?.title||"Selected route";switch(e.kind){case "planned":return m.candidates+" candidate strategies · "+(m.mode==="demo"?"local demo":m.mode==="prism"?"Sarvam planning + optional review":"Sarvam planning");case "approved": return option(m.action)+" · approval recorded";case "failed":return (m.simulated?"Simulated tool failure":"Tool failed")+" · no verified outcome";case "replanned":return "Alternative: "+option(m.recommended)+" · approval required";case "verified":return m.size+" bytes · artifact hash matched";default:return e.kind}}
 function renderTrace(){
  show($('#outcome'));text($('#integrity'),run.valid_chain?'CHAIN VERIFIED':'CHECK FAILED');text($('#head'),run.head);$('#auditDownload').href='/api/audit/'+run.id;
  const receipt=$('#receipt');receipt.replaceChildren();
  if(run.receipt){const d=node('div','success');d.append(node('strong','','Verified local artifact'),node('p','',run.receipt.verification+' · '+run.receipt.bytes+' bytes'));const a=node('a','','Download artifact ↓');a.href=run.receipt.download;d.append(a,node('p','tiny','SHA-256: '+run.receipt.sha256));receipt.append(d)}
  else {const last=run.events.at(-1),rec=last.kind==='replanned'?run.options.find(o=>o.id===last.meta.recommended):null;receipt.append(node('p','warning',rec?'Action failed. Recommended recovery: '+rec.title+'. Review and approve a remaining route.':'No verified artifact produced.'))}
  const trace=$('#trace');trace.replaceChildren();
- run.events.forEach(e=>{const li=node('li','event');li.append(node('b','',String(e.seq).padStart(2,'0')+' · '+e.kind.toUpperCase()),node('span','',JSON.stringify(e.meta)));trace.append(li)});
+ run.events.forEach(e=>{const li=node('li','event');li.append(node('b','',String(e.seq).padStart(2,'0')+' · '+e.kind.toUpperCase()),node('span','',eventDescription(e)));trace.append(li)});
 }
 fetch('/api/status').then(r=>r.json()).then(s=>{if(!s.live_available){mode.options[1].textContent='Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}}).catch(()=>error('Local service unavailable'));
 
-const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;mode.onchange();show($("#strategy"));renderOptions();if(d.events.length>1)renderTrace()}).catch(()=>{});}
+const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;mode.onchange();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace()}).catch(()=>{});}

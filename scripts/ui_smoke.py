@@ -28,6 +28,7 @@ def check_mobile(page):
     expect(page.locator('[data-step="4"]')).to_have_attribute("aria-current","step")
     page.reload()
     expect(page.locator("#receipt")).to_contain_text("Verified local artifact")
+    expect(page.locator('[data-step="4"]')).to_have_attribute("aria-current","step")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), page.evaluate("({width:innerWidth,scroll:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>({tag:e.tagName,class:e.className,right:e.getBoundingClientRect().right}))})")
     with page.expect_download() as dl:
         page.get_by_text("Download artifact").click()

@@ -21,5 +21,6 @@ jobs:
         run: |
           python3 -m pip install --disable-pip-version-check playwright==1.51.0
           python3 -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-core
       - name: Real browser test, no API credits
         run: PYTHONPATH=. python3 scripts/ui_smoke.py
