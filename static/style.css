@@ -16,3 +16,9 @@
 @keyframes motif-arrive{from{opacity:0;transform:rotate(-10deg) scale(.94)}to{opacity:.34;transform:rotate(0) scale(1)}}@keyframes panel-arrive{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes trace-in{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @media(max-width:520px){.hero-motif{inset:12px 0 auto auto;width:195px;opacity:.14;animation:none}.hero:before{opacity:.7}.native-phrase{font-size:16px}.hero-grid div[aria-current="step"]::after{left:7px;right:7px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important;scroll-behavior:auto!important}}
+
+/* Heritage-inspired framing and diya stages; always decorative, not an image of a deity. */
+.hero-arch{position:absolute;z-index:-2;inset:0 -18px auto auto;width:min(80vw,620px);height:min(42vw,320px);background:url('/arch.svg') right top/contain no-repeat;opacity:.45;pointer-events:none;animation:heritage-enter .8s ease-out both}
+.hero-grid div{padding-top:18px}.hero-grid div:before{content:"";position:absolute;top:7px;right:12px;width:28px;height:28px;background:url('/diya.svg') center/contain no-repeat;opacity:.26;transition:opacity .35s ease,filter .35s ease;pointer-events:none}.hero-grid div[data-done]:before,.hero-grid div[aria-current="step"]:before{opacity:1;filter:drop-shadow(0 0 7px #fac47788)}.hero-grid div[aria-current="step"]:before{animation:lamp-glow .7s ease-out both}
+@keyframes heritage-enter{from{opacity:0;transform:translateY(-4px)}to{opacity:.45;transform:translateY(0)}}@keyframes lamp-glow{from{opacity:.28;filter:drop-shadow(0 0 0 #fac47700)}to{opacity:1;filter:drop-shadow(0 0 7px #fac47788)}}
+@media(max-width:520px){.hero-arch{inset:12px -4px auto auto;width:260px;height:146px;opacity:.22;animation:none}.hero-grid div{padding:19px 7px 11px}.hero-grid div:before{top:4px;right:5px;width:17px;height:17px}}

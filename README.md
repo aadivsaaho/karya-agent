@@ -27,6 +27,10 @@ python benchmark.py
 
 The benchmark uses seeded artificial cases. It compares direct greedy selection against two-step chance-tree lookahead. It is **not** a claim of general model accuracy or market superiority. Probabilities in live plans are model estimates, not calibrated on this task. Do not overstate results.
 
+## Design language
+
+KARYA uses original Telugu muggu-inspired radial geometry, restrained architectural framing inspired by Indian stone-carved temple details, and decorative diya progress indicators. The interface uses short transitions and respects reduced-motion system settings. These original illustrations are modern visual inspirations, not reproductions of any specific monument or sacred artwork.
+
 ## Architecture
 - **Model adapter:** candidate outputs bounded and validated; only markdown, checklist, and local draft email tools are allowed. No external messages or other external actions.
 - **Strategic decision engine:** evaluate expected result benefit minus time cost and risk, plus discounted fallback utility in a bounded stochastic tree. The engine additionally stress-tests probability estimates under deterministic ±0.15 perturbations (individual and all-down scenarios) and reports worst tested utility, max regret, and number of top-ranked scenarios. These are hypothetical sensitivities, not measured confidence bounds. This is a chess-inspired expectimax-like planning approach, not a claim to solve arbitrary multi-player games.

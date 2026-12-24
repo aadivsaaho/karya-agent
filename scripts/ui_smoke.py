@@ -1,5 +1,5 @@
 """Browser regression test of KARYA's local UI; no Sarvam requests or real user data."""
-import tempfile, threading
+import tempfile, threading, base64
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from server import make_server
@@ -46,6 +46,12 @@ with tempfile.TemporaryDirectory() as data:
                 check_mobile(page)
                 assert not errors, errors
                 print(f"PASS: {name} ({w}x{h}) plan, approval, recovery, verification, persistence and download")
+                if name == "mobile":
+                    page.evaluate("window.scrollTo(0,0)")
+                    screenshot=page.screenshot(type="jpeg",quality=65,full_page=True,animations="disabled")
+                    if len(screenshot)<180000:
+                        # Synthetic fixture only. Log-based evidence avoids artifact storage fees.
+                        print("KARYA_SYNTHETIC_MOBILE_JPEG="+base64.b64encode(screenshot).decode())
                 page.close()
             browser.close()
     finally:
