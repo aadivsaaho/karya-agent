@@ -7,6 +7,7 @@ from server import make_server
 def check_mobile(page):
     page.goto(base)
     expect(page.locator("h1")).to_contain_text("Act with proof")
+    assert page.locator(".mark").evaluate("(img) => img.complete && img.naturalWidth > 0"), "Brand mark did not load"
     page.locator("#sample").click()
     page.locator("#plan").click()
     expect(page.locator("#cards .option")).to_have_count(3)

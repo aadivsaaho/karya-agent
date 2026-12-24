@@ -1,5 +1,7 @@
 # KARYA — Verifiable Strategic Execution
 
+<img src="static/mark.svg" width="64" alt="KARYA strategic route mark">
+
 An intelligent, approval-driven AI agent that turns human intentions into completed actions. Powered by Sarvam AI.
 
 ## Prototype: intent to artifact

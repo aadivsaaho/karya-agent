@@ -4,3 +4,5 @@
 /* Keep cryptographic evidence and translated strings inside small viewports. */
 .event span,.event b,.subline,.option-top,.metrics,.success,.panel details,code{overflow-wrap:anywhere;word-break:normal;min-width:0}
 .event span{white-space:normal}.option-top>span:first-child{min-width:0;flex:1}.option-top .score{flex-shrink:0}
+
+.mark{display:block;flex:0 0 42px;width:42px;height:42px;padding:0;border:0;background:none;box-shadow:none;border-radius:0}
