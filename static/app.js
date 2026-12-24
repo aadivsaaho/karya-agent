@@ -4,6 +4,9 @@ let run=null,selected=null;
 const mode=$('#mode'),err=$('#error');
 function text(n,v){n.textContent=v}
 function show(n,v=true){n.hidden=!v}
+const reducedMotion=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const navigate=n=>n.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'});
+function stage(n){document.querySelectorAll('[data-step]').forEach(el=>{const i=Number(el.dataset.step);if(i===n)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');if(i<n)el.setAttribute('data-done','');else el.removeAttribute('data-done')})}
 function error(msg){text(err,msg);show(err,!!msg)}
 async function post(path,data){
  const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -15,7 +18,7 @@ mode.onchange=()=>text($('#modeBadge'),mode.value==='prism'?'SARVAM + PRISM':mod
 $('#plan').onclick=async()=>{
  error('');const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}
  const btn=$('#plan');btn.disabled=true;text(btn,'Exploring alternatives…');
- try{run=await post('/api/plan',{goal,mode:mode.value});selected=null;localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);renderOptions();$('#strategy').scrollIntoView({behavior:'smooth'});}
+ try{run=await post('/api/plan',{goal,mode:mode.value});selected=null;localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));}
  catch(e){error(e.message)}finally{btn.disabled=false;text(btn,'Explore strategies →')}
 };
 function renderOptions(){
@@ -32,11 +35,11 @@ function renderOptions(){
   card.onclick=()=>choose(o);root.append(card);
  });
 }
-function choose(o){selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));$('#approval').scrollIntoView({behavior:'smooth'})}
+function choose(o){selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
 $('#execute').onclick=async()=>{
  if(selected===null||!run)return;const b=$('#execute');error('');b.disabled=true;text(b,'Executing…');
- try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();$('#outcome').scrollIntoView({behavior:'smooth'})}
- catch(e){error(e.message);$('#error').scrollIntoView({behavior:'smooth'})}
+ try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();stage(run.receipt?4:2);navigate($('#outcome'))}
+ catch(e){error(e.message);navigate($('#error'))}
  finally{b.disabled=false;text(b,'Approve & create local artifact →')}
 };
 function renderTrace(){

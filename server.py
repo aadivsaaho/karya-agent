@@ -126,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path=urlparse(self.path).path
         if not self.allowed():return self.json(403,{"error":"Invalid local origin"})
-        files={"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css","text/css"),"/app.js":("app.js","text/javascript"),"/mark.svg":("mark.svg","image/svg+xml")}
+        files={"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css","text/css"),"/app.js":("app.js","text/javascript"),"/mark.svg":("mark.svg","image/svg+xml"),"/motif.svg":("motif.svg","image/svg+xml")}
         try:
             if path in files:
                 file,ctype=files[path];return self.send(200,(STATIC/file).read_bytes(),ctype)
