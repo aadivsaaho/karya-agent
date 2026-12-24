@@ -1,0 +1,25 @@
+name: KARYA no-credit verification
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Local unit and HTTP tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Synthetic benchmark
+        run: python3 benchmark.py
+      - name: Browser test dependencies
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
+      - name: Real browser test, no API credits
+        run: PYTHONPATH=. python3 scripts/ui_smoke.py

@@ -1,0 +1,46 @@
+"""Browser regression test of KARYA's local UI; no Sarvam requests or real user data."""
+import tempfile, threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+from server import make_server
+
+def check_mobile(page):
+    page.goto(base)
+    expect(page.locator("h1")).to_contain_text("Act with proof")
+    page.locator("#sample").click()
+    page.locator("#plan").click()
+    expect(page.locator("#cards .option")).to_have_count(3)
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    page.locator("#cards .option").first.click()
+    expect(page.locator("#preview")).to_be_visible()
+    page.locator("#fail").check()
+    page.locator("#execute").click()
+    expect(page.locator("#receipt")).to_contain_text("Recommended recovery")
+    page.locator("#cards .option:not(:disabled)").first.click()
+    page.locator("#execute").click()
+    expect(page.locator("#receipt")).to_contain_text("Verified local artifact")
+    expect(page.locator("#integrity")).to_have_text("CHAIN VERIFIED")
+    page.reload()
+    expect(page.locator("#receipt")).to_contain_text("Verified local artifact")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    with page.expect_download() as dl:
+        page.get_by_text("Download artifact").click()
+    assert dl.value.suggested_filename=="karya-artifact.md"
+
+with tempfile.TemporaryDirectory() as data:
+    server=make_server(0,data)
+    t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
+    base=f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True)
+            for name,w,h in (("mobile",390,844),("desktop",1366,900)):
+                page=browser.new_page(viewport={"width":w,"height":h})
+                errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
+                check_mobile(page)
+                assert not errors, errors
+                print(f"PASS: {name} ({w}x{h}) plan, approval, recovery, verification, persistence and download")
+                page.close()
+            browser.close()
+    finally:
+        server.shutdown();server.server_close()

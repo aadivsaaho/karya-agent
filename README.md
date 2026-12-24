@@ -45,3 +45,13 @@ In the seeded 120-case fixture (see docs/benchmark.json), greedy and lookahead b
 
 ## Roadmap
 Verify live Sarvam API using an authorized key; calibrate uncertain action choices on real evaluations; verify optional Prism critique; add Saaras voice only if meaningful. Extend adapters after core evaluation and real user testing.
+
+## Phone-friendly verification with GitHub Actions
+
+The public repository's standard GitHub-hosted runner is free ([GitHub billing docs](https://docs.github.com/en/actions/concepts/billing-and-usage)). The normal **KARYA no-credit verification** workflow runs local unit, HTTP, synthetic benchmark and real Chromium mobile/desktop browser tests without any Sarvam key or credits.
+
+The second workflow **KARYA live Sarvam smoke (manual only)** is a one-time smoke test with at most two model requests (105B then Prism), no retries, fixed synthetic inputs, and no raw response, private data or API key in logs. To run:
+1. In the repository, go to Settings → Secrets and variables → Actions → New repository secret. Name it `SARVAM_API_KEY` and enter the key yourself in that private field; do not paste keys into chat or commit them.
+2. In Actions, choose **KARYA live Sarvam smoke (manual only)** and run on `main` only after confirming available Sarvam credits. It never runs on push.
+3. Review the workflow result. Rotate/remove the secret when no longer needed. A passing live smoke establishes API wiring on a synthetic scenario, not real-world task quality.
+
