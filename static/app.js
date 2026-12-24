@@ -1,0 +1,51 @@
+'use strict';
+const $=s=>document.querySelector(s);
+let run=null,selected=null;
+const mode=$('#mode'),err=$('#error');
+function text(n,v){n.textContent=v}
+function show(n,v=true){n.hidden=!v}
+function error(msg){text(err,msg);show(err,!!msg)}
+async function post(path,data){
+ const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const body=await res.json();if(!res.ok)throw new Error(body.error||'Operation failed');return body;
+}
+const node=(tag,cls,content)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(content!==undefined)text(n,content);return n};
+$('#sample').onclick=()=>{$('#goal').value='I have postponed writing a proposal for my college project. I need a concise first draft that identifies the problem, who benefits, and the next action. My project is an app for students to organize study sessions.';$('#goal').focus()};
+mode.onchange=()=>text($('#modeBadge'),mode.value==='live'?'SARVAM LIVE':'LOCAL DEMO');
+$('#plan').onclick=async()=>{
+ error('');const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}
+ const btn=$('#plan');btn.disabled=true;text(btn,'Exploring alternatives…');
+ try{run=await post('/api/plan',{goal,mode:mode.value});selected=null;localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);renderOptions();$('#strategy').scrollIntoView({behavior:'smooth'});}
+ catch(e){error(e.message)}finally{btn.disabled=false;text(btn,'Explore strategies →')}
+};
+function renderOptions(){
+ const root=$('#cards');root.replaceChildren();
+ run.options.forEach((o,i)=>{
+  const card=node('button','option');card.type='button';card.setAttribute('aria-pressed',selected===o.id?'true':'false');card.disabled=run.attempted.includes(o.id)||!!run.receipt;
+  const top=node('div','option-top');top.append(node('span','',o.title),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);
+  const metrics=node('div','metrics');[['Estimated success',Math.round(o.probability*100)+'%'],['Time',o.minutes+' min'],['Risk',Math.round(o.risk*100)+'%']].forEach(([k,v])=>{const m=node('div');m.append(node('strong','',v),node('span','',k));metrics.append(m)});card.append(metrics);
+  const bar=node('div','bar');const fill=node('span');fill.style.width=Math.round(o.probability*100)+'%';bar.append(fill);card.append(bar);
+  const fallback=run.options.find(x=>x.id===o.fallback_id);
+  if(o.stress_scenarios){card.append(node('div','subline','Sensitivity: '+o.stress_wins+'/'+o.stress_scenarios+' top-ranked scenarios · Worst-case tested utility '+o.worst_stress_utility.toFixed(2)));}
+  card.append(node('div','subline',(i===0?'Recommended · ':'')+(run.attempted.includes(o.id)?'Attempted · ':'')+'Immediate '+o.immediate_utility.toFixed(2)+(fallback?' · Fallback: '+fallback.title:'')));
+  card.onclick=()=>choose(o);root.append(card);
+ });
+}
+function choose(o){selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.');text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));$('#approval').scrollIntoView({behavior:'smooth'})}
+$('#execute').onclick=async()=>{
+ if(selected===null||!run)return;const b=$('#execute');error('');b.disabled=true;text(b,'Executing…');
+ try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();$('#outcome').scrollIntoView({behavior:'smooth'})}
+ catch(e){error(e.message);$('#error').scrollIntoView({behavior:'smooth'})}
+ finally{b.disabled=false;text(b,'Approve & create local artifact →')}
+};
+function renderTrace(){
+ show($('#outcome'));text($('#integrity'),run.valid_chain?'CHAIN VERIFIED':'CHECK FAILED');text($('#head'),run.head);
+ const receipt=$('#receipt');receipt.replaceChildren();
+ if(run.receipt){const d=node('div','success');d.append(node('strong','','Verified local artifact'),node('p','',run.receipt.verification+' · '+run.receipt.bytes+' bytes'));const a=node('a','','Download artifact ↓');a.href=run.receipt.download;d.append(a,node('p','tiny','SHA-256: '+run.receipt.sha256));receipt.append(d)}
+ else {const last=run.events.at(-1),rec=last.kind==='replanned'?run.options.find(o=>o.id===last.meta.recommended):null;receipt.append(node('p','warning',rec?'Action failed. Recommended recovery: '+rec.title+'. Review and approve a remaining route.':'No verified artifact produced.'))}
+ const trace=$('#trace');trace.replaceChildren();
+ run.events.forEach(e=>{const li=node('li','event');li.append(node('b','',String(e.seq).padStart(2,'0')+' · '+e.kind.toUpperCase()),node('span','',JSON.stringify(e.meta)));trace.append(li)});
+}
+fetch('/api/status').then(r=>r.json()).then(s=>{if(!s.live_available){mode.options[1].textContent='Sarvam 105B — key required';mode.options[1].disabled=true;}}).catch(()=>error('Local service unavailable'));
+
+const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;mode.onchange();show($("#strategy"));renderOptions();if(d.events.length>1)renderTrace()}).catch(()=>{});}

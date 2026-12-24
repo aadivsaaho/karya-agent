@@ -1,0 +1,169 @@
+"""Local KARYA server; no third-party framework needed."""
+from __future__ import annotations
+import argparse, json, os, secrets, sqlite3, threading, time
+from datetime import datetime,timezone
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+from engine import append_event, verify_chain, digest, rank, demo_candidates, string
+import sarvam
+
+ROOT=Path(__file__).resolve().parent
+STATIC=ROOT/"static"
+DATA=Path(os.environ.get("KARYA_DATA",str(ROOT/"data"))).resolve()
+
+class Store:
+    def __init__(self,path):
+        self.path=Path(path)
+        self.path.mkdir(parents=True,exist_ok=True)
+        self.db=self.path/"state.sqlite3"
+        self.lock=threading.RLock()
+        with self.connect() as c:
+            c.executescript("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS outcomes(tool TEXT PRIMARY KEY,success INTEGER NOT NULL,failure INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS calls(day TEXT PRIMARY KEY,count INTEGER NOT NULL);")
+    def connect(self):
+        return sqlite3.connect(self.db,timeout=5)
+    def memory(self):
+        with self.connect() as c:
+            return {r[0]:{"success":r[1],"failure":r[2]} for r in c.execute("SELECT * FROM outcomes")}
+    def reserve_call(self, max_calls=10):
+        day=datetime.now(timezone.utc).date().isoformat()
+        with self.lock,self.connect() as c:
+            current=c.execute('SELECT count FROM calls WHERE day=?',(day,)).fetchone()
+            if current and current[0]>=max_calls: raise ValueError('Daily API call cap reached. Use local demo mode.')
+            c.execute('INSERT INTO calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET count=count+1',(day,))
+    def get_run(self,rid):
+        with self.connect() as c: data=self.load(c,rid)
+        return self.public(data)
+    def record(self,c,tool,ok):
+        c.execute("INSERT INTO outcomes VALUES(?,?,?) ON CONFLICT(tool) DO UPDATE SET success=success+excluded.success,failure=failure+excluded.failure",(tool,int(ok),int(not ok)))
+    def create(self,goal,mode,actions):
+        rid=secrets.token_hex(16)
+        data={"id":rid,"goal":goal,"mode":mode,"options":rank(actions,self.memory()),"events":[],"attempted":[],"receipt":None}
+        self.event(data,"planned",{"candidates":len(actions),"mode":mode})
+        with self.connect() as c:
+            c.execute("INSERT INTO runs VALUES(?,?)",(rid,json.dumps(data,ensure_ascii=False)))
+        return self.public(data)
+    def event(self,data,kind,meta):
+        append_event(data["events"],{"kind":kind,"time":datetime.now(timezone.utc).isoformat(),"meta":meta})
+    def public(self,data):
+        return {**data,"valid_chain":verify_chain(data["events"]),"head":data["events"][-1]["hash"],"memory":self.memory()}
+    def load(self,c,rid):
+        row=c.execute("SELECT payload FROM runs WHERE id=?",(rid,)).fetchone()
+        if not row: raise ValueError("Run not found")
+        return json.loads(row[0])
+    def update(self,c,data):
+        c.execute("UPDATE runs SET payload=? WHERE id=?",(json.dumps(data,ensure_ascii=False),data["id"]))
+    def execute(self,rid,choice,approve,fail_demo=False):
+        if approve is not True: raise ValueError("Explicit approval required")
+        with self.lock,self.connect() as c:
+            run=self.load(c,rid)
+            if not verify_chain(run["events"]): raise ValueError("Audit verification failed")
+            if run["receipt"] is not None: raise ValueError("This run has completed; create another plan.")
+            if choice in run["attempted"]: raise ValueError("Already attempted")
+            option=next((o for o in run["options"] if o["id"]==choice),None)
+            if not option: raise ValueError("Unknown action")
+            if fail_demo and run["mode"]!="demo": raise ValueError("Failure injection is demo-only")
+            run["attempted"].append(choice)
+            self.event(run,"approved",{"action":choice,"tool":option["tool"]})
+            payload=option["content"].encode()
+            artifact=self.path/f"{rid}-{choice}.md"
+            try:
+                if fail_demo: raise OSError("Explicit demonstration failure")
+                with artifact.open("xb") as f: f.write(payload)
+                actual=artifact.read_bytes()
+                if not actual or digest(actual)!=digest(payload): raise OSError("Artifact mismatch")
+                receipt={"name":f"karya-{choice}.md","sha256":digest(actual),"bytes":len(actual),"verification":"Byte-for-byte readback matched approved content","download":f"/api/artifact/{rid}/{choice}"}
+                run["receipt"]=receipt
+                self.event(run,"verified",{"action":choice,"sha256":receipt["sha256"],"size":receipt["bytes"]})
+                self.record(c,option["tool"],True)
+            except OSError:
+                self.event(run,"failed",{"action":choice,"simulated":bool(fail_demo),"reason":"Artifact creation failed; no successful outcome recorded"})
+                # Do not train memory using artificially injected failure.
+                if not fail_demo: self.record(c,option["tool"],False)
+                available=[o for o in run["options"] if o["id"] not in run["attempted"]]
+                if available:
+                    suggested=next((o for o in available if o["id"]==option["fallback_id"]),available[0])
+                    self.event(run,"replanned",{"recommended":suggested["id"],"approval_required":True})
+            self.update(c,run)
+        return self.public(run)
+    def artifact(self,rid,choice):
+        with self.connect() as c: run=self.load(c,rid)
+        if not run["receipt"] or run["receipt"]["download"]!=f"/api/artifact/{rid}/{choice}":
+            raise ValueError("No verified artifact")
+        path=self.path/f"{rid}-{choice}.md"
+        raw=path.read_bytes()
+        if digest(raw)!=run["receipt"]["sha256"]: raise ValueError("Artifact integrity check failed")
+        return raw
+
+class Handler(BaseHTTPRequestHandler):
+    server_version="KARYA/0.1"
+    def log_message(self,*args): pass # never log user text
+    def send(self,code,data,ctype,headers=None):
+        self.send_response(code);self.send_header("Content-Type",ctype)
+        self.send_header("Content-Length",str(len(data)));self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Content-Security-Policy","default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+        for k,v in (headers or {}).items():self.send_header(k,v)
+        self.end_headers();self.wfile.write(data)
+    def json(self,code,data): self.send(code,json.dumps(data,ensure_ascii=False).encode(),"application/json; charset=utf-8")
+    def body(self):
+        if self.headers.get("Content-Type","").split(";")[0]!="application/json": raise ValueError("JSON required")
+        n=int(self.headers.get("Content-Length","0"))
+        if not 1<=n<=18000: raise ValueError("Request too large or empty")
+        val=json.loads(self.rfile.read(n))
+        if not isinstance(val,dict): raise ValueError("Object required")
+        return val
+    def allowed(self):
+        host=self.headers.get("Host","")
+        port=self.server.server_address[1]
+        return host in {f"127.0.0.1:{port}",f"localhost:{port}"} and self.headers.get("Origin") in {None,f"http://127.0.0.1:{port}",f"http://localhost:{port}"}
+    def do_GET(self):
+        path=urlparse(self.path).path
+        if not self.allowed():return self.json(403,{"error":"Invalid local origin"})
+        files={"/":("index.html","text/html; charset=utf-8"),"/style.css":("style.css","text/css"),"/app.js":("app.js","text/javascript")}
+        try:
+            if path in files:
+                file,ctype=files[path];return self.send(200,(STATIC/file).read_bytes(),ctype)
+            if path=="/api/status":return self.json(200,{"live_available":bool(os.getenv("SARVAM_API_KEY")),"max_options":4})
+            if path.startswith("/api/run/"):
+                return self.json(200,self.server.store.get_run(path.rsplit("/",1)[-1]))
+            if path.startswith("/api/artifact/"):
+                _,_,_,rid,choice=path.split("/")
+                return self.send(200,self.server.store.artifact(rid,choice),"text/markdown; charset=utf-8",{"Content-Disposition":'attachment; filename="karya-artifact.md"'})
+            self.json(404,{"error":"Not found"})
+        except (ValueError,OSError):self.json(404,{"error":"Artifact missing or failed integrity verification"})
+    def do_POST(self):
+        if not self.allowed():return self.json(403,{"error":"Invalid local origin"})
+        try:
+            b=self.body()
+            if self.path=="/api/plan":
+                mode=b.get("mode","demo")
+                goal=string(b.get("goal"),2000)
+                if mode=="live":
+                    key=os.getenv("SARVAM_API_KEY")
+                    if not key: raise sarvam.SarvamError("Missing key. No API call made.")
+                    cap=max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10"))))
+                    self.server.store.reserve_call(cap)
+                    actions=sarvam.plan(goal,key)
+                elif mode=="demo": actions=demo_candidates(goal)
+                else: raise ValueError("Unknown mode")
+                return self.json(200,self.server.store.create(goal,mode,actions))
+            if self.path=="/api/execute":
+                return self.json(200,self.server.store.execute(string(b.get("run"),64),string(b.get("action"),8),b.get("approve"),b.get("fail_demo") is True))
+            self.json(404,{"error":"Not found"})
+        except sarvam.SarvamError as e: self.json(502,{"error":str(e)})
+        except (ValueError,TypeError,KeyError,OverflowError) as e: self.json(400,{"error":str(e)[:200]})
+        except (OSError,sqlite3.Error): self.json(500,{"error":"Local operation failed; verify available storage"})
+
+def make_server(port=8765,data=DATA):
+    server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
+    server.store=Store(data)
+    return server
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser();parser.add_argument("--port",type=int,default=8765);args=parser.parse_args()
+    server=make_server(args.port)
+    print(f"KARYA running locally at http://127.0.0.1:{args.port}")
+    try:server.serve_forever()
+    except KeyboardInterrupt:pass
+    finally:server.server_close()
