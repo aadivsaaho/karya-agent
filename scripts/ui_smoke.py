@@ -10,7 +10,7 @@ def check_mobile(page):
     page.locator("#sample").click()
     page.locator("#plan").click()
     expect(page.locator("#cards .option")).to_have_count(3)
-    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), page.evaluate("({width:innerWidth,scroll:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>({tag:e.tagName,class:e.className,right:e.getBoundingClientRect().right}))})")
     page.locator("#cards .option").first.click()
     expect(page.locator("#preview")).to_be_visible()
     page.locator("#fail").check()
@@ -22,7 +22,7 @@ def check_mobile(page):
     expect(page.locator("#integrity")).to_have_text("CHAIN VERIFIED")
     page.reload()
     expect(page.locator("#receipt")).to_contain_text("Verified local artifact")
-    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), page.evaluate("({width:innerWidth,scroll:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>({tag:e.tagName,class:e.className,right:e.getBoundingClientRect().right}))})")
     with page.expect_download() as dl:
         page.get_by_text("Download artifact").click()
     assert dl.value.suggested_filename=="karya-artifact.md"
