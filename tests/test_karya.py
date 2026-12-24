@@ -3,9 +3,9 @@ from urllib.request import Request,urlopen
 from urllib.error import HTTPError
 from pathlib import Path
 from unittest.mock import patch
-from engine import Action, rank, validate_candidates, demo_candidates, append_event, verify_chain, probability
+from engine import Action, rank, validate_candidates, demo_candidates, append_event, verify_chain, probability, apply_critique
 from server import Store, make_server
-from sarvam import plan,SarvamError
+from sarvam import plan,critique,SarvamError
 
 class EngineTests(unittest.TestCase):
     def test_demo_valid(self):
@@ -27,6 +27,10 @@ class EngineTests(unittest.TestCase):
     def test_bounded_adaptation(self):
         a=demo_candidates("goal")[0];p=probability(a,{"markdown":{"success":0,"failure":100}})
         self.assertLess(p,a.p);self.assertGreater(p,.5*a.p)
+    def test_critique_blend_not_probability(self):
+        actions=demo_candidates("goal"); judgments={a.id:{"goal_fit":.2,"needs_context":.8} for a in actions}
+        revised=apply_critique(actions,judgments)
+        self.assertEqual([a.p for a in actions],[a.p for a in revised]);self.assertLess(revised[0].benefit,actions[0].benefit)
     def test_integrity(self):
         events=[];append_event(events,{"kind":"plan"});last=append_event(events,{"kind":"done"})
         self.assertTrue(verify_chain(events,last["hash"]))
@@ -58,6 +62,10 @@ class StoreTests(unittest.TestCase):
         r=self.store.execute(self.run["id"],"0",True)
         Path(self.tmp.name,f'{r["id"]}-0.md').write_text("altered")
         with self.assertRaises(ValueError):self.store.artifact(r["id"],"0")
+    def test_export_audit(self):
+        r=self.store.execute(self.run["id"],"0",True); a=self.store.audit(r["id"])
+        self.assertTrue(verify_chain(a["events"],a["head"]));self.assertNotIn("goal",a)
+        self.assertEqual(a["receipt"]["sha256"],r["receipt"]["sha256"])
     def test_daily_call_cap(self):
         self.store.reserve_call(1)
         with self.assertRaises(ValueError):self.store.reserve_call(1)
@@ -81,6 +89,22 @@ class ApiTests(unittest.TestCase):
             def __exit__(self,*a):pass
             def read(self,n):return b'invalid'
         with self.assertRaises(SarvamError):plan("test","fake",lambda req,timeout:Fake())
+    def test_prism_mock_valid(self):
+        actions=demo_candidates("test"); answers={k+a.id:{"type":"noul","noul":.72} for k in ("fit_","review_") for a in actions}
+        class Fake:
+            def __enter__(self):return self
+            def __exit__(self,*a):pass
+            def read(self,n):return json.dumps({"model":"sarvam-prism","answers":answers}).encode()
+        def opener(req,timeout):
+            self.assertEqual(req.full_url,"https://api.sarvam.ai/v2/systemone"); body=json.loads(req.data);self.assertEqual(len(body["questions"]),6);self.assertNotIn("max_tokens",body)
+            return Fake()
+        self.assertEqual(critique("test",actions,"fake",opener)["0"]["goal_fit"],.72)
+    def test_prism_malformed(self):
+        class Fake:
+            def __enter__(self):return self
+            def __exit__(self,*a):pass
+            def read(self,n):return b'{"model":"sarvam-prism","answers":{}}'
+        with self.assertRaises(SarvamError):critique("test",demo_candidates("test"),"fake",lambda req,timeout:Fake())
     def test_mock_valid_live_schema(self):
         from dataclasses import asdict
         rows=[asdict(x) for x in demo_candidates("test")]
@@ -107,6 +131,18 @@ class HTTPTests(unittest.TestCase):
         r=self.post("/api/plan",{"goal":"My goal","mode":"demo"})
         a=r["options"][0]["id"];r=self.post("/api/execute",{"run":r["id"],"action":a,"approve":True})
         with urlopen(self.base+r["receipt"]["download"]) as f:self.assertIn(b"My goal",f.read())
+    def test_prism_mode_success_and_fallback(self):
+        actions=demo_candidates("test"); scores={a.id:{"goal_fit":.7,"needs_context":.1} for a in actions}
+        with patch.dict("os.environ",{"SARVAM_API_KEY":"fake"}), patch("server.sarvam.plan",return_value=actions), patch("server.sarvam.critique",return_value=scores):
+            r=self.post("/api/plan",{"goal":"test","mode":"prism"})
+            self.assertTrue(r["events"][0]["meta"]["prism_reviewed"]);self.assertIsNotNone(r["options"][0]["prism"])
+        with patch.dict("os.environ",{"SARVAM_API_KEY":"fake"}), patch("server.sarvam.plan",return_value=actions), patch("server.sarvam.critique",side_effect=SarvamError("timeout")):
+            r=self.post("/api/plan",{"goal":"test","mode":"prism"})
+            self.assertFalse(r["events"][0]["meta"]["prism_reviewed"]);self.assertTrue(r["warning"])
+    def test_http_audit(self):
+        r=self.post("/api/plan",{"goal":"My goal","mode":"demo"});r=self.post("/api/execute",{"run":r["id"],"action":r["options"][0]["id"],"approve":True})
+        with urlopen(self.base+"/api/audit/"+r["id"]) as f:a=json.load(f)
+        self.assertTrue(verify_chain(a["events"],a["head"]));self.assertNotIn("goal",a)
     def test_origin_rejected(self):
         with self.assertRaises(HTTPError) as e:self.post("/api/plan",{"goal":"test"},{"Origin":"https://evil.example"})
         self.assertEqual(e.exception.code,403)

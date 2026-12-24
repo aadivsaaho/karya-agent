@@ -107,6 +107,13 @@ def rank(actions, observed=None, horizon=2):
                        "stress_wins":wins,"stress_scenarios":len(scenarios)})
     return sorted(result,key=lambda x:(-x["lookahead_utility"],x["max_stress_regret"],x["id"]))
 
+def apply_critique(actions, judgments):
+    """Conservative blend: use independent goal-fit opinion to refine estimated benefit.
+    Keep p untouched: goal alignment is not the probability of execution success.
+    """
+    from dataclasses import replace
+    return [replace(a,benefit=round(.65*a.benefit+.35*judgments[a.id]["goal_fit"],4)) for a in actions]
+
 def append_event(events, event):
     core = {"seq":len(events)+1,"previous":events[-1]["hash"] if events else GENESIS, **event}
     row = {**core, "hash":digest(canonical(core))}

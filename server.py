@@ -5,7 +5,7 @@ from datetime import datetime,timezone
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
-from engine import append_event, verify_chain, digest, rank, demo_candidates, string
+from engine import append_event, verify_chain, digest, rank, demo_candidates, string, apply_critique
 import sarvam
 
 ROOT=Path(__file__).resolve().parent
@@ -36,10 +36,12 @@ class Store:
         return self.public(data)
     def record(self,c,tool,ok):
         c.execute("INSERT INTO outcomes VALUES(?,?,?) ON CONFLICT(tool) DO UPDATE SET success=success+excluded.success,failure=failure+excluded.failure",(tool,int(ok),int(not ok)))
-    def create(self,goal,mode,actions):
+    def create(self,goal,mode,actions,critique=None,warning=None):
         rid=secrets.token_hex(16)
-        data={"id":rid,"goal":goal,"mode":mode,"options":rank(actions,self.memory()),"events":[],"attempted":[],"receipt":None}
-        self.event(data,"planned",{"candidates":len(actions),"mode":mode})
+        data={"id":rid,"goal":goal,"mode":mode,"options":rank(actions,self.memory()),"events":[],"attempted":[],"receipt":None,"critique":critique,"warning":warning}
+        if critique:
+            for option in data["options"]:option["prism"]=critique[option["id"]]
+        self.event(data,"planned",{"candidates":len(actions),"mode":mode,"prism_reviewed":bool(critique)})
         with self.connect() as c:
             c.execute("INSERT INTO runs VALUES(?,?)",(rid,json.dumps(data,ensure_ascii=False)))
         return self.public(data)
@@ -86,6 +88,10 @@ class Store:
                     self.event(run,"replanned",{"recommended":suggested["id"],"approval_required":True})
             self.update(c,run)
         return self.public(run)
+    def audit(self,rid):
+        with self.connect() as c: data=self.load(c,rid)
+        if not verify_chain(data["events"]): raise ValueError("Broken audit chain")
+        return {"version":1,"run_id":rid,"events":data["events"],"head":data["events"][-1]["hash"],"receipt":data["receipt"]}
     def artifact(self,rid,choice):
         with self.connect() as c: run=self.load(c,rid)
         if not run["receipt"] or run["receipt"]["download"]!=f"/api/artifact/{rid}/{choice}":
@@ -125,6 +131,8 @@ class Handler(BaseHTTPRequestHandler):
             if path in files:
                 file,ctype=files[path];return self.send(200,(STATIC/file).read_bytes(),ctype)
             if path=="/api/status":return self.json(200,{"live_available":bool(os.getenv("SARVAM_API_KEY")),"max_options":4})
+            if path.startswith("/api/audit/"):
+                return self.send(200,json.dumps(self.server.store.audit(path.rsplit("/",1)[-1]),indent=2).encode(),"application/json",{"Content-Disposition":'attachment; filename="karya-audit.json"'})
             if path.startswith("/api/run/"):
                 return self.json(200,self.server.store.get_run(path.rsplit("/",1)[-1]))
             if path.startswith("/api/artifact/"):
@@ -139,15 +147,23 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/plan":
                 mode=b.get("mode","demo")
                 goal=string(b.get("goal"),2000)
-                if mode=="live":
+                judgments=None;warning=None
+                if mode in {"live","prism"}:
                     key=os.getenv("SARVAM_API_KEY")
                     if not key: raise sarvam.SarvamError("Missing key. No API call made.")
                     cap=max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10"))))
                     self.server.store.reserve_call(cap)
                     actions=sarvam.plan(goal,key)
+                    if mode=="prism":
+                        try:
+                            self.server.store.reserve_call(cap)
+                            judgments=sarvam.critique(goal,actions,key)
+                            actions=apply_critique(actions,judgments)
+                        except (sarvam.SarvamError,ValueError) as e:
+                            warning=str(e)+"; using planner output without independent Prism review."
                 elif mode=="demo": actions=demo_candidates(goal)
                 else: raise ValueError("Unknown mode")
-                return self.json(200,self.server.store.create(goal,mode,actions))
+                return self.json(200,self.server.store.create(goal,mode,actions,judgments,warning))
             if self.path=="/api/execute":
                 return self.json(200,self.server.store.execute(string(b.get("run"),64),string(b.get("action"),8),b.get("approve"),b.get("fail_demo") is True))
             self.json(404,{"error":"Not found"})
