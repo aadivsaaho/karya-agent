@@ -1,7 +1,9 @@
+@font-face{font-family:Manrope;src:url('/fonts/Manrope-Regular.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:Manrope;src:url('/fonts/Manrope-Bold.ttf') format('truetype');font-style:normal;font-weight:700;font-display:swap}
 :root{
  --bg:#080b0a;--surface:#0d1311;--surface2:#121a17;--line:#26352f;--fg:#f0f5f2;--muted:#a4b1aa;
  --accent:#39dfae;--vivid:#39dfae;--cyan:#9dffdc;--warning:#ffd99a;--radius:22px;
- font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ font-family:Manrope,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
  color-scheme:dark
 }
 *{box-sizing:border-box} [hidden]{display:none!important}
@@ -31,7 +33,7 @@ h1 em{font-style:normal;background:linear-gradient(110deg,#e4fff2 0,#39dfae 48%,
 label{display:block;font-size:13px;font-weight:550;color:var(--muted)}textarea,select{font:inherit;color:var(--fg);background:#080f0c;border:1px solid #30463a;border-radius:12px;padding:13px;outline:0}textarea{display:block;width:100%;resize:vertical;margin:8px 0 11px;min-height:120px}textarea::placeholder{color:#7c9587}textarea:focus,select:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .text-button{display:inline-block;text-decoration:none;background:#122219;border:1px solid #2f4f3c;border-radius:8px;color:#baf4d5;padding:7px 10px;cursor:pointer;font-size:12px;font-weight:600;margin-right:4px}.text-button:hover{border-color:var(--accent);background:#1b382a}
 .toolbar{display:flex;align-items:end;gap:18px;justify-content:space-between;margin-top:18px}.mode select{display:block;font-size:13px;margin-top:5px;max-width:100%}
-.primary{border:0;border-radius:12px;background:linear-gradient(115deg,#39dfae,#66f0c8);color:#07150e;box-shadow:0 8px 28px #6f90ff29;cursor:pointer;padding:13px 19px;min-height:49px;display:inline-flex;gap:14px;justify-content:center;align-items:center;font:750 14px system-ui;transition:transform .2s ease,box-shadow .2s ease}
+.primary{border:0;border-radius:12px;background:linear-gradient(115deg,#39dfae,#66f0c8);color:#07150e;box-shadow:0 8px 28px #6f90ff29;cursor:pointer;padding:13px 19px;min-height:49px;display:inline-flex;gap:14px;justify-content:center;align-items:center;font:700 14px Manrope,system-ui;transition:transform .2s ease,box-shadow .2s ease}
 .primary:hover{box-shadow:0 8px 35px #7f9dff58;transform:translateY(-1px)}.primary:active{transform:scale(.985)}.primary:disabled{opacity:.55;cursor:wait;transform:none}
 .tiny{font-size:12px;color:#a6b8ac;line-height:1.55;overflow-wrap:anywhere}.muted{font-size:14px;color:var(--muted)}#error{color:#ffb7bc;border-left:2px solid #f68d96;padding-left:10px}.warning{color:var(--warning);overflow-wrap:anywhere}
 #cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -81,3 +83,5 @@ header{height:84px;border-color:#29372f}.brand strong{letter-spacing:.28em;font-
 @media(max-width:800px){.hero{grid-template-columns:1fr;padding:38px 0 20px}.hero-copy{padding:10px 0 4px}.hero h1{font-size:clamp(52px,10vw,80px)}.hero-art{max-width:520px;width:100%;margin:0 auto}.hero-object{width:100%;max-height:420px;object-fit:contain}.hero p{font-size:18px}.hero-grid{margin-top:20px}.object-caption{margin-top:-5px}}
 @media(max-width:520px){header{height:72px}.mark{width:36px;height:36px;flex-basis:36px}.brand strong{font-size:15px}.hero{padding-top:30px}.hero h1{font-size:clamp(45px,12vw,62px);margin:20px 0 18px}.hero p{font-size:15px;margin-bottom:19px}.hero-actions{gap:9px;margin-bottom:16px}.hero-cta{width:auto;min-height:45px;padding:11px 14px}.hero-note{font-size:10px}.native-phrase{font-size:8px;gap:5px;margin:11px 0}.hero-object{max-height:260px;width:100%;margin:0 auto}.object-caption{font-size:7px;letter-spacing:.06em;margin:0 6%}.hero-grid{margin-top:18px}.hero-grid div{padding:12px 6px}}
 @media(prefers-reduced-motion:reduce){.hero-object{animation:none!important;transform:none!important}}
+
+.brand strong{font-family:Manrope,system-ui,sans-serif;font-weight:700;letter-spacing:.29em}.hero h1{font-weight:700;letter-spacing:-.079em}

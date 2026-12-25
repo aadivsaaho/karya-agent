@@ -61,3 +61,5 @@ The second workflow **KARYA live Sarvam smoke (manual only)** is a one-time smok
 2. In Actions, choose **KARYA live Sarvam smoke (manual only)** and run on `main` only after confirming available Sarvam credits. It never runs on push.
 3. Review the workflow result. Rotate/remove the secret when no longer needed. A passing live smoke establishes API wiring on a synthetic scenario, not real-world task quality.
 
+
+Typography: Manrope regular and bold are bundled locally under the SIL Open Font License (see static/fonts/OFL.txt). No paid font or third-party font request is required. The KARYA mark and wordmark treatment are project artwork.
