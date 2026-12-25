@@ -11,6 +11,14 @@ import sarvam, voice
 ROOT=Path(__file__).resolve().parent
 STATIC=ROOT/"static"
 DATA=Path(os.environ.get("KARYA_DATA",str(ROOT/"data"))).resolve()
+CRITICAL_REVIEW_KEYS=frozenset({"quantity","time","budget","context","output"})
+
+def validate_critical_review(value):
+    """Client-declared human review, never automatic recognition accuracy."""
+    if not isinstance(value,dict) or set(value)!=CRITICAL_REVIEW_KEYS or any(v not in ("verified","not_applicable") for v in value.values()):
+        raise ValueError("Confirm all five critical-detail categories before planning")
+    return {k:value[k] for k in sorted(CRITICAL_REVIEW_KEYS)}
+
 
 class Store:
     def __init__(self,path):
@@ -40,12 +48,14 @@ class Store:
         return self.public(data)
     def record(self,c,tool,ok):
         c.execute("INSERT INTO outcomes VALUES(?,?,?) ON CONFLICT(tool) DO UPDATE SET success=success+excluded.success,failure=failure+excluded.failure",(tool,int(ok),int(not ok)))
-    def create(self,goal,mode,actions,critique=None,warning=None,intent_source="text"):
+    def create(self,goal,mode,actions,critique=None,warning=None,intent_source="text",critical_review=None):
         rid=secrets.token_hex(16)
         data={"id":rid,"goal":goal,"mode":mode,"options":rank(actions,self.memory()),"events":[],"attempted":[],"receipt":None,"critique":critique,"warning":warning}
         if critique:
             for option in data["options"]:option["prism"]=critique[option["id"]]
-        self.event(data,"planned",{"candidates":len(actions),"mode":mode,"prism_reviewed":bool(critique),"intent_source":intent_source,"transcript_reviewed":intent_source=="voice"})
+        meta={"candidates":len(actions),"mode":mode,"prism_reviewed":bool(critique),"intent_source":intent_source,"transcript_reviewed":intent_source=="voice"}
+        if intent_source=="voice":meta["critical_review"]=validate_critical_review(critical_review)
+        self.event(data,"planned",meta)
         with self.connect() as c:
             c.execute("INSERT INTO runs VALUES(?,?)",(rid,json.dumps(data,ensure_ascii=False)))
         return self.public(data)
@@ -168,8 +178,10 @@ class Handler(BaseHTTPRequestHandler):
                 goal=string(b.get("goal"),2000)
                 intent_source=b.get("intent_source","text")
                 if intent_source not in ("text","voice"):raise ValueError("Unknown intent source")
-                if intent_source=="voice" and b.get("transcript_reviewed") is not True:
-                    raise ValueError("Confirm the voice transcript and critical details before planning")
+                critical_review=None
+                if intent_source=="voice":
+                    if b.get("transcript_reviewed") is not True:raise ValueError("Confirm the voice transcript and critical details before planning")
+                    critical_review=validate_critical_review(b.get("critical_review"))
                 judgments=None;warning=None
                 if mode in {"live","prism"}:
                     key=os.getenv("SARVAM_API_KEY")
@@ -186,7 +198,7 @@ class Handler(BaseHTTPRequestHandler):
                             warning=str(e)+"; using planner output without independent Prism review."
                 elif mode=="demo": actions=demo_candidates(goal)
                 else: raise ValueError("Unknown mode")
-                return self.json(200,self.server.store.create(goal,mode,actions,judgments,warning,intent_source))
+                return self.json(200,self.server.store.create(goal,mode,actions,judgments,warning,intent_source,critical_review))
             if self.path=="/api/execute":
                 return self.json(200,self.server.store.execute(string(b.get("run"),64),string(b.get("action"),8),b.get("approve"),b.get("fail_demo") is True))
             self.json(404,{"error":"Not found"})

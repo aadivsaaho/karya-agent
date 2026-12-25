@@ -177,11 +177,41 @@ class HTTPTests(unittest.TestCase):
         payload={"goal":"Plan a synthetic 9-person event","mode":"demo","intent_source":"voice"}
         with self.assertRaises(HTTPError) as error:self.post("/api/plan",payload)
         self.assertEqual(error.exception.code,400)
-        run=self.post("/api/plan",{**payload,"transcript_reviewed":True})
+        review={k:"verified" for k in ("quantity","time","budget","context","output")}
+        run=self.post("/api/plan",{**payload,"transcript_reviewed":True,"critical_review":review})
         self.assertTrue(run["events"][0]["meta"]["transcript_reviewed"])
         self.assertEqual(run["events"][0]["meta"]["intent_source"],"voice")
+        self.assertEqual(run["events"][0]["meta"]["critical_review"],review)
+        self.assertNotIn("critical_review",self.post("/api/plan",{"goal":"Typed goal","mode":"demo","critical_review":review})["events"][0]["meta"])
         self.assertIsNone(run["receipt"])
         self.assertTrue(verify_chain(run["events"],run["head"]))
+    def test_voice_review_blocks_missing_and_unresolved_categories_before_live_call(self):
+        payload={"goal":"Organize a fictional reading session","mode":"live","intent_source":"voice","transcript_reviewed":True}
+        valid={"quantity":"verified","time":"verified","budget":"not_applicable","context":"verified","output":"verified"}
+        invalid=[None,{},{"quantity":"verified"},{**valid,"quantity":"needs_edit"},{**valid,"context":True},{**valid,"extra":"verified"}]
+        with patch.dict("os.environ",{"SARVAM_API_KEY":"fake"}), patch("server.sarvam.plan") as plan:
+            for state in invalid:
+                with self.subTest(state=state), self.assertRaises(HTTPError) as error:
+                    self.post("/api/plan",{**payload,"critical_review":state})
+                self.assertEqual(error.exception.code,400)
+            self.assertEqual(plan.call_count,0)
+        with self.s.store.connect() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM calls").fetchone()[0],0)
+
+    def test_voice_review_audit_multilingual_and_unknown_facts(self):
+        examples=[
+          "Arrange a 30-minute reading club. Headcount is unknown. Create a reading list.",
+          "कल 30 मिनट की reading club रखो। कितने लोग आएंगे पता नहीं। एक reading list बनाओ।",
+          "రేపు 30 నిమిషాల reading club పెట్టు. ఎంతమంది వస్తారో తెలియదు. Reading list తయారు చేయి."
+        ]
+        review={"quantity":"verified","time":"verified","budget":"not_applicable","context":"verified","output":"verified"}
+        for goal in examples:
+            with self.subTest(goal=goal):
+                r=self.post("/api/plan",{"goal":goal,"mode":"demo","intent_source":"voice","transcript_reviewed":True,"critical_review":review})
+                self.assertEqual(r["goal"],goal)
+                self.assertEqual(r["events"][0]["meta"]["critical_review"],review)
+                self.assertTrue(verify_chain(r["events"],r["head"]))
+                self.assertIsNone(r["receipt"])
     def test_voice_http_consent_and_three_language_wiring(self):
         from unittest.mock import patch
         fake_audio=base64.b64encode(b"ID3"+b"\x00"*32).decode()

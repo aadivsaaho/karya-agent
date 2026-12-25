@@ -75,3 +75,8 @@ The English-first interface optionally supports voice input and spoken result su
 Both speech calls count against the existing daily global attempt cap and an additional `KARYA_MAX_VOICE_CALLS_PER_DAY` cap (default 6, range 1–12). No automatic live smoke, no keys in browser; recording is not uploaded until explicit transcription, and no audio is persisted on the server. Text mode remains usable without a key or microphone permission. See [Saaras STT](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) and [Bulbul TTS](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api).
 
 A separate manual-only **KARYA live voice smoke** workflow checks three short synthetic TTS→STT round trips, at most six API attempts total, no retries, no raw audio or transcript logs. Do not run it until the owner confirms available credits. Synthetic Hindi/code-mixed speech is not evidence of natural Hyderabadi dialect recognition. Owner-operated example tests are not population-level evidence; the new review and keyterm wiring are verified with local fixtures until separately authorized live validation.
+
+
+### Critical detail review for voice
+
+Before exploring strategies, explicitly review people/quantities, time/dates, budget/limits, context/uncertainty, and requested outputs. Edit incorrect text or state unknown facts explicitly; choose “Not relevant” only when it truly does not apply. All five categories plus final confirmation are required for voice-origin plans. Editing clears review; stale plans cannot execute against changed intent. No extra provider call is required. This is a human review safeguard, not an automatic recognition-accuracy detector. See [integration review](docs/INTEGRATION_REVIEW.md).
