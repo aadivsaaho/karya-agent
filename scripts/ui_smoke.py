@@ -49,7 +49,7 @@ def check_mode_labels(page):
         expect(page.locator("#goal")).to_have_value(TELUGU_WORKSHOP_GOAL)
         page.locator("#plan").click()
         expect(page.locator("#modeBadge")).to_have_text("LOCAL DEMO")
-        page.get_by_role("button",name="45 నిమిషాల వర్క్‌షాప్ అజెండా",exact=False).click()
+        page.locator("#cards .option-top > span:first-child").get_by_text("45 నిమిషాల వర్క్‌షాప్ అజెండా",exact=True).click()
         expect(page.locator("#preview")).to_contain_text("మొత్తం: 45 నిమిషాలు")
         page.locator("#execute").click()
         expect(page.locator("#receipt")).to_contain_text("Verified local artifact")
