@@ -139,11 +139,51 @@ def telugu_workshop_candidates():
         {"title":"క్లబ్ సభ్యులకు సందేశ ముసాయిదా","tool":"draft_email","content":"విషయం: శనివారం ఉచిత కోడింగ్ వర్క్‌షాప్\n\nనమస్కారం! 15 మంది కొత్తవాళ్ల కోసం 45 నిమిషాల వర్క్‌షాప్ ప్లాన్ చేస్తున్నాం. వేదిక ఇంకా ఖరారు కాలేదు. సమయం, వేదిక నిర్ధారించిన తరువాత వివరాలను పంచుకుందాం.\n","p":.75,"benefit":.6,"minutes":4,"risk":.1,"caveat":"స్థిరమైన ముసాయిదా మాత్రమే; సందేశం పంపబడదు."}
     ]})
 
+ENGLISH_WORKSHOP_GOAL = "Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed."
+def english_workshop_candidates():
+    # A separate deterministic, labeled English presentation fixture.
+    return validate_candidates({
+      "candidates": [
+        {
+          "title": "45-minute workshop agenda",
+          "tool": "markdown",
+          "content": "# Coding club: beginner workshop agenda\n\nSaturday | 15 beginners | Free\n\n- 5 minutes: introductions and goals\n- 10 minutes: short code demonstration\n- 20 minutes: practice in pairs or small groups\n- 10 minutes: questions and next steps\n\nTotal: 45 minutes.\nVenue: not confirmed.\nNext step: confirm the venue and available equipment.\n",
+          "p": 0.88,
+          "benefit": 0.96,
+          "minutes": 3,
+          "risk": 0.06,
+          "caveat": "Fixed English sample (not AI); confirm the venue."
+        },
+        {
+          "title": "Workshop readiness checklist",
+          "tool": "checklist",
+          "content": "# Workshop readiness checklist\n\n- [ ] Confirm a Saturday venue for 15 beginners\n- [ ] Confirm free access and equipment\n- [ ] Review the 45-minute agenda\n- [ ] Prepare a beginner-friendly coding exercise\n",
+          "p": 0.92,
+          "benefit": 0.68,
+          "minutes": 2,
+          "risk": 0.05,
+          "caveat": "Fixed sample only; no external action will be taken."
+        },
+        {
+          "title": "Draft a club announcement",
+          "tool": "draft_email",
+          "content": "Subject: Saturday beginner coding workshop\n\nHello! We are planning a free 45-minute coding workshop for 15 beginners on Saturday. The venue is not confirmed. Please wait for confirmed details before sharing the invitation.\n",
+          "p": 0.75,
+          "benefit": 0.6,
+          "minutes": 4,
+          "risk": 0.1,
+          "caveat": "Fixed draft only; nothing is sent."
+        }
+      ]
+    })
+
 def demo_candidates(goal):
     # Explicitly not AI output; useful editable artifact with user-provided intent only.
     safe=goal.strip()
     if safe == TELUGU_WORKSHOP_GOAL:
         return telugu_workshop_candidates()
+    if safe == ENGLISH_WORKSHOP_GOAL:
+        return english_workshop_candidates()
     return validate_candidates({"candidates":[
       {"title":"Start with a concrete deliverable","tool":"markdown","content":f"# Working brief\n\n## Goal\n{safe}\n\n## First draft\nWrite the key facts and desired outcome here.\n\n## Next step\nReview and complete the missing facts before publishing.\n","p":.78,"benefit":.88,"minutes":5,"risk":.1,"caveat":"Template only; add and verify your actual facts."},
       {"title":"Make an immediate action checklist","tool":"checklist","content":f"# Action checklist\n\nGoal: {safe}\n\n- [ ] Gather essential facts\n- [ ] Complete one two-minute action\n- [ ] Review the result\n","p":.93,"benefit":.64,"minutes":2,"risk":.05,"caveat":"No external action will be taken."},

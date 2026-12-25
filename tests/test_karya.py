@@ -3,7 +3,7 @@ from urllib.request import Request,urlopen
 from urllib.error import HTTPError
 from pathlib import Path
 from unittest.mock import patch
-from engine import TELUGU_WORKSHOP_GOAL, Action, rank, validate_candidates, demo_candidates, append_event, verify_chain, probability, apply_critique
+from engine import ENGLISH_WORKSHOP_GOAL, TELUGU_WORKSHOP_GOAL, Action, rank, validate_candidates, demo_candidates, append_event, verify_chain, probability, apply_critique
 from server import Store, make_server
 from sarvam import plan,critique,SarvamError,parse_plan_response,PLAN_FORMAT
 
@@ -20,6 +20,15 @@ class EngineTests(unittest.TestCase):
         self.assertIn("వేదిక: ఇంకా ఖరారు కాలేదు",agenda.content)
         self.assertIn("AI కాదు",agenda.caveat)
         self.assertIn("Template only",demo_candidates(TELUGU_WORKSHOP_GOAL+" changed")[0].caveat)
+    def test_english_workshop_sample(self):
+        options=demo_candidates(ENGLISH_WORKSHOP_GOAL)
+        agenda=next(x for x in options if x.tool=="markdown")
+        import re
+        self.assertEqual(sum(map(int,re.findall(r"^- (\d+) minutes:",agenda.content,re.M))),45)
+        self.assertIn("15 beginners",agenda.content)
+        self.assertIn("Venue: not confirmed.",agenda.content)
+        self.assertIn("not AI",agenda.caveat)
+        self.assertFalse(any("\u0c00"<=c<="\u0c7f" for c in agenda.content))
     def test_invalid_tools(self):
         with self.assertRaises(ValueError):validate_candidates({"candidates":[{"tool":"shell"},{"tool":"markdown"}]})
     def test_out_of_range(self):

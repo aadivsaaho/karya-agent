@@ -3,7 +3,7 @@ import tempfile, threading, base64
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from server import make_server
-from engine import demo_candidates, TELUGU_WORKSHOP_GOAL
+from engine import demo_candidates, ENGLISH_WORKSHOP_GOAL
 from sarvam import SarvamError
 from unittest.mock import patch
 
@@ -46,11 +46,14 @@ def check_mode_labels(page):
         expect(page.locator("#modeBadge")).to_have_text("NO RESULT")
         expect(page.locator("#mode option[value=live]")).to_be_enabled()
         page.locator("#sampleTe").click()
-        expect(page.locator("#goal")).to_have_value(TELUGU_WORKSHOP_GOAL)
+        expect(page.locator("#goal")).to_have_value(ENGLISH_WORKSHOP_GOAL)
         page.locator("#plan").click()
         expect(page.locator("#modeBadge")).to_have_text("LOCAL DEMO")
-        page.locator("#cards .option-top > span:first-child").get_by_text("45 నిమిషాల వర్క్‌షాప్ అజెండా",exact=True).click()
-        expect(page.locator("#preview")).to_contain_text("మొత్తం: 45 నిమిషాలు")
+        page.locator("#cards .option-top > span:first-child").get_by_text("45-minute workshop agenda",exact=True).click()
+        expect(page.locator("#preview")).to_contain_text("Total: 45 minutes")
+        preview=page.locator("#approval").screenshot(type="jpeg",quality=75,animations="disabled")
+        if len(preview)<180000:
+            print("KARYA_ENGLISH_AGENDA_JPEG="+base64.b64encode(preview).decode())
         page.locator("#execute").click()
         expect(page.locator("#receipt")).to_contain_text("Verified local artifact")
         page.locator("#mode").select_option("live")
@@ -78,7 +81,7 @@ def check_mode_labels(page):
         expect(page.locator("#modeBadge")).to_have_text("105B + PRISM")
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
         assert plan.call_count==4 and critique.call_count==2
-    print("PASS: fixed Telugu agenda, displayed result truthfulness, mocked live failure/success, Prism fallback/review and reload (zero credits)")
+    print("PASS: fixed English workshop agenda, displayed result truthfulness, mocked live failure/success, Prism fallback/review and reload (zero credits)")
 
 with tempfile.TemporaryDirectory() as data:
     server=make_server(0,data)

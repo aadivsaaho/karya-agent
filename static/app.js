@@ -21,7 +21,7 @@ function renderModeBadge(){
 }
 mode.onchange=()=>{formChanged=true};
 $('#goal').oninput=()=>{formChanged=true};
-$('#sampleTe').onclick=()=>{formChanged=true;$('#goal').value="మా కాలేజీ కోడింగ్ క్లబ్ కోసం శనివారం 15 మంది కొత్తవాళ్లకు 45 నిమిషాల ఉచిత వర్క్‌షాప్ అజెండా కావాలి. వేదిక ఇంకా ఖరారు కాలేదు.";$('#goal').focus()};
+$('#sampleTe').onclick=()=>{formChanged=true;$('#goal').value="Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed.";$('#goal').focus()};
 $('#sample').addEventListener('click',()=>{formChanged=true});
 renderModeBadge();
 $('#plan').onclick=async()=>{
@@ -34,7 +34,7 @@ function renderOptions(){
  const root=$('#cards');root.replaceChildren();text($('#reviewWarning'),run.warning||'');show($('#reviewWarning'),!!run.warning);
  run.options.forEach((o,i)=>{
   const card=node('button','option');card.type='button';card.setAttribute('aria-pressed',selected===o.id?'true':'false');card.disabled=run.attempted.includes(o.id)||!!run.receipt;
-  const top=node('div','option-top');top.append(node('span','',o.title),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);
+  const route=node('div','route-label',i===0?'01 / RECOMMENDED ROUTE':String(i+1).padStart(2,'0')+' / ALTERNATE ROUTE');card.append(route);const top=node('div','option-top');top.append(node('span','',o.title),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);
   const metrics=node('div','metrics');[['Estimated success',Math.round(o.probability*100)+'%'],['Time',o.minutes+' min'],['Risk',Math.round(o.risk*100)+'%']].forEach(([k,v])=>{const m=node('div');m.append(node('strong','',v),node('span','',k));metrics.append(m)});card.append(metrics);
   const bar=node('div','bar');const fill=node('span');fill.style.width=Math.round(o.probability*100)+'%';bar.append(fill);card.append(bar);
   const fallback=run.options.find(x=>x.id===o.fallback_id);
