@@ -129,9 +129,21 @@ def verify_chain(events, trusted_head=None):
         prev=event["hash"]
     return trusted_head is None or prev==trusted_head
 
+TELUGU_WORKSHOP_GOAL = "మా కాలేజీ కోడింగ్ క్లబ్ కోసం శనివారం 15 మంది కొత్తవాళ్లకు 45 నిమిషాల ఉచిత వర్క్‌షాప్ అజెండా కావాలి. వేదిక ఇంకా ఖరారు కాలేదు."
+
+def telugu_workshop_candidates():
+    # Fixed fictional walkthrough: this is deterministic sample content, not a model answer.
+    return validate_candidates({"candidates":[
+        {"title":"45 నిమిషాల వర్క్‌షాప్ అజెండా","tool":"markdown","content":"# కోడింగ్ క్లబ్: తొలి వర్క్‌షాప్ అజెండా\n\nశనివారం · 15 మంది కొత్తవాళ్లు · ఉచితం\n\n- 5 నిమిషాలు: పరిచయం, లక్ష్యం\n- 10 నిమిషాలు: చిన్న కోడ్ డెమో\n- 20 నిమిషాలు: జంటలుగా లేదా చిన్న బృందాలుగా ప్రాక్టీస్\n- 10 నిమిషాలు: ప్రశ్నలు, తదుపరి అడుగు\n\nమొత్తం: 45 నిమిషాలు.\nవేదిక: ఇంకా ఖరారు కాలేదు.\nతదుపరి అడుగు: వేదిక, అవసరమైన పరికరాలు నిర్ధారించాలి.\n","p":.88,"benefit":.96,"minutes":3,"risk":.06,"caveat":"స్థిరమైన తెలుగు నమూనా (AI కాదు); వేదికను నిర్ధారించాలి."},
+        {"title":"వర్క్‌షాప్ సిద్ధత చెక్‌లిస్ట్","tool":"checklist","content":"# సిద్ధత చెక్‌లిస్ట్\n\n- [ ] శనివారం 15 మందికి సరిపోయే వేదిక నిర్ధారించాలి\n- [ ] ఉచితంగా అందుబాటులో ఉన్న పరికరాలు చూసుకోవాలి\n- [ ] 45 నిమిషాల అజెండాను సమీక్షించాలి\n- [ ] కొత్తవాళ్లకు సరిపడే కోడ్ ఉదాహరణ ఎంచుకోవాలి\n","p":.92,"benefit":.68,"minutes":2,"risk":.05,"caveat":"స్థిరమైన నమూనా మాత్రమే; బయటకు ఏ సందేశం పంపదు."},
+        {"title":"క్లబ్ సభ్యులకు సందేశ ముసాయిదా","tool":"draft_email","content":"విషయం: శనివారం ఉచిత కోడింగ్ వర్క్‌షాప్\n\nనమస్కారం! 15 మంది కొత్తవాళ్ల కోసం 45 నిమిషాల వర్క్‌షాప్ ప్లాన్ చేస్తున్నాం. వేదిక ఇంకా ఖరారు కాలేదు. సమయం, వేదిక నిర్ధారించిన తరువాత వివరాలను పంచుకుందాం.\n","p":.75,"benefit":.6,"minutes":4,"risk":.1,"caveat":"స్థిరమైన ముసాయిదా మాత్రమే; సందేశం పంపబడదు."}
+    ]})
+
 def demo_candidates(goal):
     # Explicitly not AI output; useful editable artifact with user-provided intent only.
     safe=goal.strip()
+    if safe == TELUGU_WORKSHOP_GOAL:
+        return telugu_workshop_candidates()
     return validate_candidates({"candidates":[
       {"title":"Start with a concrete deliverable","tool":"markdown","content":f"# Working brief\n\n## Goal\n{safe}\n\n## First draft\nWrite the key facts and desired outcome here.\n\n## Next step\nReview and complete the missing facts before publishing.\n","p":.78,"benefit":.88,"minutes":5,"risk":.1,"caveat":"Template only; add and verify your actual facts."},
       {"title":"Make an immediate action checklist","tool":"checklist","content":f"# Action checklist\n\nGoal: {safe}\n\n- [ ] Gather essential facts\n- [ ] Complete one two-minute action\n- [ ] Review the result\n","p":.93,"benefit":.64,"minutes":2,"risk":.05,"caveat":"No external action will be taken."},

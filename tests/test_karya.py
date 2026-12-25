@@ -3,13 +3,23 @@ from urllib.request import Request,urlopen
 from urllib.error import HTTPError
 from pathlib import Path
 from unittest.mock import patch
-from engine import Action, rank, validate_candidates, demo_candidates, append_event, verify_chain, probability, apply_critique
+from engine import TELUGU_WORKSHOP_GOAL, Action, rank, validate_candidates, demo_candidates, append_event, verify_chain, probability, apply_critique
 from server import Store, make_server
 from sarvam import plan,critique,SarvamError
 
 class EngineTests(unittest.TestCase):
     def test_demo_valid(self):
         self.assertEqual(len(demo_candidates("Prepare my presentation")),3)
+    def test_telugu_fixed_sample(self):
+        options=demo_candidates(TELUGU_WORKSHOP_GOAL)
+        agenda=next(x for x in options if x.tool=="markdown")
+        import re
+        self.assertEqual(sum(map(int,re.findall(r"^- (\d+) నిమిషాలు:",agenda.content,re.M))),45)
+        self.assertIn("15 మంది",agenda.content)
+        self.assertIn("ఉచితం",agenda.content)
+        self.assertIn("వేదిక: ఇంకా ఖరారు కాలేదు",agenda.content)
+        self.assertIn("AI కాదు",agenda.caveat)
+        self.assertIn("Template only",demo_candidates(TELUGU_WORKSHOP_GOAL+" changed")[0].caveat)
     def test_invalid_tools(self):
         with self.assertRaises(ValueError):validate_candidates({"candidates":[{"tool":"shell"},{"tool":"markdown"}]})
     def test_out_of_range(self):

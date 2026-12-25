@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.querySelector(s);
-let run=null,selected=null;
+let run=null,selected=null,busy=false,formChanged=false;
 const mode=$('#mode'),err=$('#error');
 function text(n,v){n.textContent=v}
 function show(n,v=true){n.hidden=!v}
@@ -14,12 +14,21 @@ async function post(path,data){
 }
 const node=(tag,cls,content)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(content!==undefined)text(n,content);return n};
 $('#sample').onclick=()=>{$('#goal').value='I have postponed writing a proposal for my college project. I need a concise first draft that identifies the problem, who benefits, and the next action. My project is an app for students to organize study sessions.';$('#goal').focus()};
-mode.onchange=()=>text($('#modeBadge'),mode.value==='prism'?'SARVAM + PRISM':mode.value==='live'?'SARVAM LIVE':'LOCAL DEMO');
+// The badge identifies the displayed result, not the next selected engine.
+function renderModeBadge(){
+ const label=!run?'NO RESULT':run.mode==='demo'?'LOCAL DEMO':run.mode==='prism'?(run.critique?'105B + PRISM':'105B · NO PRISM'):'SARVAM 105B';
+ const badge=$('#modeBadge');text(badge,label);badge.setAttribute('aria-label','Displayed result: '+label);
+}
+mode.onchange=()=>{formChanged=true};
+$('#goal').oninput=()=>{formChanged=true};
+$('#sampleTe').onclick=()=>{formChanged=true;$('#goal').value="మా కాలేజీ కోడింగ్ క్లబ్ కోసం శనివారం 15 మంది కొత్తవాళ్లకు 45 నిమిషాల ఉచిత వర్క్‌షాప్ అజెండా కావాలి. వేదిక ఇంకా ఖరారు కాలేదు.";$('#goal').focus()};
+$('#sample').addEventListener('click',()=>{formChanged=true});
+renderModeBadge();
 $('#plan').onclick=async()=>{
- error('');const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}
- const btn=$('#plan');btn.disabled=true;text(btn,'Exploring alternatives…');
- try{run=await post('/api/plan',{goal,mode:mode.value});selected=null;localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));}
- catch(e){error(e.message)}finally{btn.disabled=false;text(btn,'Explore strategies →')}
+ if(busy)return;error('');const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}
+ const btn=$('#plan');formChanged=true;busy=true;btn.disabled=true;$('#execute').disabled=true;text(btn,'Exploring alternatives…');
+ try{run=await post('/api/plan',{goal,mode:mode.value});selected=null;renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));}
+ catch(e){error(e.message+(run?' Previous result remains displayed; no new plan was accepted.':''))}finally{busy=false;btn.disabled=false;$('#execute').disabled=false;text(btn,'Explore strategies →')}
 };
 function renderOptions(){
  const root=$('#cards');root.replaceChildren();text($('#reviewWarning'),run.warning||'');show($('#reviewWarning'),!!run.warning);
@@ -35,14 +44,14 @@ function renderOptions(){
   card.onclick=()=>choose(o);root.append(card);
  });
 }
-function choose(o){selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
+function choose(o){if(busy)return;selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
 $('#execute').onclick=async()=>{
- if(selected===null||!run)return;const b=$('#execute');error('');b.disabled=true;text(b,'Executing…');
+ if(busy||selected===null||!run)return;const b=$('#execute');busy=true;$('#plan').disabled=true;error('');b.disabled=true;text(b,'Executing…');
  try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();stage(run.receipt?4:2);navigate($('#outcome'))}
  catch(e){error(e.message);navigate($('#error'))}
- finally{b.disabled=false;text(b,'Approve & create local artifact →')}
+ finally{busy=false;$('#plan').disabled=false;b.disabled=false;text(b,'Approve & create local artifact →')}
 };
-function eventDescription(e){const m=e.meta||{};const option=id=>run.options.find(x=>x.id===id)?.title||"Selected route";switch(e.kind){case "planned":return m.candidates+" candidate strategies · "+(m.mode==="demo"?"local demo":m.mode==="prism"?"Sarvam planning + optional review":"Sarvam planning");case "approved": return option(m.action)+" · approval recorded";case "failed":return (m.simulated?"Simulated tool failure":"Tool failed")+" · no verified outcome";case "replanned":return "Alternative: "+option(m.recommended)+" · approval required";case "verified":return m.size+" bytes · artifact hash matched";default:return e.kind}}
+function eventDescription(e){const m=e.meta||{};const option=id=>run.options.find(x=>x.id===id)?.title||"Selected route";switch(e.kind){case "planned":return m.candidates+" candidate strategies · "+(m.mode==="demo"?"local demo":m.mode==="prism"?(m.prism_reviewed?"Sarvam planning + Prism review":"Sarvam planning · Prism unavailable"):"Sarvam planning");case "approved": return option(m.action)+" · approval recorded";case "failed":return (m.simulated?"Simulated tool failure":"Tool failed")+" · no verified outcome";case "replanned":return "Alternative: "+option(m.recommended)+" · approval required";case "verified":return m.size+" bytes · artifact hash matched";default:return e.kind}}
 function renderTrace(){
  show($('#outcome'));text($('#integrity'),run.valid_chain?'CHAIN VERIFIED':'CHECK FAILED');text($('#head'),run.head);$('#auditDownload').href='/api/audit/'+run.id;
  const receipt=$('#receipt');receipt.replaceChildren();
@@ -53,4 +62,4 @@ function renderTrace(){
 }
 fetch('/api/status').then(r=>r.json()).then(s=>{if(!s.live_available){mode.options[1].textContent='Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}}).catch(()=>error('Local service unavailable'));
 
-const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;mode.onchange();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace()}).catch(()=>{});}
+const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d||formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace()}).catch(()=>{});}
