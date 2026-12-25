@@ -29,3 +29,12 @@ Saaras v4 now requests word timings and optionally accepts up to 12 short user-e
 Future measurements: report critical-constraint preservation by field, exact utterance/intent comparison on consented representative samples, false-confirmation rate, task completion and verified artifact quality, P50/P95 latency, and actual provider usage. Do not claim improvement in real speech recognition without repeatable authorized evaluation.
 
 References: [Saaras REST](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe), [keyterms](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/how-to/keyterms), [105B structured output](https://docs.sarvam.ai/api/token-factory/chat-completions), [V2 API](https://docs.sarvam.ai/api-reference/chat/chat-completions-v2), [Prism Decisions](https://docs.sarvam.ai/api/token-factory/decisions-api), [Bulbul REST](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api).
+
+
+## Follow-up: human critical-detail review
+
+Owner-operated retests in three languages produced a full English script match, while some Hindi and Telugu returned details differed from the intended script. The owner noted possible differences in actual spoken wording; these observations cannot isolate speech recognition error or measure hint effectiveness. Personal audio and verbatim transcripts are excluded from this repository.
+
+The voice review now requires explicit human decisions for five categories: quantities, time, budget, context/uncertainty and requested outputs. Each is either reviewed and accurate (including facts explicitly marked unknown in the goal) or not relevant. Unresolved or correction-needed categories block planning before an API attempt. Every goal edit resets all five categories. The final confirmation and five category statuses are validated by the server and included in the hash-chained audit as client-declared review evidence, not automatic accuracy verification. Changes to review statuses or the goal require a new matching plan before execution; reload preserves review provenance. The microphone limit is explicitly flagged when reached to help the user identify a potentially clipped ending.
+
+Synthetic English, Hindi and Telugu fixtures cover unknown facts, missing/invalid review statuses, no-call rejection, edited-goal reset, prior-plan protection and reload. These safeguards reduce unreviewed intent errors but do not improve or certify the underlying speech model, and cannot determine which facts were actually spoken.

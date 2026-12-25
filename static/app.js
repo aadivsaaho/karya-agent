@@ -20,11 +20,12 @@ function renderModeBadge(){
  const badge=$('#modeBadge');text(badge,label);badge.setAttribute('aria-label','Displayed result: '+label);
 }
 mode.onchange=()=>{formChanged=true};
-$('#goal').oninput=()=>{formChanged=true;goalRevision++;if(voicePending){$('#voiceConfirmed').checked=false;updateVoiceNumbers()}};
+$('#goal').oninput=()=>{formChanged=true;goalRevision++;if(voicePending){resetCriticalReview();updateVoiceNumbers()}};
 $('#sampleTe').onclick=()=>{clearVoiceReview();goalRevision++;formChanged=true;$('#goal').value="Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed.";$('#goal').focus()};
 $('#sample').addEventListener('click',()=>{formChanged=true});
 renderModeBadge();
 const voiceLang=$('#voiceLang'), voiceStatus=$('#voiceStatus'), recordVoice=$('#recordVoice'), transcribeVoice=$('#transcribeVoice'), speakReply=$('#speakReply'), autoSpeak=$('#autoSpeak'), voiceAudio=$('#voiceAudio');
+let recordingCapped=false;
 let voiceAvailable=false, recorder=null, mediaStream=null, recorded=null, recordingTimer=null, recordingLanguage='unknown', speechBusy=false, replyLanguage='en-IN', audioUrl=null, cachedReply=null;
 function voiceControls(){
  const active=!!recorder;
@@ -34,13 +35,31 @@ function voiceControls(){
  speakReply.disabled=!voiceAvailable||speechBusy||active||!run;
 }
 function voiceNote(msg){text(voiceStatus,msg)}
-function clearVoiceReview(){voicePending=false;$('#voiceConfirmed').checked=false;show($('#voiceReview'),false);show($('#voiceTiming'),false);text($('#voiceWords'),'')}
+const reviewFields=[...document.querySelectorAll('[data-review]')];
+const reviewStates=()=>Object.fromEntries(reviewFields.map(el=>[el.dataset.review,el.value]));
+const resolvedReview=()=>reviewFields.every(el=>['verified','not_applicable'].includes(el.value));
+const voiceReviewReady=()=>!voicePending||(resolvedReview()&&$('#voiceConfirmed').checked);
+function refreshReview(){
+ const count=reviewFields.filter(el=>['verified','not_applicable'].includes(el.value)).length;
+ text($('#criticalProgress'),count+' of '+reviewFields.length+' categories reviewed. '+(count===reviewFields.length?'Confirm the goal below.':'Correct or review unresolved details before planning.'));
+ $('#voiceConfirmed').disabled=!resolvedReview();
+ if(!resolvedReview())$('#voiceConfirmed').checked=false;
+}
+function resetCriticalReview(){reviewFields.forEach(el=>{el.value=''});$('#voiceConfirmed').checked=false;refreshReview()}
+reviewFields.forEach(el=>el.addEventListener('change',()=>{$('#voiceConfirmed').checked=false;refreshReview()}));
+function clearVoiceReview(){voicePending=false;resetCriticalReview();show($('#voiceReview'),false);show($('#voiceTiming'),false);text($('#voiceWords'),'')}
+function reviewMatchesPlan(){
+ if(!voicePending)return true;
+ const planned=run?.events?.[0]?.meta?.critical_review;
+ return voiceReviewReady()&&!!planned&&reviewFields.every(el=>planned[el.dataset.review]===el.value);
+}
+
 function updateVoiceNumbers(){
  const numbers=[...new Set($('#goal').value.match(/\p{Nd}+(?:[.,:/-]\p{Nd}+)*/gu)||[])].slice(0,20);
  text($('#voiceNumbers'),numbers.length?'Recognized numbers: '+numbers.join(' · ')+' — check for omissions.':'No digit values found. Check whether you spoke any amounts, dates or quantities.');
 }
 function displayVoiceReview(d){
- voicePending=true;$('#voiceConfirmed').checked=false;show($('#voiceReview'));updateVoiceNumbers();
+ voicePending=true;resetCriticalReview();show($('#voiceReview'));updateVoiceNumbers();
  const probability=d.language_probability;
  const label=d.language?'Detected language: '+d.language+'. ':'Detected language unavailable. ';
  text($('#voiceReviewInfo'),label+(typeof probability==='number'?'Language detection score: '+Math.round(probability*100)+'% (not transcription accuracy). ':'')+'Review this transcript before planning.');
@@ -54,7 +73,7 @@ function stopStream(){if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop()
 recordVoice.onclick=async()=>{
  if(!voiceAvailable||speechBusy||busy)return;
  if(recorder){if(recorder.state==='recording')recorder.stop();return}
- clearAudio();recorded=null;recordingLanguage=voiceLang.value;voiceControls();recordVoice.disabled=true;
+ clearAudio();recorded=null;recordingCapped=false;recordingLanguage=voiceLang.value;voiceControls();recordVoice.disabled=true;
  try{
   mediaStream=await navigator.mediaDevices.getUserMedia({audio:true});
   const formats=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm'];
@@ -69,10 +88,10 @@ recordVoice.onclick=async()=>{
    stopStream();recorder=null;
    const blob=new Blob(chunks,{type:actualType});
    recorded=blob.size>0&&blob.size<=400000?blob:null;
-   text(recordVoice,'Record voice');voiceNote(recorded?'Recording ready. Select Transcribe to send it to Sarvam (one call).':'Recording empty or too large. Try a shorter clip.');voiceControls();
+   text(recordVoice,'Record voice');voiceNote(recorded?(recordingCapped?'Recording reached the 20-second limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Select Transcribe to send it to Sarvam (one call).'):'Recording empty or too large. Try a shorter clip.');voiceControls();
   };
   recorder.start();text(recordVoice,'Stop recording');voiceNote('Recording… maximum 20 seconds.');voiceControls();
-  recordingTimer=setTimeout(()=>{if(recorder?.state==='recording')recorder.stop()},20000);
+  recordingTimer=setTimeout(()=>{if(recorder?.state==='recording'){recordingCapped=true;recorder.stop()}},20000);
  }catch(e){stopStream();recorder=null;text(recordVoice,'Record voice');voiceNote('Microphone unavailable. Allow microphone permission or type your goal.');voiceControls()}
 };
 function asBase64(buf){const bytes=new Uint8Array(buf);let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw)}
@@ -89,7 +108,7 @@ transcribeVoice.onclick=async()=>{
   replyLanguage=d.reply_language;recorded=null;
   if(revision!==goalRevision){voiceNote('Your goal changed during transcription. Choose whether to use the new transcript.');const accepted=window.confirm('Replace your edited goal with this transcript?\n\n'+d.transcript);if(!accepted)return}
   $('#goal').value=d.transcript;goalRevision++;formChanged=true;displayVoiceReview(d);
-  voiceNote('Transcript ready. Review or edit it before exploring strategies.');
+  voiceNote(recordingCapped?'Transcript ready. Recording reached its limit; check the ending for missing details.':'Transcript ready. Review or edit it before exploring strategies.');
   $('#goal').focus();
  }catch(e){voiceNote(e.message+' You can still type or edit your goal.')}
  finally{speechBusy=false;voiceControls()}
@@ -113,9 +132,9 @@ window.addEventListener('pagehide',()=>{if(recorder?.state==='recording')recorde
 function voiceResultChanged(){cachedReply=null;clearAudio();voiceControls();if(autoSpeak.checked&&voiceAvailable)speakCurrent()}
 voiceControls();
 $('#plan').onclick=async()=>{
- if(busy||speechBusy||recorder)return;error('');if(voicePending&&!$('#voiceConfirmed').checked){error('Confirm the voice transcript and critical details before planning.');$('#voiceConfirmed').focus();return}const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}
+ if(busy||speechBusy||recorder)return;error('');if(!voiceReviewReady()){error('Confirm every critical-detail category and the voice goal before planning.');(reviewFields.find(el=>!['verified','not_applicable'].includes(el.value))||$('#voiceConfirmed')).focus();return}const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}
  const btn=$('#plan');formChanged=true;busy=true;voiceControls();btn.disabled=true;$('#execute').disabled=true;text(btn,'Exploring alternatives…');
- try{run=await post('/api/plan',{goal,mode:mode.value,intent_source:voicePending?'voice':'text',transcript_reviewed:voicePending&&$('#voiceConfirmed').checked});selected=null;renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
+ try{run=await post('/api/plan',{goal,mode:mode.value,intent_source:voicePending?'voice':'text',transcript_reviewed:voicePending&&voiceReviewReady(),critical_review:voicePending?reviewStates():undefined});selected=null;renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
  catch(e){error(e.message+(run?' Previous result remains displayed; no new plan was accepted.':''))}finally{busy=false;voiceControls();btn.disabled=false;$('#execute').disabled=false;text(btn,'Explore strategies →')}
 };
 function renderOptions(){
@@ -132,14 +151,14 @@ function renderOptions(){
   card.onclick=()=>choose(o);root.append(card);
  });
 }
-function choose(o){if(busy||speechBusy||voicePending&&!$('#voiceConfirmed').checked||$('#goal').value.trim()!==run?.goal){error('Review the current goal and explore strategies before approving a route.');return}selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
+function choose(o){if(busy||speechBusy||!reviewMatchesPlan()||$('#goal').value.trim()!==run?.goal){error('Review the current goal and explore strategies before approving a route.');return}selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
 $('#execute').onclick=async()=>{
- if(busy||speechBusy||recorder||selected===null||!run)return;if(voicePending&&!$('#voiceConfirmed').checked||$('#goal').value.trim()!==run.goal){error('The current goal changed. Review it and explore strategies again.');return}const b=$('#execute');busy=true;voiceControls();$('#plan').disabled=true;error('');b.disabled=true;text(b,'Executing…');
+ if(busy||speechBusy||recorder||selected===null||!run)return;if(!reviewMatchesPlan()||$('#goal').value.trim()!==run.goal){error('The current goal changed. Review it and explore strategies again.');return}const b=$('#execute');busy=true;voiceControls();$('#plan').disabled=true;error('');b.disabled=true;text(b,'Executing…');
  try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();stage(run.receipt?4:2);navigate($('#outcome'));voiceResultChanged()}
  catch(e){error(e.message);navigate($('#error'))}
  finally{busy=false;voiceControls();$('#plan').disabled=false;b.disabled=false;text(b,'Approve & create local artifact →')}
 };
-function eventDescription(e){const m=e.meta||{};const option=id=>run.options.find(x=>x.id===id)?.title||"Selected route";switch(e.kind){case "planned":return m.candidates+" candidate strategies · "+(m.transcript_reviewed?"Voice transcript reviewed · ":"")+(m.mode==="demo"?"local demo":m.mode==="prism"?(m.prism_reviewed?"Sarvam planning + Prism review":"Sarvam planning · Prism unavailable"):"Sarvam planning");case "approved": return option(m.action)+" · approval recorded";case "failed":return (m.simulated?"Simulated tool failure":"Tool failed")+" · no verified outcome";case "replanned":return "Alternative: "+option(m.recommended)+" · approval required";case "verified":return m.size+" bytes · artifact hash matched";default:return e.kind}}
+function eventDescription(e){const m=e.meta||{};const option=id=>run.options.find(x=>x.id===id)?.title||"Selected route";switch(e.kind){case "planned":return m.candidates+" candidate strategies · "+(m.critical_review?"Five critical categories reviewed · ":m.transcript_reviewed?"Voice transcript reviewed · ":"")+(m.mode==="demo"?"local demo":m.mode==="prism"?(m.prism_reviewed?"Sarvam planning + Prism review":"Sarvam planning · Prism unavailable"):"Sarvam planning");case "approved": return option(m.action)+" · approval recorded";case "failed":return (m.simulated?"Simulated tool failure":"Tool failed")+" · no verified outcome";case "replanned":return "Alternative: "+option(m.recommended)+" · approval required";case "verified":return m.size+" bytes · artifact hash matched";default:return e.kind}}
 function renderTrace(){
  show($('#outcome'));text($('#integrity'),run.valid_chain?'CHAIN VERIFIED':'CHECK FAILED');text($('#head'),run.head);$('#auditDownload').href='/api/audit/'+run.id;
  const receipt=$('#receipt');receipt.replaceChildren();
@@ -150,4 +169,4 @@ function renderTrace(){
 }
 fetch('/api/status').then(r=>r.json()).then(s=>{voiceAvailable=!!s.voice_available;text($('#voiceBadge'),voiceAvailable?'OPTIONAL / LIVE':'KEY REQUIRED');voiceControls();if(!s.live_available){mode.options[1].textContent='Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}}).catch(()=>error('Local service unavailable'));
 
-const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d||formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls()}).catch(()=>{});}
+const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d||formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;const meta=d.events?.[0]?.meta;if(meta?.intent_source==='voice'){displayVoiceReview({language:null});text($('#voiceReviewInfo'),'Restored reviewed voice goal. Original audio and word timings are not stored.');if(meta.critical_review){reviewFields.forEach(el=>{el.value=meta.critical_review[el.dataset.review]||''});refreshReview();$('#voiceConfirmed').checked=resolvedReview()}}renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls()}).catch(()=>{});}
