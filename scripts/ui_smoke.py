@@ -13,6 +13,8 @@ def check_mobile(page):
     expect(page.locator('.native-phrase')).to_be_visible()
     expect(page.locator('[data-step="1"]')).to_have_attribute('aria-current','step')
     assert page.locator(".mark").evaluate("(img) => img.complete && img.naturalWidth > 0"), "Brand mark did not load"
+    page.locator(".hero-cta").click()
+    expect(page.locator("#goal")).to_be_visible()
     page.locator("#sample").click()
     page.locator("#plan").click()
     expect(page.locator("#cards .option")).to_have_count(3)

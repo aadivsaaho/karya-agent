@@ -29,7 +29,7 @@ The benchmark uses seeded artificial cases. It compares direct greedy selection 
 
 ## Design language
 
-KARYA uses a clean high-tech workspace with clear result provenance, a visual execution pipeline, responsive strategy cards and a verification ledger. The interface is English by default, with restrained motion and reduced-motion support. Live inputs can use other supported languages.
+KARYA uses an original graphite-and-electric-jade brand, a sculptural vector mark, clear result provenance, a visual execution pipeline, responsive strategy cards and a verification ledger. The interface is English by default, with restrained motion and reduced-motion support. Live inputs can use other supported languages.
 
 ## Architecture
 - **Model adapter:** candidate outputs bounded and validated; only markdown, checklist, and local draft email tools are allowed. No external messages or other external actions.

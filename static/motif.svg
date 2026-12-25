@@ -1,16 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" fill="none" aria-hidden="true">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f4c273"/><stop offset="1" stop-color="#62eac2"/></linearGradient></defs>
-  <g stroke="url(#g)" stroke-width="1.2">
-    <circle cx="210" cy="210" r="186" stroke-dasharray="2 9"/>
-    <circle cx="210" cy="210" r="162" opacity=".35"/>
-    <circle cx="210" cy="210" r="120" opacity=".6"/>
-    <path d="m210 25 185 185-185 185L25 210Z" opacity=".45"/>
-    <rect x="79" y="79" width="262" height="262" rx="42" transform="rotate(0 210 210)" opacity=".32"/>
-    <rect x="115" y="115" width="190" height="190" rx="45" transform="rotate(45 210 210)" opacity=".65"/>
-    <path d="M210 52C259 101 259 150 210 210 161 150 161 101 210 52ZM368 210C319 259 270 259 210 210 270 161 319 161 368 210ZM210 368C161 319 161 270 210 210 259 270 259 319 210 368ZM52 210C101 161 150 161 210 210 150 259 101 259 52 210Z"/>
-    <path d="M98 98C169 98 193 143 210 210 143 193 98 169 98 98ZM322 98C322 169 277 193 210 210 227 143 253 98 322 98ZM322 322C251 322 227 277 210 210 277 227 322 251 322 322ZM98 322C98 251 143 227 210 210 193 277 169 322 98 322Z" opacity=".62"/>
-    <circle cx="210" cy="210" r="36"/><circle cx="210" cy="210" r="13" opacity=".7"/>
-  </g>
-  <g fill="#f4c273"><circle cx="210" cy="25" r="4"/><circle cx="395" cy="210" r="4"/><circle cx="210" cy="395" r="4"/><circle cx="25" cy="210" r="4"/></g>
-  <g fill="#6bf4cc"><circle cx="210" cy="210" r="6"/><circle cx="98" cy="98" r="3"/><circle cx="322" cy="98" r="3"/><circle cx="322" cy="322" r="3"/><circle cx="98" cy="322" r="3"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 540" fill="none">
+<title>KARYA sculptural brand emblem</title>
+<defs>
+ <radialGradient id="field"><stop stop-color="#1a694d" stop-opacity=".50"/><stop offset=".52" stop-color="#0d3026" stop-opacity=".38"/><stop offset="1" stop-color="#060a09" stop-opacity="0"/></radialGradient>
+ <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e8fff7"/><stop offset=".16" stop-color="#496d60"/><stop offset=".45" stop-color="#152d26"/><stop offset=".65" stop-color="#81b4a1"/><stop offset="1" stop-color="#14392e"/></linearGradient>
+ <linearGradient id="face" x1=".18" y1="0" x2=".82" y2="1"><stop stop-color="#13251e"/><stop offset=".5" stop-color="#07110e"/><stop offset="1" stop-color="#0b1e18"/></linearGradient>
+ <linearGradient id="metal" x1="0" y1="0" x2="1" y2=".8"><stop stop-color="#f3fff8"/><stop offset=".28" stop-color="#d3efe4"/><stop offset=".58" stop-color="#71998b"/><stop offset=".8" stop-color="#a2bfb4"/><stop offset="1" stop-color="#33594d"/></linearGradient>
+ <linearGradient id="jade" x1=".1" y1="0" x2=".8" y2="1"><stop stop-color="#c4ffe9"/><stop offset=".26" stop-color="#39DFAE"/><stop offset=".65" stop-color="#138d68"/><stop offset="1" stop-color="#065a44"/></linearGradient>
+ <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2b7057"/><stop offset="1" stop-color="#06120d"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="14"/></filter>
+ <filter id="shadow"><feDropShadow dx="0" dy="22" stdDeviation="28" flood-color="#000" flood-opacity=".75"/></filter>
+</defs>
+<ellipse cx="310" cy="250" rx="305" ry="250" fill="url(#field)"/>
+<g opacity=".45" stroke="#478471" stroke-width=".8"><ellipse cx="310" cy="270" rx="280" ry="83" transform="rotate(-25 310 270)"/><ellipse cx="310" cy="270" rx="260" ry="94" transform="rotate(33 310 270)"/><circle cx="310" cy="270" r="231" stroke-dasharray="2 13"/><circle cx="310" cy="270" r="201" opacity=".35"/></g>
+<g fill="#42eab8"><circle cx="84" cy="343" r="3"/><circle cx="489" cy="113" r="3.3"/><circle cx="532" cy="372" r="2.5"/></g>
+<ellipse cx="310" cy="450" rx="174" ry="32" fill="#1cce96" opacity=".23" filter="url(#glow)"/>
+<g transform="translate(130 92) rotate(-12 180 180)" filter="url(#shadow)">
+ <rect x="17" y="19" width="330" height="330" rx="50" fill="#09251a" stroke="#225041" stroke-width="3"/>
+ <rect x="2" y="4" width="330" height="330" rx="50" fill="url(#edge)" stroke="url(#frame)" stroke-width="3"/>
+ <rect x="0" y="0" width="320" height="320" rx="48" fill="url(#face)" stroke="url(#frame)" stroke-width="2"/>
+ <rect x="16" y="16" width="288" height="288" rx="38" stroke="#487b66" stroke-opacity=".6"/>
+ <rect x="18" y="18" width="284" height="284" rx="36" stroke="#07110e"/>
+ <path d="M80 78h45v164H80z" fill="#000" opacity=".5" transform="translate(6 7)"/>
+ <path d="M244 78h-56l-67 69v32l71 65h52l-79-80z" fill="#000" opacity=".5" transform="translate(6 7)"/>
+ <path d="M80 78h45v164H80z" fill="url(#metal)" stroke="#d7fff1" stroke-opacity=".32"/>
+ <path d="M244 78h-56l-67 69v32l71 65h52l-79-80z" fill="url(#jade)" stroke="#96ffd2" stroke-opacity=".46" stroke-width="1.5"/>
+ <path d="M188 78 121 147v32" stroke="#d1ffec" stroke-width="1.6" stroke-opacity=".8"/>
+ <path d="M244 78l-79 86 79 80" stroke="#022e20" stroke-width="2" stroke-opacity=".6"/>
+ <circle cx="128" cy="163" r="13" fill="#e7fff2" fill-opacity=".45" filter="url(#glow)"/><circle cx="128" cy="163" r="6" fill="#e9fff3"/>
+ <path d="M31 46Q40 22 67 22h210" stroke="#edfff7" stroke-opacity=".26" stroke-width="1.4" stroke-linecap="round"/>
+</g>
 </svg>
