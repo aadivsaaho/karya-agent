@@ -4,6 +4,12 @@
 
 An intelligent, approval-driven AI agent that turns human intentions into completed actions. Powered by Sarvam AI.
 
+## Watch / Try / Verify
+
+- **Try:** run `python server.py` and open http://127.0.0.1:8765; use the free fixed English workshop example without a key.
+- **Verify:** [live Sarvam 105B + Prism smoke](https://github.com/aadivsaaho/karya-agent/actions/runs/51714550388) returned valid candidate strategies, independent review, and a real approved local file with matching audit. [Browser proof](https://github.com/aadivsaaho/karya-agent/actions/runs/51728940369) tested the signature design and consent flow.
+- **Boundary:** a verified local file is not evidence that an external meeting, email, booking, or other outside task happened. No external action is executed.
+
 ## Prototype: intent to artifact
 KARYA explores candidate strategies, estimates expected utility under uncertainty, offers explicit approval, creates a real local work artifact, verifies byte-for-byte output, and maintains a SHA-256 linked event ledger. If an action fails, it recommends an alternative; no alternative runs without fresh approval. This is a research prototype for Sarvam's Stop Procrastinating track, not a production agent or an externally validated completion benchmark.
 
@@ -50,7 +56,7 @@ KARYA uses an original graphite-and-electric-jade brand, a sculptural vector mar
 In the seeded 120-case fixture (see docs/benchmark.json), greedy and lookahead both completed 85.83% of tasks. Lookahead achieved slightly higher simulated net utility (0.4014 vs 0.3925) and fewer average minutes (6.517 vs 6.575). This is a small synthetic difference, not a proof of broad improvement.
 
 ## Roadmap
-Verify live Sarvam API using an authorized key; calibrate uncertain action choices on real evaluations; verify optional Prism critique; add Saaras voice only if meaningful. Extend adapters after core evaluation and real user testing.
+The initial live Sarvam 105B and Prism wiring passed on a synthetic fixture; calibrate uncertain action choices on real evaluations, verify the new optional voice integration with authorized credits, and extend tools only after core evidence and real user testing.
 
 ## Phone-friendly verification with GitHub Actions
 
@@ -63,3 +69,9 @@ The second workflow **KARYA live Sarvam smoke (manual only)** is a one-time smok
 
 
 Typography: Manrope regular and bold are bundled locally under the SIL Open Font License (see static/fonts/OFL.txt). No paid font or third-party font request is required. The KARYA mark and wordmark treatment are project artwork.
+
+## Optional voice workspace
+The English-first interface optionally supports voice input and spoken result summaries in Telugu, Hindi/code-mix (including the target Hyderabadi Hindi use case), and Indian English. Record up to 20 seconds in a supported browser on localhost; explicitly select Transcribe to send audio to Sarvam Saaras v4 in code-mix mode. Review and edit the transcript, then plan or approve using the existing workflow. Bulbul v3 (speaker shubh) can read a bounded result summary after a user opts in, or on explicit request. Replays in the same displayed result/language reuse the audio. This is turn-based voice assistance, not a streaming full-duplex agent; voice input cannot execute anything automatically. Telugu and Hyderabadi Hindi dialect accuracy and actual speech output require separate live evaluation, not merely mocked tests.
+Both speech calls count against the existing daily global attempt cap and an additional `KARYA_MAX_VOICE_CALLS_PER_DAY` cap (default 6, range 1–12). No automatic live smoke, no keys in browser; recording is not uploaded until explicit transcription, and no audio is persisted on the server. Text mode remains usable without a key or microphone permission. See [Saaras STT](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe) and [Bulbul TTS](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api).
+
+A separate manual-only **KARYA live voice smoke** workflow checks three short synthetic TTS→STT round trips, at most six API attempts total, no retries, no raw audio or transcript logs. Do not run it until the owner confirms available credits. Synthetic Hindi/code-mixed speech is not evidence of natural Hyderabadi dialect recognition; a real, consented microphone test is required for that claim.

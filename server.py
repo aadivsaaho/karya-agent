@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 from engine import append_event, verify_chain, digest, rank, demo_candidates, string, apply_critique
-import sarvam
+import sarvam, voice
 
 ROOT=Path(__file__).resolve().parent
 STATIC=ROOT/"static"
@@ -19,17 +19,21 @@ class Store:
         self.db=self.path/"state.sqlite3"
         self.lock=threading.RLock()
         with self.connect() as c:
-            c.executescript("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS outcomes(tool TEXT PRIMARY KEY,success INTEGER NOT NULL,failure INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS calls(day TEXT PRIMARY KEY,count INTEGER NOT NULL);")
+            c.executescript("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS outcomes(tool TEXT PRIMARY KEY,success INTEGER NOT NULL,failure INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS calls(day TEXT PRIMARY KEY,count INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS voice_calls(day TEXT PRIMARY KEY,count INTEGER NOT NULL);")
     def connect(self):
         return sqlite3.connect(self.db,timeout=5)
     def memory(self):
         with self.connect() as c:
             return {r[0]:{"success":r[1],"failure":r[2]} for r in c.execute("SELECT * FROM outcomes")}
-    def reserve_call(self, max_calls=10):
+    def reserve_call(self, max_calls=10, voice_cap=None):
         day=datetime.now(timezone.utc).date().isoformat()
         with self.lock,self.connect() as c:
             current=c.execute('SELECT count FROM calls WHERE day=?',(day,)).fetchone()
             if current and current[0]>=max_calls: raise ValueError('Daily API call cap reached. Use local demo mode.')
+            if voice_cap is not None:
+                v=c.execute("SELECT count FROM voice_calls WHERE day=?",(day,)).fetchone()
+                if v and v[0]>=voice_cap: raise ValueError("Daily voice attempt cap reached. Use text mode.")
+                c.execute("INSERT INTO voice_calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET count=count+1",(day,))
             c.execute('INSERT INTO calls VALUES(?,1) ON CONFLICT(day) DO UPDATE SET count=count+1',(day,))
     def get_run(self,rid):
         with self.connect() as c: data=self.load(c,rid)
@@ -108,14 +112,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code);self.send_header("Content-Type",ctype)
         self.send_header("Content-Length",str(len(data)));self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
-        self.send_header("Content-Security-Policy","default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy","default-src 'self'; style-src 'self'; script-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
         for k,v in (headers or {}).items():self.send_header(k,v)
         self.end_headers();self.wfile.write(data)
     def json(self,code,data): self.send(code,json.dumps(data,ensure_ascii=False).encode(),"application/json; charset=utf-8")
-    def body(self):
+    def body(self, max_bytes=18000):
         if self.headers.get("Content-Type","").split(";")[0]!="application/json": raise ValueError("JSON required")
         n=int(self.headers.get("Content-Length","0"))
-        if not 1<=n<=18000: raise ValueError("Request too large or empty")
+        if not 1<=n<=max_bytes: raise ValueError("Request too large or empty")
         val=json.loads(self.rfile.read(n))
         if not isinstance(val,dict): raise ValueError("Object required")
         return val
@@ -130,7 +134,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path in files:
                 file,ctype=files[path];return self.send(200,(STATIC/file).read_bytes(),ctype)
-            if path=="/api/status":return self.json(200,{"live_available":bool(os.getenv("SARVAM_API_KEY")),"max_options":4})
+            if path=="/api/status":return self.json(200,{"live_available":bool(os.getenv("SARVAM_API_KEY")),"voice_available":bool(os.getenv("SARVAM_API_KEY")),"max_options":4})
             if path.startswith("/api/audit/"):
                 return self.send(200,json.dumps(self.server.store.audit(path.rsplit("/",1)[-1]),indent=2).encode(),"application/json",{"Content-Disposition":'attachment; filename="karya-audit.json"'})
             if path.startswith("/api/run/"):
@@ -143,7 +147,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():return self.json(403,{"error":"Invalid local origin"})
         try:
-            b=self.body()
+            b=self.body(550000 if self.path=="/api/voice/transcribe" else 18000)
+            if self.path in {"/api/voice/transcribe","/api/voice/speak"}:
+                key=os.getenv("SARVAM_API_KEY")
+                if not key:raise sarvam.SarvamError("Missing key. No speech API call made.")
+                if b.get("consent") is not True:raise ValueError("Explicit speech API consent required")
+                cap=max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10"))))
+                voice_cap=max(1,min(12,int(os.getenv("KARYA_MAX_VOICE_CALLS_PER_DAY","6"))))
+                if self.path=="/api/voice/transcribe":
+                    voice.decode_recording(b)
+                    self.server.store.reserve_call(cap,voice_cap)
+                    return self.json(200,voice.transcribe(b,key))
+                run=self.server.store.get_run(string(b.get("run"),64))
+                lang=b.get("language","en-IN")
+                voice.summary(run,lang)
+                self.server.store.reserve_call(cap,voice_cap)
+                return self.json(200,voice.speak(run,lang,key))
             if self.path=="/api/plan":
                 mode=b.get("mode","demo")
                 goal=string(b.get("goal"),2000)

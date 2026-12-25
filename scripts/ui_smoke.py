@@ -85,13 +85,41 @@ def check_mode_labels(page):
         assert plan.call_count==4 and critique.call_count==2
     print("PASS: fixed English workshop agenda, displayed result truthfulness, mocked live failure/success, Prism fallback/review and reload (zero credits)")
 
+def check_voice_controls(page):
+    # Fake browser microphone + patched provider operations; no speech quality claim.
+    from unittest.mock import patch
+    fake_audio=base64.b64encode(b"ID3"+b"\x00"*32).decode()
+    with patch.dict("os.environ",{"SARVAM_API_KEY":"fake","KARYA_MAX_CALLS_PER_DAY":"20","KARYA_MAX_VOICE_CALLS_PER_DAY":"6"}), patch("server.voice.transcribe",return_value={"transcript":"Plan a workshop tomorrow","language":"en-IN","reply_language":"en-IN"}) as stt, patch("server.voice.speak",return_value={"audio":fake_audio,"mime":"audio/mpeg","text":"Mock reply"}) as tts:
+        page.goto(base)
+        expect(page.locator("#recordVoice")).to_be_enabled()
+        expect(page.locator("#transcribeVoice")).to_be_disabled()
+        page.locator("#recordVoice").click()
+        expect(page.locator("#recordVoice")).to_have_text("Stop recording")
+        page.wait_for_timeout(800)
+        page.locator("#recordVoice").click()
+        expect(page.locator("#transcribeVoice")).to_be_enabled()
+        assert stt.call_count==0
+        page.locator("#transcribeVoice").click()
+        expect(page.locator("#goal")).to_have_value("Plan a workshop tomorrow")
+        assert stt.call_count==1 and tts.call_count==0
+        page.locator("#plan").click()
+        expect(page.locator("#cards .option")).to_have_count(3)
+        expect(page.locator("#speakReply")).to_be_enabled()
+        page.locator("#speakReply").click()
+        expect(page.locator("#voiceAudio")).to_be_visible()
+        assert tts.call_count==1
+        page.locator("#speakReply").click()
+        assert tts.call_count==1, "Replay consumed another API attempt"
+        expect(page.locator("#outcome")).not_to_be_visible()
+    print("PASS: voice controls, explicit transcription, mock result speech, cached replay; no credits")
+
 with tempfile.TemporaryDirectory() as data:
     server=make_server(0,data)
     t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
     base=f"http://127.0.0.1:{server.server_address[1]}"
     try:
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(headless=True)
+            browser=pw.chromium.launch(headless=True,args=["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"])
             for name,w,h in (("mobile",390,844),("desktop",1366,900)):
                 page=browser.new_page(viewport={"width":w,"height":h})
                 errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
@@ -107,6 +135,9 @@ with tempfile.TemporaryDirectory() as data:
                 page.close()
             page=browser.new_page(viewport={"width":390,"height":844})
             check_mode_labels(page)
+            page.close()
+            page=browser.new_page(viewport={"width":390,"height":844})
+            check_voice_controls(page)
             page.close()
             browser.close()
     finally:

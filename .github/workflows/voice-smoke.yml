@@ -1,0 +1,21 @@
+name: KARYA live voice smoke (manual only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: karya-live-voice-smoke
+  cancel-in-progress: false
+jobs:
+  voice:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify three synthetic speech round-trips (maximum six calls, no retries)
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: PYTHONPATH=. python3 scripts/voice_live_smoke.py

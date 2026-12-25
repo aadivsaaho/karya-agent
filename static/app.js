@@ -24,10 +24,80 @@ $('#goal').oninput=()=>{formChanged=true};
 $('#sampleTe').onclick=()=>{formChanged=true;$('#goal').value="Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed.";$('#goal').focus()};
 $('#sample').addEventListener('click',()=>{formChanged=true});
 renderModeBadge();
+const voiceLang=$('#voiceLang'), voiceStatus=$('#voiceStatus'), recordVoice=$('#recordVoice'), transcribeVoice=$('#transcribeVoice'), speakReply=$('#speakReply'), autoSpeak=$('#autoSpeak'), voiceAudio=$('#voiceAudio');
+let voiceAvailable=false, recorder=null, mediaStream=null, recorded=null, recordingTimer=null, recordingLanguage='unknown', speechBusy=false, replyLanguage='en-IN', audioUrl=null, cachedReply=null;
+function voiceControls(){
+ const active=!!recorder;
+ recordVoice.disabled=!voiceAvailable||speechBusy||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder;
+ transcribeVoice.disabled=!voiceAvailable||speechBusy||active||!recorded;
+ autoSpeak.disabled=!voiceAvailable;
+ speakReply.disabled=!voiceAvailable||speechBusy||active||!run;
+}
+function voiceNote(msg){text(voiceStatus,msg)}
+function selectedReplyLanguage(){return voiceLang.value==='unknown'?replyLanguage:voiceLang.value}
+function clearAudio(){voiceAudio.pause();voiceAudio.removeAttribute('src');if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;show(voiceAudio,false)}
+voiceLang.onchange=()=>{cachedReply=null;clearAudio();voiceControls()};
+function stopStream(){if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;clearTimeout(recordingTimer)}
+recordVoice.onclick=async()=>{
+ if(!voiceAvailable||speechBusy)return;
+ if(recorder){if(recorder.state==='recording')recorder.stop();return}
+ clearAudio();recorded=null;recordingLanguage=voiceLang.value;voiceControls();recordVoice.disabled=true;
+ try{
+  mediaStream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const formats=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm'];
+  const mime=formats.find(x=>MediaRecorder.isTypeSupported(x));
+  if(!mime)throw new Error('Unsupported microphone recording format');
+  recorder=new MediaRecorder(mediaStream,{mimeType:mime,audioBitsPerSecond:48000});
+  const chunks=[];
+  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  recorder.onerror=()=>{stopStream();recorder=null;recorded=null;text(recordVoice,'Record voice');voiceNote('Recording failed. You can type instead.');voiceControls()};
+  recorder.onstop=()=>{
+   const actualType=recorder?.mimeType||mime;
+   stopStream();recorder=null;
+   const blob=new Blob(chunks,{type:actualType});
+   recorded=blob.size>0&&blob.size<=400000?blob:null;
+   text(recordVoice,'Record voice');voiceNote(recorded?'Recording ready. Select Transcribe to send it to Sarvam (one call).':'Recording empty or too large. Try a shorter clip.');voiceControls();
+  };
+  recorder.start();text(recordVoice,'Stop recording');voiceNote('Recording… maximum 20 seconds.');voiceControls();
+  recordingTimer=setTimeout(()=>{if(recorder?.state==='recording')recorder.stop()},20000);
+ }catch(e){stopStream();recorder=null;text(recordVoice,'Record voice');voiceNote('Microphone unavailable. Allow microphone permission or type your goal.');voiceControls()}
+};
+function asBase64(buf){const bytes=new Uint8Array(buf);let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw)}
+transcribeVoice.onclick=async()=>{
+ if(!recorded||speechBusy||!voiceAvailable)return;
+ if($('#goal').value.trim()&&!window.confirm('Replace the current goal with the transcription? The existing goal will be overwritten only if transcription succeeds.'))return;
+ speechBusy=true;voiceControls();voiceNote('Transcribing with Saaras…');
+ try{
+  const blob=recorded;
+  const d=await post('/api/voice/transcribe',{audio:asBase64(await blob.arrayBuffer()),mime:blob.type,language:recordingLanguage,consent:true});
+  replyLanguage=d.reply_language;$('#goal').value=d.transcript;formChanged=true;recorded=null;
+  voiceNote('Transcript ready. Review or edit it before exploring strategies.');
+  $('#goal').focus();
+ }catch(e){voiceNote(e.message+' You can still type or edit your goal.')}
+ finally{speechBusy=false;voiceControls()}
+};
+async function speakCurrent(){
+ if(!run||!voiceAvailable||speechBusy||recorder)return;
+ const target=run,lang=selectedReplyLanguage(),key=target.id+'|'+target.head+'|'+lang;
+ if(cachedReply===key&&audioUrl){voiceAudio.play().catch(()=>voiceNote('Tap the audio player to listen.'));return}
+ speechBusy=true;voiceControls();voiceNote('Preparing spoken reply…');
+ try{
+  const d=await post('/api/voice/speak',{run:target.id,language:lang,consent:true});
+  if(run?.id!==target.id||run?.head!==target.head||selectedReplyLanguage()!==lang){voiceNote('A newer result is displayed; old spoken reply discarded.');return}
+  clearAudio();const raw=atob(d.audio);const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));audioUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));
+  voiceAudio.src=audioUrl;show(voiceAudio);cachedReply=key;voiceNote('Spoken reply ready. You can replay it without another API call.');
+  voiceAudio.play().catch(()=>voiceNote('Spoken reply ready. Tap play if your browser blocks autoplay.'));
+ }catch(e){voiceNote(e.message+' The text result remains available.')}
+ finally{speechBusy=false;voiceControls()}
+}
+speakReply.onclick=speakCurrent;
+window.addEventListener('pagehide',()=>{if(recorder?.state==='recording')recorder.stop();stopStream();clearAudio()});
+function voiceResultChanged(){cachedReply=null;clearAudio();voiceControls();if(autoSpeak.checked&&voiceAvailable)speakCurrent()}
+voiceControls();
 $('#plan').onclick=async()=>{
  if(busy)return;error('');const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}
  const btn=$('#plan');formChanged=true;busy=true;btn.disabled=true;$('#execute').disabled=true;text(btn,'Exploring alternatives…');
- try{run=await post('/api/plan',{goal,mode:mode.value});selected=null;renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));}
+ try{run=await post('/api/plan',{goal,mode:mode.value});selected=null;renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
  catch(e){error(e.message+(run?' Previous result remains displayed; no new plan was accepted.':''))}finally{busy=false;btn.disabled=false;$('#execute').disabled=false;text(btn,'Explore strategies →')}
 };
 function renderOptions(){
@@ -47,7 +117,7 @@ function renderOptions(){
 function choose(o){if(busy)return;selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
 $('#execute').onclick=async()=>{
  if(busy||selected===null||!run)return;const b=$('#execute');busy=true;$('#plan').disabled=true;error('');b.disabled=true;text(b,'Executing…');
- try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();stage(run.receipt?4:2);navigate($('#outcome'))}
+ try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();stage(run.receipt?4:2);navigate($('#outcome'));voiceResultChanged()}
  catch(e){error(e.message);navigate($('#error'))}
  finally{busy=false;$('#plan').disabled=false;b.disabled=false;text(b,'Approve & create local artifact →')}
 };
@@ -60,6 +130,6 @@ function renderTrace(){
  const trace=$('#trace');trace.replaceChildren();
  run.events.forEach(e=>{const li=node('li','event');li.append(node('b','',String(e.seq).padStart(2,'0')+' · '+e.kind.toUpperCase()),node('span','',eventDescription(e)));trace.append(li)});
 }
-fetch('/api/status').then(r=>r.json()).then(s=>{if(!s.live_available){mode.options[1].textContent='Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}}).catch(()=>error('Local service unavailable'));
+fetch('/api/status').then(r=>r.json()).then(s=>{voiceAvailable=!!s.voice_available;text($('#voiceBadge'),voiceAvailable?'OPTIONAL / LIVE':'KEY REQUIRED');voiceControls();if(!s.live_available){mode.options[1].textContent='Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}}).catch(()=>error('Local service unavailable'));
 
-const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d||formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace()}).catch(()=>{});}
+const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d||formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls()}).catch(()=>{});}

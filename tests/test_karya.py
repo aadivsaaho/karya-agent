@@ -1,4 +1,4 @@
-import json, tempfile, threading, unittest
+import json, tempfile, threading, unittest, base64
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError
 from pathlib import Path
@@ -173,6 +173,22 @@ class HTTPTests(unittest.TestCase):
         with patch.dict("os.environ",{"SARVAM_API_KEY":"fake"}), patch("server.sarvam.plan",return_value=actions), patch("server.sarvam.critique",side_effect=SarvamError("timeout")):
             r=self.post("/api/plan",{"goal":"test","mode":"prism"})
             self.assertFalse(r["events"][0]["meta"]["prism_reviewed"]);self.assertTrue(r["warning"])
+    def test_voice_http_consent_and_three_language_wiring(self):
+        from unittest.mock import patch
+        fake_audio=base64.b64encode(b"ID3"+b"\x00"*32).decode()
+        with patch.dict("os.environ",{"SARVAM_API_KEY":"fake","KARYA_MAX_VOICE_CALLS_PER_DAY":"6"}), patch("server.voice.transcribe") as stt, patch("server.voice.speak") as tts:
+            raw=VoiceTests.recording()
+            with self.assertRaises(HTTPError):self.post("/api/voice/transcribe",{**raw,"consent":False})
+            self.assertEqual(stt.call_count,0)
+            run=self.post("/api/plan",{"goal":"test","mode":"demo"})
+            for lang,transcript in [("te-IN","తెలుగు test"),("hi-IN","हिंदी test"),("en-IN","English test")]:
+                stt.return_value={"transcript":transcript,"language":lang,"reply_language":lang}
+                tts.return_value={"audio":fake_audio,"mime":"audio/mpeg","text":"mock response"}
+                self.assertEqual(self.post("/api/voice/transcribe",{**raw,"language":lang})["transcript"],transcript)
+                self.assertEqual(self.post("/api/voice/speak",{"run":run["id"],"language":lang,"consent":True})["mime"],"audio/mpeg")
+            self.assertEqual(stt.call_count,3);self.assertEqual(tts.call_count,3)
+            with self.assertRaises(HTTPError):self.post("/api/voice/transcribe",raw)
+            self.assertEqual(stt.call_count,3)
     def test_http_audit(self):
         r=self.post("/api/plan",{"goal":"My goal","mode":"demo"});r=self.post("/api/execute",{"run":r["id"],"action":r["options"][0]["id"],"approve":True})
         with urlopen(self.base+"/api/audit/"+r["id"]) as f:a=json.load(f)
@@ -180,4 +196,59 @@ class HTTPTests(unittest.TestCase):
     def test_origin_rejected(self):
         with self.assertRaises(HTTPError) as e:self.post("/api/plan",{"goal":"test"},{"Origin":"https://evil.example"})
         self.assertEqual(e.exception.code,403)
+
+class VoiceTests(unittest.TestCase):
+    @staticmethod
+    def recording(lang="unknown"):
+        return {"audio":base64.b64encode(b"RIFF"+b"\x00"*4+b"WAVE"+b"\x00"*20).decode(),"mime":"audio/wav","language":lang,"consent":True}
+    def test_multilingual_saaras_requests(self):
+        from voice import transcribe
+        cases=[("te-IN","రేపు ఒక workshop ప్లాన్ చేయాలి"),("hi-IN","कल अपुन को workshop करना है"),("en-IN","Plan a workshop tomorrow")]
+        for lang,text in cases:
+            with self.subTest(lang=lang):
+                class MockResponse:
+                    def __enter__(self):return self
+                    def __exit__(self,*a):pass
+                    def read(self,n):return json.dumps({"transcript":text,"language_code":lang}).encode()
+                def opener(req,timeout):
+                    self.assertEqual(req.full_url,"https://api.sarvam.ai/speech-to-text")
+                    self.assertIn(b'saaras:v4',req.data);self.assertIn(b'codemix',req.data)
+                    self.assertIn(lang.encode(),req.data)
+                    return MockResponse()
+                d=transcribe(self.recording(lang),"fake",opener)
+                self.assertEqual(d["transcript"],text);self.assertEqual(d["reply_language"],lang)
+    def test_multilingual_bulbul_requests(self):
+        from voice import speak
+        run={"options":[{"title":"Workshop agenda"}],"attempted":[],"receipt":None}
+        for lang,phrase in [("te-IN","మార్గాలు"),("hi-IN","रास्ते"),("en-IN","possible routes")]:
+            with self.subTest(lang=lang):
+                encoded=base64.b64encode(b"ID3"+b"\x00"*32).decode()
+                class MockResponse:
+                    def __enter__(self):return self
+                    def __exit__(self,*a):pass
+                    def read(self,n):return json.dumps({"audios":[encoded]}).encode()
+                def opener(req,timeout):
+                    body=json.loads(req.data)
+                    self.assertEqual(req.full_url,"https://api.sarvam.ai/text-to-speech")
+                    self.assertEqual(body["model"],"bulbul:v3");self.assertEqual(body["speaker"],"shubh")
+                    self.assertEqual(body["language_code"],lang);self.assertIn(phrase,body["text"])
+                    return MockResponse()
+                self.assertEqual(speak(run,lang,"fake",opener)["audio"],encoded)
+    def test_invalid_recording_no_call(self):
+        from voice import decode_recording
+        for payload in ({},{**self.recording(),"audio":"not a valid recording"},{**self.recording(),"language":"xx"}):
+            with self.assertRaises(ValueError):decode_recording(payload)
+    def test_voice_recovery_summary_is_honest(self):
+        from voice import summary
+        r={"options":[{"title":"test"}],"attempted":["0"],"receipt":None}
+        self.assertIn("did not produce a verified file",summary(r,"en-IN"))
+        r["receipt"]={ "sha256":"example"};r["valid_chain"]=True
+        self.assertIn("verified",summary(r,"en-IN"))
+    def test_voice_cap_and_global_cap(self):
+        with tempfile.TemporaryDirectory() as t:
+            store=Store(t);store.reserve_call(3,1)
+            with self.assertRaises(ValueError):store.reserve_call(3,1)
+            store.reserve_call(3);store.reserve_call(3)
+            with self.assertRaises(ValueError):store.reserve_call(3)
+
 if __name__=="__main__":unittest.main()
