@@ -11,8 +11,8 @@
  <filter id="shadow"><feDropShadow dx="0" dy="22" stdDeviation="28" flood-color="#000" flood-opacity=".75"/></filter>
 </defs>
 <ellipse cx="310" cy="250" rx="305" ry="250" fill="url(#field)"/>
-<g opacity=".45" stroke="#478471" stroke-width=".8"><ellipse cx="310" cy="270" rx="280" ry="83" transform="rotate(-25 310 270)"/><ellipse cx="310" cy="270" rx="260" ry="94" transform="rotate(33 310 270)"/><circle cx="310" cy="270" r="231" stroke-dasharray="2 13"/><circle cx="310" cy="270" r="201" opacity=".35"/></g>
-<g fill="#42eab8"><circle cx="84" cy="343" r="3"/><circle cx="489" cy="113" r="3.3"/><circle cx="532" cy="372" r="2.5"/></g>
+<g opacity=".45" stroke="#478471" stroke-width=".8"><ellipse cx="310" cy="270" rx="280" ry="83" transform="rotate(-25 310 270)"/><ellipse cx="310" cy="270" rx="260" ry="94" transform="rotate(33 310 270)"/><circle cx="310" cy="270" r="231" opacity=".18"/><circle cx="310" cy="270" r="201" opacity=".35"/></g>
+
 <ellipse cx="310" cy="450" rx="174" ry="32" fill="#1cce96" opacity=".23" filter="url(#glow)"/>
 <g transform="translate(130 92) rotate(-12 180 180)" filter="url(#shadow)">
  <rect x="17" y="19" width="330" height="330" rx="50" fill="#09251a" stroke="#225041" stroke-width="3"/>
