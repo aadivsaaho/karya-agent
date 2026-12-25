@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 from engine import TELUGU_WORKSHOP_GOAL, Action, rank, validate_candidates, demo_candidates, append_event, verify_chain, probability, apply_critique
 from server import Store, make_server
-from sarvam import plan,critique,SarvamError
+from sarvam import plan,critique,SarvamError,parse_plan_response,PLAN_FORMAT
 
 class EngineTests(unittest.TestCase):
     def test_demo_valid(self):
@@ -99,6 +99,21 @@ class ApiTests(unittest.TestCase):
             def __exit__(self,*a):pass
             def read(self,n):return b'invalid'
         with self.assertRaises(SarvamError):plan("test","fake",lambda req,timeout:Fake())
+    def test_structured_plan_format(self):
+        schema=PLAN_FORMAT["json_schema"]["schema"]
+        self.assertTrue(PLAN_FORMAT["json_schema"]["strict"])
+        self.assertEqual(schema["properties"]["candidates"]["minItems"],2)
+        self.assertEqual(schema["properties"]["candidates"]["items"]["properties"]["tool"]["enum"],["markdown","draft_email","checklist"])
+    def test_plan_failure_diagnostics(self):
+        cases=[
+            ({}, "envelope"),
+            ({"choices":[{"finish_reason":"length"}]}, "token cap"),
+            ({"choices":[{"finish_reason":"stop","message":{"content":"not JSON"}}]}, "not valid JSON"),
+            ({"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}, "schema validation"),
+        ]
+        for data,category in cases:
+            with self.subTest(category=category), self.assertRaisesRegex(SarvamError,category):
+                parse_plan_response(data)
     def test_prism_mock_valid(self):
         actions=demo_candidates("test"); answers={k+a.id:{"type":"noul","noul":.72} for k in ("fit_","review_") for a in actions}
         class Fake:
@@ -117,15 +132,15 @@ class ApiTests(unittest.TestCase):
         with self.assertRaises(SarvamError):critique("test",demo_candidates("test"),"fake",lambda req,timeout:Fake())
     def test_mock_valid_live_schema(self):
         from dataclasses import asdict
-        rows=[asdict(x) for x in demo_candidates("test")]
+        rows=[{k:v for k,v in asdict(x).items() if k!="id"} for x in demo_candidates("test")[:2]]
         class Fake:
             def __enter__(self):return self
             def __exit__(self,*a):pass
             def read(self,n):return json.dumps({"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":rows})}}]}).encode()
         def opener(req,timeout):
-            self.assertEqual(req.full_url,"https://api.sarvam.ai/v2/chat/completions");self.assertEqual(req.get_header("Api-subscription-key"),"fake")
+            self.assertEqual(req.full_url,"https://api.sarvam.ai/v2/chat/completions");self.assertEqual(req.get_header("Api-subscription-key"),"fake");self.assertEqual(json.loads(req.data)["response_format"],PLAN_FORMAT)
             return Fake()
-        self.assertEqual(len(plan("test","fake",opener)),3)
+        self.assertEqual(len(plan("test","fake",opener)),2)
 
 class HTTPTests(unittest.TestCase):
     def setUp(self):
