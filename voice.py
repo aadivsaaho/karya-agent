@@ -15,6 +15,8 @@ LANGUAGES={"unknown","te-IN","hi-IN","en-IN"}
 SPOKEN_LANGUAGES=LANGUAGES-{"unknown"}
 MAX_AUDIO=400_000
 MAX_SPEECH=350
+MAX_KEYTERMS=12  # local narrower limit; provider permits up to 50
+MAX_WORDS=256
 FORMATS={
     "audio/webm":("voice.webm",lambda b:b.startswith(b"\x1a\x45\xdf\xa3")),
     "audio/ogg":("voice.ogg",lambda b:b.startswith(b"OggS")),
@@ -36,7 +38,34 @@ def decode_recording(payload):
     except (ValueError,binascii.Error):raise ValueError("Invalid recording encoding") from None
     if not 12<=len(raw)<=MAX_AUDIO or not FORMATS[mime][1](raw):
         raise ValueError("Invalid recording bytes or format")
+    keyterms(payload)
     return raw,mime,lang
+
+def keyterms(payload):
+    terms=payload.get("keyterms",[])
+    if not isinstance(terms,list) or len(terms)>MAX_KEYTERMS:
+        raise ValueError("Use up to 12 optional vocabulary terms")
+    cleaned=[]
+    for term in terms:
+        if not isinstance(term,str) or not 1<=len(term.strip())<=64 or any(ord(c)<32 for c in term):
+            raise ValueError("Each vocabulary term must be 1–64 characters")
+        term=term.strip()
+        if term not in cleaned:cleaned.append(term)
+    return cleaned
+
+def word_times(data):
+    # Optional timing metadata only, not word confidence. Ignore malformed metadata.
+    rows=data.get("words")
+    if not isinstance(rows,list) or len(rows)>MAX_WORDS:return []
+    result=[]
+    for row in rows:
+        if not isinstance(row,dict):return []
+        word=row.get("text"); start=row.get("start"); end=row.get("end")
+        if not isinstance(word,str) or not 1<=len(word)<=128:return []
+        if any(isinstance(v,bool) or not isinstance(v,(float,int)) or not 0<=v<=30 for v in (start,end)):return []
+        if not 0<=start<=end<=30:return []
+        result.append({"text":word,"start":start,"end":end})
+    return result
 
 def _request(req,open_fn,max_bytes):
     try:
@@ -55,7 +84,10 @@ def transcribe(payload,key,open_fn=urlopen):
     raw,mime,lang=decode_recording(payload)
     boundary="karya"+secrets.token_hex(16)
     parts=[]
-    for name,val in [("model",STT_MODEL),("mode","codemix"),("language_code",lang)]:
+    fields=[("model",STT_MODEL),("mode","codemix"),("language_code",lang),("timestamp_granularity","word")]
+    terms=keyterms(payload)
+    if terms:fields.append(("keyterms",json.dumps(terms,ensure_ascii=False)))
+    for name,val in fields:
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{val}\r\n'.encode())
     filename=FORMATS[mime][0]
     parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\nContent-Type: {mime}\r\n\r\n'.encode()+raw+b"\r\n")
@@ -68,7 +100,11 @@ def transcribe(payload,key,open_fn=urlopen):
         # Urdu-dominant Dakhani input can be transcribed via auto detection; use
         # the Hindi voice for spoken summaries, not an unsupported Urdu TTS code.
         reply=lang if lang in SPOKEN_LANGUAGES else detected if detected in SPOKEN_LANGUAGES else "hi-IN" if detected=="ur-IN" else "en-IN"
-        return {"transcript":transcript,"language":detected if isinstance(detected,str) else None,"reply_language":reply}
+        probability=d.get("language_probability") if lang=="unknown" else None
+        if isinstance(probability,bool) or not isinstance(probability,(int,float)) or not 0<=probability<=1:
+            probability=None
+        return {"transcript":transcript,"language":detected if isinstance(detected,str) else None,"reply_language":reply,
+                "language_probability":probability,"words":word_times(d)}
     except (AttributeError,ValueError,TypeError):raise SarvamError("Speech transcript empty or invalid; try typing instead.") from None
 
 def summary(run,lang):

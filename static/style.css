@@ -87,3 +87,14 @@ header{height:84px;border-color:#29372f}.brand strong{letter-spacing:.28em;font-
 .brand strong{font-family:Manrope,system-ui,sans-serif;font-weight:700;letter-spacing:.29em}.hero h1{font-weight:700;letter-spacing:-.079em}
 
 .voice-console{border:1px solid #325746;background:#0b1811;border-radius:14px;padding:15px;margin:0 0 20px;position:relative}.voice-title{display:flex;align-items:start;justify-content:space-between;gap:8px}.voice-title strong{display:block;font-size:17px;color:var(--fg);margin-top:4px}.voice-controls{display:flex;flex-wrap:wrap;align-items:end;gap:8px}.voice-controls select{display:block;max-width:100%;margin-top:4px;font-size:12px;padding:10px}.voice-button{border:1px solid #39835f;border-radius:9px;padding:10px 12px;background:#142c20;color:#a6f8d4;font:650 12px Manrope,system-ui,sans-serif;cursor:pointer;min-height:42px}.voice-button:disabled{cursor:not-allowed;opacity:.45}.voice-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.voice-opt{margin:9px 0;display:flex;align-items:start;gap:7px;color:var(--muted);font-size:12px}.voice-opt input{accent-color:var(--accent);margin-top:3px}#voiceAudio{width:100%;margin-top:10px;max-width:100%}#voiceStatus{min-height:1.5em;overflow-wrap:anywhere}@media(max-width:520px){.voice-console{padding:12px}.voice-controls{display:grid;grid-template-columns:1fr 1fr}.voice-controls label{grid-column:1/-1}.voice-controls select{width:100%}.voice-button{padding:9px 6px}.voice-title strong{font-size:15px}}
+
+.voice-review { border: 1px solid var(--accent, #39DFAE); border-radius: 12px; padding: 14px; margin: 12px 0; overflow-wrap:anywhere; }
+.voice-review[hidden], .voice-review details[hidden] { display:none !important; }
+.voice-review details { margin: 8px 0; max-width:100%; }
+#voiceWords { max-height: 110px; overflow:auto; }
+#voiceTerms { width:100%; box-sizing:border-box; margin: 6px 0; font:inherit; font-size:13px; color:var(--fg); background:#080f0c; border:1px solid #30463a; border-radius:10px; padding:11px; }
+#voiceTerms:focus-visible { outline:2px solid var(--accent);outline-offset:2px; }
+
+.voice-hints { margin:10px 0 0; font-size:12px; color:var(--muted); }
+.voice-hints summary,.voice-review summary { cursor:pointer; }
+.voice-hints label { margin-top:8px; }

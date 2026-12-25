@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.querySelector(s);
-let run=null,selected=null,busy=false,formChanged=false;
+let run=null,selected=null,busy=false,formChanged=false,voicePending=false,goalRevision=0;
 const mode=$('#mode'),err=$('#error');
 function text(n,v){n.textContent=v}
 function show(n,v=true){n.hidden=!v}
@@ -13,33 +13,46 @@ async function post(path,data){
  const body=await res.json();if(!res.ok)throw new Error(body.error||'Operation failed');return body;
 }
 const node=(tag,cls,content)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(content!==undefined)text(n,content);return n};
-$('#sample').onclick=()=>{$('#goal').value='I have postponed writing a proposal for my college project. I need a concise first draft that identifies the problem, who benefits, and the next action. My project is an app for students to organize study sessions.';$('#goal').focus()};
+$('#sample').onclick=()=>{clearVoiceReview();goalRevision++;$('#goal').value='I have postponed writing a proposal for my college project. I need a concise first draft that identifies the problem, who benefits, and the next action. My project is an app for students to organize study sessions.';$('#goal').focus()};
 // The badge identifies the displayed result, not the next selected engine.
 function renderModeBadge(){
  const label=!run?'NO RESULT':run.mode==='demo'?'LOCAL DEMO':run.mode==='prism'?(run.critique?'105B + PRISM':'105B · NO PRISM'):'SARVAM 105B';
  const badge=$('#modeBadge');text(badge,label);badge.setAttribute('aria-label','Displayed result: '+label);
 }
 mode.onchange=()=>{formChanged=true};
-$('#goal').oninput=()=>{formChanged=true};
-$('#sampleTe').onclick=()=>{formChanged=true;$('#goal').value="Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed.";$('#goal').focus()};
+$('#goal').oninput=()=>{formChanged=true;goalRevision++;if(voicePending){$('#voiceConfirmed').checked=false;updateVoiceNumbers()}};
+$('#sampleTe').onclick=()=>{clearVoiceReview();goalRevision++;formChanged=true;$('#goal').value="Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed.";$('#goal').focus()};
 $('#sample').addEventListener('click',()=>{formChanged=true});
 renderModeBadge();
 const voiceLang=$('#voiceLang'), voiceStatus=$('#voiceStatus'), recordVoice=$('#recordVoice'), transcribeVoice=$('#transcribeVoice'), speakReply=$('#speakReply'), autoSpeak=$('#autoSpeak'), voiceAudio=$('#voiceAudio');
 let voiceAvailable=false, recorder=null, mediaStream=null, recorded=null, recordingTimer=null, recordingLanguage='unknown', speechBusy=false, replyLanguage='en-IN', audioUrl=null, cachedReply=null;
 function voiceControls(){
  const active=!!recorder;
- recordVoice.disabled=!voiceAvailable||speechBusy||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder;
- transcribeVoice.disabled=!voiceAvailable||speechBusy||active||!recorded;
+ recordVoice.disabled=!voiceAvailable||speechBusy||busy||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder;
+ transcribeVoice.disabled=!voiceAvailable||speechBusy||busy||active||!recorded;
  autoSpeak.disabled=!voiceAvailable;
  speakReply.disabled=!voiceAvailable||speechBusy||active||!run;
 }
 function voiceNote(msg){text(voiceStatus,msg)}
+function clearVoiceReview(){voicePending=false;$('#voiceConfirmed').checked=false;show($('#voiceReview'),false);show($('#voiceTiming'),false);text($('#voiceWords'),'')}
+function updateVoiceNumbers(){
+ const numbers=[...new Set($('#goal').value.match(/\p{Nd}+(?:[.,:/-]\p{Nd}+)*/gu)||[])].slice(0,20);
+ text($('#voiceNumbers'),numbers.length?'Recognized numbers: '+numbers.join(' · ')+' — check for omissions.':'No digit values found. Check whether you spoke any amounts, dates or quantities.');
+}
+function displayVoiceReview(d){
+ voicePending=true;$('#voiceConfirmed').checked=false;show($('#voiceReview'));updateVoiceNumbers();
+ const probability=d.language_probability;
+ const label=d.language?'Detected language: '+d.language+'. ':'Detected language unavailable. ';
+ text($('#voiceReviewInfo'),label+(typeof probability==='number'?'Language detection score: '+Math.round(probability*100)+'% (not transcription accuracy). ':'')+'Review this transcript before planning.');
+ const words=Array.isArray(d.words)?d.words:[];
+ text($('#voiceWords'),words.map(w=>w.text+' ['+w.start.toFixed(2)+'–'+w.end.toFixed(2)+']').join(' · '));show($('#voiceTiming'),words.length>0);
+}
 function selectedReplyLanguage(){return voiceLang.value==='unknown'?replyLanguage:voiceLang.value}
 function clearAudio(){voiceAudio.pause();voiceAudio.removeAttribute('src');if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;show(voiceAudio,false)}
 voiceLang.onchange=()=>{cachedReply=null;clearAudio();voiceControls()};
 function stopStream(){if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;clearTimeout(recordingTimer)}
 recordVoice.onclick=async()=>{
- if(!voiceAvailable||speechBusy)return;
+ if(!voiceAvailable||speechBusy||busy)return;
  if(recorder){if(recorder.state==='recording')recorder.stop();return}
  clearAudio();recorded=null;recordingLanguage=voiceLang.value;voiceControls();recordVoice.disabled=true;
  try{
@@ -64,13 +77,18 @@ recordVoice.onclick=async()=>{
 };
 function asBase64(buf){const bytes=new Uint8Array(buf);let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw)}
 transcribeVoice.onclick=async()=>{
- if(!recorded||speechBusy||!voiceAvailable)return;
+ if(!recorded||speechBusy||!voiceAvailable||busy)return;
  if($('#goal').value.trim()&&!window.confirm('Replace the current goal with the transcription? The existing goal will be overwritten only if transcription succeeds.'))return;
+ const hints=$('#voiceTerms').value.split(',').map(x=>x.trim()).filter(Boolean);
+ if(hints.length>12||hints.some(x=>x.length>64)){voiceNote('Use up to 12 vocabulary hints, each at most 64 characters.');return}
+ const revision=goalRevision;
  speechBusy=true;voiceControls();voiceNote('Transcribing with Saaras…');
  try{
   const blob=recorded;
-  const d=await post('/api/voice/transcribe',{audio:asBase64(await blob.arrayBuffer()),mime:blob.type,language:recordingLanguage,consent:true});
-  replyLanguage=d.reply_language;$('#goal').value=d.transcript;formChanged=true;recorded=null;
+  const d=await post('/api/voice/transcribe',{audio:asBase64(await blob.arrayBuffer()),mime:blob.type,language:recordingLanguage,keyterms:hints,consent:true});
+  replyLanguage=d.reply_language;recorded=null;
+  if(revision!==goalRevision){voiceNote('Your goal changed during transcription. Choose whether to use the new transcript.');const accepted=window.confirm('Replace your edited goal with this transcript?\n\n'+d.transcript);if(!accepted)return}
+  $('#goal').value=d.transcript;goalRevision++;formChanged=true;displayVoiceReview(d);
   voiceNote('Transcript ready. Review or edit it before exploring strategies.');
   $('#goal').focus();
  }catch(e){voiceNote(e.message+' You can still type or edit your goal.')}
@@ -95,10 +113,10 @@ window.addEventListener('pagehide',()=>{if(recorder?.state==='recording')recorde
 function voiceResultChanged(){cachedReply=null;clearAudio();voiceControls();if(autoSpeak.checked&&voiceAvailable)speakCurrent()}
 voiceControls();
 $('#plan').onclick=async()=>{
- if(busy)return;error('');const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}
- const btn=$('#plan');formChanged=true;busy=true;btn.disabled=true;$('#execute').disabled=true;text(btn,'Exploring alternatives…');
- try{run=await post('/api/plan',{goal,mode:mode.value});selected=null;renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
- catch(e){error(e.message+(run?' Previous result remains displayed; no new plan was accepted.':''))}finally{busy=false;btn.disabled=false;$('#execute').disabled=false;text(btn,'Explore strategies →')}
+ if(busy||speechBusy||recorder)return;error('');if(voicePending&&!$('#voiceConfirmed').checked){error('Confirm the voice transcript and critical details before planning.');$('#voiceConfirmed').focus();return}const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}
+ const btn=$('#plan');formChanged=true;busy=true;voiceControls();btn.disabled=true;$('#execute').disabled=true;text(btn,'Exploring alternatives…');
+ try{run=await post('/api/plan',{goal,mode:mode.value,intent_source:voicePending?'voice':'text',transcript_reviewed:voicePending&&$('#voiceConfirmed').checked});selected=null;renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
+ catch(e){error(e.message+(run?' Previous result remains displayed; no new plan was accepted.':''))}finally{busy=false;voiceControls();btn.disabled=false;$('#execute').disabled=false;text(btn,'Explore strategies →')}
 };
 function renderOptions(){
  const root=$('#cards');root.replaceChildren();text($('#reviewWarning'),run.warning||'');show($('#reviewWarning'),!!run.warning);
@@ -114,14 +132,14 @@ function renderOptions(){
   card.onclick=()=>choose(o);root.append(card);
  });
 }
-function choose(o){if(busy)return;selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
+function choose(o){if(busy||speechBusy||voicePending&&!$('#voiceConfirmed').checked||$('#goal').value.trim()!==run?.goal){error('Review the current goal and explore strategies before approving a route.');return}selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
 $('#execute').onclick=async()=>{
- if(busy||selected===null||!run)return;const b=$('#execute');busy=true;$('#plan').disabled=true;error('');b.disabled=true;text(b,'Executing…');
+ if(busy||speechBusy||recorder||selected===null||!run)return;if(voicePending&&!$('#voiceConfirmed').checked||$('#goal').value.trim()!==run.goal){error('The current goal changed. Review it and explore strategies again.');return}const b=$('#execute');busy=true;voiceControls();$('#plan').disabled=true;error('');b.disabled=true;text(b,'Executing…');
  try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();stage(run.receipt?4:2);navigate($('#outcome'));voiceResultChanged()}
  catch(e){error(e.message);navigate($('#error'))}
- finally{busy=false;$('#plan').disabled=false;b.disabled=false;text(b,'Approve & create local artifact →')}
+ finally{busy=false;voiceControls();$('#plan').disabled=false;b.disabled=false;text(b,'Approve & create local artifact →')}
 };
-function eventDescription(e){const m=e.meta||{};const option=id=>run.options.find(x=>x.id===id)?.title||"Selected route";switch(e.kind){case "planned":return m.candidates+" candidate strategies · "+(m.mode==="demo"?"local demo":m.mode==="prism"?(m.prism_reviewed?"Sarvam planning + Prism review":"Sarvam planning · Prism unavailable"):"Sarvam planning");case "approved": return option(m.action)+" · approval recorded";case "failed":return (m.simulated?"Simulated tool failure":"Tool failed")+" · no verified outcome";case "replanned":return "Alternative: "+option(m.recommended)+" · approval required";case "verified":return m.size+" bytes · artifact hash matched";default:return e.kind}}
+function eventDescription(e){const m=e.meta||{};const option=id=>run.options.find(x=>x.id===id)?.title||"Selected route";switch(e.kind){case "planned":return m.candidates+" candidate strategies · "+(m.transcript_reviewed?"Voice transcript reviewed · ":"")+(m.mode==="demo"?"local demo":m.mode==="prism"?(m.prism_reviewed?"Sarvam planning + Prism review":"Sarvam planning · Prism unavailable"):"Sarvam planning");case "approved": return option(m.action)+" · approval recorded";case "failed":return (m.simulated?"Simulated tool failure":"Tool failed")+" · no verified outcome";case "replanned":return "Alternative: "+option(m.recommended)+" · approval required";case "verified":return m.size+" bytes · artifact hash matched";default:return e.kind}}
 function renderTrace(){
  show($('#outcome'));text($('#integrity'),run.valid_chain?'CHAIN VERIFIED':'CHECK FAILED');text($('#head'),run.head);$('#auditDownload').href='/api/audit/'+run.id;
  const receipt=$('#receipt');receipt.replaceChildren();

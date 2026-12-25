@@ -40,12 +40,12 @@ class Store:
         return self.public(data)
     def record(self,c,tool,ok):
         c.execute("INSERT INTO outcomes VALUES(?,?,?) ON CONFLICT(tool) DO UPDATE SET success=success+excluded.success,failure=failure+excluded.failure",(tool,int(ok),int(not ok)))
-    def create(self,goal,mode,actions,critique=None,warning=None):
+    def create(self,goal,mode,actions,critique=None,warning=None,intent_source="text"):
         rid=secrets.token_hex(16)
         data={"id":rid,"goal":goal,"mode":mode,"options":rank(actions,self.memory()),"events":[],"attempted":[],"receipt":None,"critique":critique,"warning":warning}
         if critique:
             for option in data["options"]:option["prism"]=critique[option["id"]]
-        self.event(data,"planned",{"candidates":len(actions),"mode":mode,"prism_reviewed":bool(critique)})
+        self.event(data,"planned",{"candidates":len(actions),"mode":mode,"prism_reviewed":bool(critique),"intent_source":intent_source,"transcript_reviewed":intent_source=="voice"})
         with self.connect() as c:
             c.execute("INSERT INTO runs VALUES(?,?)",(rid,json.dumps(data,ensure_ascii=False)))
         return self.public(data)
@@ -166,6 +166,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/plan":
                 mode=b.get("mode","demo")
                 goal=string(b.get("goal"),2000)
+                intent_source=b.get("intent_source","text")
+                if intent_source not in ("text","voice"):raise ValueError("Unknown intent source")
+                if intent_source=="voice" and b.get("transcript_reviewed") is not True:
+                    raise ValueError("Confirm the voice transcript and critical details before planning")
                 judgments=None;warning=None
                 if mode in {"live","prism"}:
                     key=os.getenv("SARVAM_API_KEY")
@@ -182,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
                             warning=str(e)+"; using planner output without independent Prism review."
                 elif mode=="demo": actions=demo_candidates(goal)
                 else: raise ValueError("Unknown mode")
-                return self.json(200,self.server.store.create(goal,mode,actions,judgments,warning))
+                return self.json(200,self.server.store.create(goal,mode,actions,judgments,warning,intent_source))
             if self.path=="/api/execute":
                 return self.json(200,self.server.store.execute(string(b.get("run"),64),string(b.get("action"),8),b.get("approve"),b.get("fail_demo") is True))
             self.json(404,{"error":"Not found"})

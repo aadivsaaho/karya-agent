@@ -1,5 +1,5 @@
 """Browser regression test of KARYA's local UI; no Sarvam requests or real user data."""
-import tempfile, threading, base64
+import tempfile, threading, base64, os
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from server import make_server
@@ -89,7 +89,7 @@ def check_voice_controls(page):
     # Fake browser microphone + patched provider operations; no speech quality claim.
     from unittest.mock import patch
     fake_audio=base64.b64encode(b"ID3"+b"\x00"*32).decode()
-    with patch.dict("os.environ",{"SARVAM_API_KEY":"fake","KARYA_MAX_CALLS_PER_DAY":"20","KARYA_MAX_VOICE_CALLS_PER_DAY":"6"}), patch("server.voice.transcribe",return_value={"transcript":"Plan a workshop tomorrow","language":"en-IN","reply_language":"en-IN"}) as stt, patch("server.voice.speak",return_value={"audio":fake_audio,"mime":"audio/mpeg","text":"Mock reply"}) as tts:
+    with patch.dict("os.environ",{"SARVAM_API_KEY":"fake","KARYA_MAX_CALLS_PER_DAY":"20","KARYA_MAX_VOICE_CALLS_PER_DAY":"6"}), patch("server.voice.transcribe",return_value={"transcript":"Plan 8 workshop sessions tomorrow","language":"en-IN","reply_language":"en-IN","language_probability":.81,"words":[{"text":"Plan","start":0.1,"end":0.5}]}) as stt, patch("server.voice.speak",return_value={"audio":fake_audio,"mime":"audio/mpeg","text":"Mock reply"}) as tts:
         page.goto(base)
         expect(page.locator("#recordVoice")).to_be_enabled()
         expect(page.locator("#transcribeVoice")).to_be_disabled()
@@ -99,19 +99,42 @@ def check_voice_controls(page):
         page.locator("#recordVoice").click()
         expect(page.locator("#transcribeVoice")).to_be_enabled()
         assert stt.call_count==0
+        page.locator("#voiceHints summary").click()
+        page.locator("#voiceTerms").fill("AI, agenda")
         page.locator("#transcribeVoice").click()
-        expect(page.locator("#goal")).to_have_value("Plan a workshop tomorrow")
+        expect(page.locator("#goal")).to_have_value("Plan 8 workshop sessions tomorrow")
         assert stt.call_count==1 and tts.call_count==0
+        assert stt.call_args.args[0]["keyterms"]==["AI","agenda"]
+        expect(page.locator("#voiceReview")).to_be_visible()
+        expect(page.locator("#voiceNumbers")).to_contain_text("8")
+        expect(page.locator("#voiceReviewInfo")).to_contain_text("not transcription accuracy")
+        page.locator("#plan").click()
+        expect(page.locator("#error")).to_contain_text("Confirm")
+        expect(page.locator("#cards .option")).to_have_count(0)
+        page.locator("#voiceConfirmed").check()
+        page.locator("#goal").fill("Plan 9 workshop sessions tomorrow")
+        expect(page.locator("#voiceConfirmed")).not_to_be_checked()
+        expect(page.locator("#voiceNumbers")).to_contain_text("9")
+        page.locator("#plan").click()
+        expect(page.locator("#error")).to_contain_text("Confirm")
+        page.locator("#voiceConfirmed").check()
         page.locator("#plan").click()
         expect(page.locator("#cards .option")).to_have_count(3)
         expect(page.locator("#speakReply")).to_be_enabled()
+        page.locator("#cards .option").first.click()
+        page.locator("#goal").fill("Plan 10 workshop sessions tomorrow")
+        page.locator("#execute").click()
+        expect(page.locator("#error")).to_contain_text("current goal changed")
+        expect(page.locator("#outcome")).not_to_be_visible()
+        page.locator("#goal").fill("Plan 9 workshop sessions tomorrow")
+        page.locator("#voiceConfirmed").check()
         page.locator("#speakReply").click()
         expect(page.locator("#voiceAudio")).to_be_visible()
         assert tts.call_count==1
         page.locator("#speakReply").click()
         assert tts.call_count==1, "Replay consumed another API attempt"
         expect(page.locator("#outcome")).not_to_be_visible()
-    print("PASS: voice controls, explicit transcription, mock result speech, cached replay; no credits")
+    print("PASS: voice controls, optional keyterms, explicit review gate, edit reset, mock result speech, cached replay; no credits")
 
 with tempfile.TemporaryDirectory() as data:
     server=make_server(0,data)
@@ -119,7 +142,7 @@ with tempfile.TemporaryDirectory() as data:
     base=f"http://127.0.0.1:{server.server_address[1]}"
     try:
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(headless=True,args=["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"])
+            browser=pw.chromium.launch(headless=True,executable_path=os.getenv("KARYA_BROWSER_EXECUTABLE") or None,args=["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"])
             for name,w,h in (("mobile",390,844),("desktop",1366,900)):
                 page=browser.new_page(viewport={"width":w,"height":h})
                 errors=[];page.on("pageerror",lambda e:errors.append(str(e)))

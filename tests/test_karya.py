@@ -173,6 +173,15 @@ class HTTPTests(unittest.TestCase):
         with patch.dict("os.environ",{"SARVAM_API_KEY":"fake"}), patch("server.sarvam.plan",return_value=actions), patch("server.sarvam.critique",side_effect=SarvamError("timeout")):
             r=self.post("/api/plan",{"goal":"test","mode":"prism"})
             self.assertFalse(r["events"][0]["meta"]["prism_reviewed"]);self.assertTrue(r["warning"])
+    def test_voice_plan_requires_confirmed_intent(self):
+        payload={"goal":"Plan a synthetic 9-person event","mode":"demo","intent_source":"voice"}
+        with self.assertRaises(HTTPError) as error:self.post("/api/plan",payload)
+        self.assertEqual(error.exception.code,400)
+        run=self.post("/api/plan",{**payload,"transcript_reviewed":True})
+        self.assertTrue(run["events"][0]["meta"]["transcript_reviewed"])
+        self.assertEqual(run["events"][0]["meta"]["intent_source"],"voice")
+        self.assertIsNone(run["receipt"])
+        self.assertTrue(verify_chain(run["events"],run["head"]))
     def test_voice_http_consent_and_three_language_wiring(self):
         from unittest.mock import patch
         fake_audio=base64.b64encode(b"ID3"+b"\x00"*32).decode()
@@ -217,6 +226,35 @@ class VoiceTests(unittest.TestCase):
                     return MockResponse()
                 d=transcribe(self.recording(lang),"fake",opener)
                 self.assertEqual(d["transcript"],text);self.assertEqual(d["reply_language"],lang)
+    def test_keyterms_and_word_timing_single_request(self):
+        from voice import transcribe
+        from io import BytesIO
+        payload={**self.recording("unknown"),"keyterms":["AI","agenda","AI","checklist"]}
+        calls=[]
+        def opener(req,timeout):
+            calls.append(req)
+            self.assertIn(b'name="timestamp_granularity"\r\n\r\nword',req.data)
+            self.assertIn(b'name="keyterms"\r\n\r\n["AI", "agenda", "checklist"]',req.data)
+            return BytesIO(json.dumps({"transcript":"Plan 8 sessions","language_code":"en-IN","language_probability":.83,"words":[{"text":"Plan","start":0.2,"end":0.7}]}).encode())
+        d=transcribe(payload,"fake",opener)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(d["words"],[{"text":"Plan","start":.2,"end":.7}])
+        self.assertEqual(d["language_probability"],.83)
+    def test_invalid_hints_and_metadata(self):
+        from voice import decode_recording,transcribe
+        from io import BytesIO
+        for terms in (["x"]*13,["x"*65],"AI",["AI\nsecret"],[None]):
+            with self.subTest(terms=terms):
+                with self.assertRaises(ValueError):decode_recording({**self.recording(),"keyterms":terms})
+        d=transcribe(self.recording("hi-IN"),"fake",lambda req,timeout:BytesIO(json.dumps({"transcript":"valid","language_code":"hi-IN","language_probability":.99,"words":[{"text":"bad","start":2,"end":1}]}).encode()))
+        self.assertEqual(d["transcript"],"valid");self.assertIsNone(d["language_probability"]);self.assertEqual(d["words"],[])
+    def test_empty_optional_vocabulary_omitted(self):
+        from voice import transcribe
+        from io import BytesIO
+        def opener(req,timeout):
+            self.assertNotIn(b'name="keyterms"',req.data)
+            return BytesIO(b'{"transcript":"hello","language_code":"en-IN"}')
+        self.assertEqual(transcribe(self.recording("en-IN"),"fake",opener)["transcript"],"hello")
     def test_multilingual_bulbul_requests(self):
         from voice import speak
         run={"options":[{"title":"Workshop agenda"}],"attempted":[],"receipt":None}
