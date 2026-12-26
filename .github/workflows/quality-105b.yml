@@ -1,0 +1,31 @@
+name: KARYA approved single 105B quality validation
+on:
+  push:
+    branches: [day2-105b-quality-validation-once]
+    paths: ['.github/workflows/quality-105b.yml','scripts/quality_105b_record.py']
+permissions:
+  contents: read
+concurrency:
+  group: karya-105b-quality-once
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/day2-105b-quality-validation-once'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify local regressions first (no credits)
+        run: python3 -m unittest discover -s tests -v
+      - name: Prepare Chromium before using the credit
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
+      - name: One actual 105B validation, no retries
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          KARYA_MAX_CALLS_PER_DAY: "1"
+          KARYA_MAX_VOICE_CALLS_PER_DAY: "1"
+        run: PYTHONPATH=. python3 scripts/quality_105b_record.py
