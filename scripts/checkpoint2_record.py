@@ -47,18 +47,17 @@ def main():
                 ctx.close()
                 raw=Path(video.path())
                 browser.close()
-            # Last 15 seconds contain the live result, user route review and verified artifact.
-            output=d/"checkpoint2.mp4"
-            subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-sseof","-15.4","-i",str(raw),"-t","15","-vf","fps=20,format=yuv420p","-an","-c:v","libx264","-preset","fast","-crf","28","-movflags","+faststart",str(output)],check=True)
-            clip=output.read_bytes()
-            if not clip or len(clip)>1200000:
-                raise SystemExit("Recording exceeded safe log size; no retry.")
-            print("CHECKPOINT2_RECORDING_SHA256="+hashlib.sha256(clip).hexdigest())
+            # Export actual browser WebM directly; trimming/conversion happens locally.
+            # Do not rely on an external executable on the runner after spending the call.
+            clip=raw.read_bytes()
+            if not clip or len(clip)>3000000:
+                raise SystemExit("Raw video exceeded safe log size; no retry.")
+            print("CHECKPOINT2_RAW_SHA256="+hashlib.sha256(clip).hexdigest(),flush=True)
             encoded=base64.b64encode(clip).decode("ascii")
             for i in range(0,len(encoded),12000):
-                print(f"CHECKPOINT2_VIDEO_{i//12000:03d}="+encoded[i:i+12000])
-            print("CHECKPOINT2_VIDEO_END="+str(len(encoded)))
-            print("PASS: one real Sarvam 105B plan, human-style browser approval and verified local artifact; 15-second actual Chromium video")
+                print(f"CHECKPOINT2_RAW_{i//12000:03d}="+encoded[i:i+12000],flush=True)
+            print("CHECKPOINT2_RAW_END="+str(len(encoded)),flush=True)
+            print("PASS: one real Sarvam 105B plan, browser approval and verified local artifact; actual Chromium WebM saved",flush=True)
         finally:
             server.shutdown()
             server.server_close()
