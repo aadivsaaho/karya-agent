@@ -342,6 +342,38 @@ class EngineTests(unittest.TestCase):
                     run("fake",tts,stt,planner,duration,lang);planner.assert_called_once();stt.assert_called_once()
                 tts.assert_called_once()
             api.assert_called_once()
+    def test_structured_item_diagnostics_and_valid_indic_code_mix(self):
+        from scripts.structured_workshop import ReviewedWorkshop,compose,request_workshop
+        from scripts.voice_goal_validation import PROFILES
+        from sarvam import SarvamError
+        from io import BytesIO
+        from unittest.mock import Mock
+        import copy
+        score={"p":.8,"benefit":.9,"minutes":3,"risk":.1}
+        rec=ReviewedWorkshop.from_synthetic_transcript(PROFILES["te-IN"]["script"],"te-IN")
+        payload={"agenda":[{"activity":"లక్ష్యాలు మరియు పరిచయం","minutes":10},{"activity":"Hands-on practice","minutes":25},{"activity":"ప్రశ్నలు, సమాధానాలు","minutes":10}],"checklist":["పరికరాలు సిద్ధం చేయండి","Prepare slides","వేదికను నిర్ధారించండి"],"agenda_scores":score,"checklist_scores":score}
+        actions,timing=compose(payload,rec)
+        self.assertIn("Hands-on practice",actions[0].content);self.assertIn("Prepare slides",actions[1].content)
+        self.assertEqual(timing,{"blocks":3,"minutes_sum":45})
+        cases=[(None,"expected_string"),("  ","empty_text"),("a"*151,"text_too_long"),("పరిచయం\nప్రాక్టీస్","multiple_lines"),("TBD","placeholder_or_empty"),("Activity 1","placeholder_or_empty"),("1234","no_letters"),("परिचय","unexpected_language_script"),("10 నిమిషాలు చర్చ","extra_duration"),("ఆదివారం","reviewed_fact_conflict")]
+        for value,reason in cases:
+            bad=copy.deepcopy(payload);bad["agenda"][1]["activity"]=value
+            def opener(req,timeout):
+                return BytesIO(json.dumps({"choices":[{"finish_reason":"stop","message":{"content":json.dumps(bad,ensure_ascii=False)}}]}).encode())
+            mock=Mock(side_effect=opener)
+            with self.assertRaises(SarvamError) as err:request_workshop(rec,"fake",mock)
+            self.assertEqual(err.exception.diagnostics["item_issue"],{"path":"agenda[1].activity","reason":reason})
+            mock.assert_called_once()
+        for path in ("agenda","checklist"):
+            bad=copy.deepcopy(payload)
+            if path=="agenda":
+                for i,row in enumerate(bad[path]):row["activity"]=["Introduction","Hands-on practice","Questions"][i]
+            else:bad[path]=["Prepare slides","Check room","Confirm materials"]
+            def opener(req,timeout):
+                return BytesIO(json.dumps({"choices":[{"finish_reason":"stop","message":{"content":json.dumps(bad)}}]}).encode())
+            with self.assertRaises(SarvamError) as err:request_workshop(rec,"fake",opener)
+            self.assertEqual(err.exception.diagnostics["item_issue"],{"path":path,"reason":"target_language_not_majority"})
+
     def test_invalid_tools(self):
         with self.assertRaises(ValueError):validate_candidates({"candidates":[{"tool":"shell"},{"tool":"markdown"}]})
     def test_out_of_range(self):

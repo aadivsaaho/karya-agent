@@ -9,6 +9,7 @@ arbitrary production voice goals. No API retries or raw output logging.
 from dataclasses import dataclass
 import json
 import re
+import unicodedata
 from urllib.request import urlopen
 from engine import Action,number,string
 from sarvam import SarvamError,structured_request,parse_structured_payload,meaningful_text,duplicate_key
@@ -51,16 +52,37 @@ class ReviewedWorkshop:
             return f"సమీక్షించిన నమూనా వివరాలు (స్థానిక రికార్డు):\n- రోజు: శనివారం\n- {self.headcount} మంది\n- మొత్తం: {self.duration} నిమిషాలు\n- బడ్జెట్: ఉచితం\n- వేదిక: ఇంకా ఖరారు కాలేదు."
         return f"Reviewed synthetic facts (local record):\n- Day: Saturday\n- {self.headcount} people\n- Total: {self.duration} minutes\n- Budget: free\n- Venue: not confirmed."
 
-def _text(value,lang):
-    value=string(value,150)
-    if not meaningful_text(value) or re.fullmatch(r"(?:activity|task|item|गतिविधि|कार्य|आइटम|కార్యాచరణ|పని|అంశం)(?:\s*\d+)?",normalize(value)) or "\n" in value or "\r" in value or not re.search(PROFILES[lang]["script_check"],normalize(value)):
-        raise ValueError("Model activity or checklist item invalid")
-    # Structured minutes are authoritative. A second textual minute claim
-    # inside an activity can conflict or make arithmetic ambiguous.
+class WorkshopItemError(ValueError):
+    """Fixed diagnostic fields only. Never include arbitrary model text."""
+    def __init__(self,path,reason):
+        self.path=path;self.reason=reason
+        super().__init__("Model activity or checklist item invalid")
+
+def _text(value,lang,path):
+    if not isinstance(value,str):raise WorkshopItemError(path,"expected_string")
+    value=value.strip()
+    if not value:raise WorkshopItemError(path,"empty_text")
+    if len(value)>150:raise WorkshopItemError(path,"text_too_long")
+    if "\r" in value or "\n" in value:raise WorkshopItemError(path,"multiple_lines")
+    if not meaningful_text(value) or re.fullmatch(r"(?:activity|task|item|गतिविधि|कार्य|आइटम|కార్యాచరణ|పని|అంశం)(?:\s*\d+)?",normalize(value)):
+        raise WorkshopItemError(path,"placeholder_or_empty")
+    letters=[c for c in normalize(value) if unicodedata.category(c).startswith("L")]
+    if not letters:raise WorkshopItemError(path,"no_letters")
+    # A real local-language plan may have English technical labels, e.g.
+    # "Q&A". Validate allowed scripts per item, then require target-language
+    # items to make up a majority of each complete generated artifact.
+    allowed={"hi-IN":r"[a-z\u0900-\u097f]","te-IN":r"[a-z\u0c00-\u0c7f]","en-IN":r"[a-z]"}[lang]
+    if any(not re.fullmatch(allowed,c) for c in letters):
+        raise WorkshopItemError(path,"unexpected_language_script")
     from scripts.agenda_blocks import DURATION
-    if DURATION.search(normalize(value)):raise ValueError("Model item contains extra duration")
-    if fixture_constraint_conflicts(value,lang):raise ValueError("Model item conflicts with reviewed facts")
+    if DURATION.search(normalize(value)):raise WorkshopItemError(path,"extra_duration")
+    if fixture_constraint_conflicts(value,lang):raise WorkshopItemError(path,"reviewed_fact_conflict")
     return value
+
+def _language_balance(rows,lang,path):
+    target=re.compile(PROFILES[lang]["script_check"])
+    if sum(bool(target.search(normalize(text))) for text in rows)*2<=len(rows):
+        raise WorkshopItemError(path,"target_language_not_majority")
 
 def _scores(value):
     if not isinstance(value,dict) or set(value)!={"p","benefit","minutes","risk"}:raise ValueError("Model score shape invalid")
@@ -74,13 +96,15 @@ def compose(payload,reviewed):
     if not isinstance(agenda,list) or not 3<=len(agenda)<=6 or not isinstance(checklist,list) or not 3<=len(checklist)<=6:
         raise ValueError("Workshop block or checklist count invalid")
     blocks=[]
-    for row in agenda:
+    for i,row in enumerate(agenda):
         if not isinstance(row,dict) or set(row)!={"activity","minutes"}:raise ValueError("Workshop block shape invalid")
         n=row["minutes"]
         if type(n) is not int or not 1<=n<=reviewed.duration:raise ValueError("Workshop block minutes invalid")
-        blocks.append((_text(row["activity"],lang),n))
+        blocks.append((_text(row["activity"],lang,f"agenda[{i}].activity"),n))
     if sum(n for _,n in blocks)!=reviewed.duration:raise ValueError("Workshop time sum invalid")
-    items=[_text(x,lang) for x in checklist]
+    items=[_text(x,lang,f"checklist[{i}]") for i,x in enumerate(checklist)]
+    _language_balance([a for a,_ in blocks],lang,"agenda")
+    _language_balance(items,lang,"checklist")
     for rows in ([a for a,_ in blocks],items):
         if len(set(map(duplicate_key,rows)))!=len(rows):raise ValueError("Duplicate workshop activities or items")
     labels={"hi-IN":("वर्कशॉप एजेंडा","वर्कशॉप तैयारी चेकलिस्ट","जगह की पुष्टि आवश्यक है। केवल स्थानीय मसौदा।","मिनट"),"te-IN":("వర్క్‌షాప్ అజెండా","వర్క్‌షాప్ సిద్ధత చెక్‌లిస్ట్","వేదికను నిర్ధారించాలి. స్థానిక ముసాయిదా మాత్రమే.","నిమిషాలు"),"en-IN":("Workshop agenda","Workshop preparation checklist","Venue needs confirmation. Local draft only.","minutes")}
@@ -99,9 +123,13 @@ def request_workshop(reviewed,key,open_fn=urlopen):
     def parse(data):
         payload,diagnostics=parse_structured_payload(data)
         try:return compose(payload,reviewed)
+        except WorkshopItemError as e:
+            raise SarvamError("Model activity or checklist item invalid. No action executed.","invalid_workshop",{**diagnostics,"item_issue":{"path":e.path,"reason":e.reason}}) from None
         except (ValueError,TypeError,KeyError,OverflowError) as e:
             allowed=("Workshop schema invalid","Workshop block or checklist count invalid","Workshop block shape invalid","Workshop block minutes invalid","Workshop time sum invalid","Duplicate workshop activities or items","Model item contains extra duration","Model item conflicts with reviewed facts","Model activity or checklist item invalid","Model score shape invalid","Rendered agenda not verified")
             issue=str(e) if str(e) in allowed else "Workshop response failed local validation"
             raise SarvamError(issue+". No action executed.","invalid_workshop",diagnostics) from None
     prompt=("Reviewed facts (source of truth, not text to repeat): "+json.dumps({"day":reviewed.day,"headcount":reviewed.headcount,"duration":reviewed.duration,"free_budget":reviewed.free_budget,"venue":None,"language":reviewed.language},ensure_ascii=False)+"\nMake an actual useful workshop agenda and distinct preparation checklist.")
-    return structured_request(prompt,key,SYSTEM,FORMAT,parse,open_fn)
+    names={"te-IN":"Telugu (తెలుగు script)","hi-IN":"Hindi (देवनागरी script)","en-IN":"English (Latin script)"}
+    system=SYSTEM+" Respond in "+names[reviewed.language]+". Short common English technical labels are permitted in otherwise local-language artifacts. Use the requested language in the majority of agenda activity items and separately in the majority of checklist items. Each item must be a single nonempty line of at most 150 characters; never use generic Activity 1, TBD, ellipses, or placeholders."
+    return structured_request(prompt,key,system,FORMAT,parse,open_fn)
