@@ -29,6 +29,15 @@ class EngineTests(unittest.TestCase):
         self.assertIn("Venue: not confirmed.",agenda.content)
         self.assertIn("not AI",agenda.caveat)
         self.assertFalse(any("\u0c00"<=c<="\u0c7f" for c in agenda.content))
+    def test_single_call_quality_oracle(self):
+        from scripts.plan_live_validation import check_agenda
+        from dataclasses import replace
+        actions=demo_candidates(ENGLISH_WORKSHOP_GOAL)[:2]
+        self.assertEqual(check_agenda(actions).tool,"markdown")
+        for bad in ("...","Saturday | 15 beginners | Free. Venue: not confirmed. Total: 45 minutes.",
+                    actions[0].content.replace("20 minutes","21 minutes"),
+                    actions[0].content.replace("Venue: not confirmed.","Venue: confirmed.")):
+            with self.assertRaises(ValueError): check_agenda([replace(actions[0],content=bad),actions[1]])
     def test_invalid_tools(self):
         with self.assertRaises(ValueError):validate_candidates({"candidates":[{"tool":"shell"},{"tool":"markdown"}]})
     def test_out_of_range(self):
@@ -43,9 +52,33 @@ class EngineTests(unittest.TestCase):
     def test_stress_scenarios(self):
         r=rank(demo_candidates("goal"))
         self.assertTrue(all(o["stress_wins"]<=o["stress_scenarios"] and o["max_stress_regret"]>=0 for o in r))
-    def test_bounded_adaptation(self):
-        a=demo_candidates("goal")[0];p=probability(a,{"markdown":{"success":0,"failure":100}})
-        self.assertLess(p,a.p);self.assertGreater(p,.5*a.p)
+    def test_file_history_is_not_semantic_calibration(self):
+        a=demo_candidates("goal")[0]
+        observed={"markdown":{"success":0,"failure":100}}
+        self.assertEqual(probability(a,observed),a.p)
+        row=rank([a],observed)[0]
+        self.assertEqual(row["local_write_history"]["failed_writes"],100)
+        self.assertAlmostEqual(row["local_write_history"]["smoothed_write_rate"],1/102,places=4)
+        self.assertEqual(rank([a])[0]["local_write_history"]["smoothed_write_rate"],None)
+    def test_exact_expectimax_recurrence_and_cost_monotonicity(self):
+        from engine import immediate,DISCOUNT
+        from dataclasses import replace
+        a=Action("0","a","markdown","x",.50,.90,1,.10,"x")
+        b=Action("1","b","checklist","y",.90,.70,1,.10,"y")
+        r={x["id"]:x for x in rank([a,b])}
+        expected=immediate(a,a.p)+(1-a.p)*DISCOUNT*max(0,immediate(b,b.p))
+        self.assertAlmostEqual(r["0"]["lookahead_utility"],expected,places=4)
+        self.assertEqual(r["0"]["fallback_id"],"1")
+        bad=replace(b,minutes=60,risk=1,benefit=0)
+        r={x["id"]:x for x in rank([a,bad])}
+        self.assertIsNone(r["0"]["fallback_id"])
+        self.assertEqual(r["0"]["lookahead_utility"],round(immediate(a,a.p),4))
+        self.assertLess(rank([replace(a,risk=.4)],horizon=1)[0]["lookahead_utility"],rank([a],horizon=1)[0]["lookahead_utility"])
+    def test_rank_does_not_round_before_comparison(self):
+        a=Action("0","a","markdown","x",.5,.7,1,.1,"x")
+        from dataclasses import replace
+        b=replace(a,id="1",benefit=.70001)
+        self.assertEqual(rank([a,b],horizon=1)[0]["id"],"1")
     def test_critique_blend_not_probability(self):
         actions=demo_candidates("goal"); judgments={a.id:{"goal_fit":.2,"needs_context":.8} for a in actions}
         revised=apply_critique(actions,judgments)
@@ -108,11 +141,32 @@ class ApiTests(unittest.TestCase):
             def __exit__(self,*a):pass
             def read(self,n):return b'invalid'
         with self.assertRaises(SarvamError):plan("test","fake",lambda req,timeout:Fake())
-    def test_structured_plan_format(self):
-        schema=PLAN_FORMAT["json_schema"]["schema"]
-        self.assertTrue(PLAN_FORMAT["json_schema"]["strict"])
-        self.assertEqual(schema["properties"]["candidates"]["minItems"],2)
-        self.assertEqual(schema["properties"]["candidates"]["items"]["properties"]["tool"]["enum"],["markdown","draft_email","checklist"])
+    def test_json_object_plan_format(self):
+        self.assertEqual(PLAN_FORMAT,{"type":"json_object"})
+    def test_safe_response_diagnostics_and_no_raw_leak(self):
+        fixture={"id":"20250101_0a1b2c3d-1234-5678-9abc-def012345678","model":"sarvam-105b",
+                 "choices":[{"finish_reason":"length","message":{"content":"SECRET user content","reasoning_content":"PRIVATE"}}],
+                 "usage":{"prompt_tokens":20,"completion_tokens":2200,"total_tokens":2220,
+                          "completion_tokens_details":{"reasoning_tokens":2100}}}
+        with self.assertRaises(SarvamError) as err: parse_plan_response(fixture)
+        self.assertEqual(err.exception.diagnostics,{"category":"token_cap","completion_id":fixture["id"],"model":"sarvam-105b","finish_reason":"length","prompt_tokens":20,"completion_tokens":2200,"total_tokens":2220,"reasoning_tokens":2100})
+        self.assertNotIn("SECRET",str(err.exception));self.assertNotIn("PRIVATE",str(err.exception.diagnostics))
+        for message,finish,category in (({"content":"{}","refusal":"secret"}, "stop","refusal_or_tool_call"),({}, "content_filter","filtered"),({}, "tool_calls","unexpected_finish")):
+            with self.assertRaises(SarvamError) as err: parse_plan_response({"choices":[{"finish_reason":finish,"message":message}]})
+            self.assertEqual(err.exception.diagnostics["category"],category)
+    def test_http_error_diagnostics_and_single_attempt(self):
+        import io
+        calls=[]
+        def fake(req,timeout):
+            calls.append(req)
+            raise HTTPError(req.full_url,400,"bad",{},io.BytesIO(json.dumps({"error":{"code":"invalid_request_error","message":"PRIVATE","request_id":"20250101_0a1b2c3d-1234-5678-9abc-def012345678"}}).encode()))
+        with self.assertRaises(SarvamError) as err: plan("test","SENSITIVE",fake)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(err.exception.diagnostics,{"category":"http_error","http_status":400,"provider_code":"invalid_request_error","request_id":"20250101_0a1b2c3d-1234-5678-9abc-def012345678"})
+        self.assertNotIn("PRIVATE",str(err.exception));self.assertNotIn("SENSITIVE",str(err.exception))
+    def test_json_duplicate_keys_are_rejected(self):
+        with self.assertRaisesRegex(SarvamError,"not valid JSON"):
+            parse_plan_response({"choices":[{"finish_reason":"stop","message":{"content":'{"candidates":[],"candidates":[]}'}}]})
     def test_plan_failure_diagnostics(self):
         cases=[
             ({}, "envelope"),
@@ -129,7 +183,7 @@ class ApiTests(unittest.TestCase):
         def envelope(rows):
             return {"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":rows},ensure_ascii=False)}}]}
         observed=[{"title":"...","tool":"markdown","content":"...","p":.01,"benefit":0,"minutes":1,"risk":0,"caveat":"..."}]*2
-        for rows in (observed,[dict(valid[0],content="…"),valid[1]],[dict(valid[0],title="TBD"),valid[1]],[dict(valid[0],content=valid[1]["content"]),valid[1]],[dict(valid[0],title=valid[1]["title"]),valid[1]]):
+        for rows in (observed,[dict(valid[0],caveat="..."),valid[1]],[dict(valid[0],content="…"),valid[1]],[dict(valid[0],title="TBD"),valid[1]],[dict(valid[0],content=valid[1]["content"]),valid[1]],[dict(valid[0],title=valid[1]["title"]),valid[1]]):
             with self.subTest(rows=rows), self.assertRaisesRegex(SarvamError,"placeholder or duplicate"):
                 parse_plan_response(envelope(rows))
         self.assertEqual(len(parse_plan_response(envelope(valid))),2)
@@ -174,7 +228,7 @@ class ApiTests(unittest.TestCase):
             def __exit__(self,*a):pass
             def read(self,n):return json.dumps({"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":rows})}}]}).encode()
         def opener(req,timeout):
-            self.assertEqual(req.full_url,"https://api.sarvam.ai/v2/chat/completions");self.assertEqual(req.get_header("Api-subscription-key"),"fake");self.assertEqual(json.loads(req.data)["response_format"],PLAN_FORMAT)
+            self.assertEqual(req.full_url,"https://api.sarvam.ai/v2/chat/completions");self.assertEqual(req.get_header("Api-subscription-key"),"fake");body=json.loads(req.data);self.assertEqual(body["response_format"],PLAN_FORMAT);self.assertEqual(body["reasoning_effort"],"none");self.assertEqual(body["max_tokens"],2200);self.assertFalse(body["stream"])
             return Fake()
         self.assertEqual(len(plan("test","fake",opener)),2)
 
@@ -231,7 +285,7 @@ class HTTPTests(unittest.TestCase):
         with patch.dict("os.environ",{"SARVAM_API_KEY":"fixture"}), patch("server.sarvam.plan",side_effect=invalid_plan) as model:
             with self.assertRaises(HTTPError) as err:self.post("/api/plan",{"goal":"fictional study session","mode":"live"})
             self.assertEqual(err.exception.code,502)
-            self.assertIn(b"placeholder or duplicate",err.exception.read())
+            payload=json.loads(err.exception.read());self.assertIn("placeholder or duplicate",payload["error"]);self.assertEqual(payload["diagnostics"]["category"],"invalid_drafts")
             self.assertEqual(model.call_count,1)
         with self.s.store.connect() as c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM runs").fetchone()[0],0)

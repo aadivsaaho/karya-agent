@@ -5,7 +5,7 @@ from datetime import datetime,timezone
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
-from engine import append_event, verify_chain, digest, rank, demo_candidates, string, apply_critique
+from engine import Action, append_event, verify_chain, digest, rank, demo_candidates, string, apply_critique
 import sarvam, voice
 
 ROOT=Path(__file__).resolve().parent
@@ -98,8 +98,14 @@ class Store:
                 if not fail_demo: self.record(c,option["tool"],False)
                 available=[o for o in run["options"] if o["id"] not in run["attempted"]]
                 if available:
-                    suggested=next((o for o in available if o["id"]==option["fallback_id"]),available[0])
-                    self.event(run,"replanned",{"recommended":suggested["id"],"approval_required":True})
+                    # Re-evaluate only the remaining routes, at one-step horizon:
+                    # a failed or already tried route must not inflate a fallback.
+                    remaining=[Action(**{k:o[k] for k in Action.__dataclass_fields__}) for o in available]
+                    recovery=rank(remaining,horizon=1)
+                    suggested=recovery[0]
+                    self.event(run,"replanned",{"recommended":suggested["id"],"approval_required":True,
+                                               "recovery_utility":suggested["immediate_utility"],
+                                               "positive_expected_utility":suggested["immediate_utility"]>0})
             self.update(c,run)
         return self.public(run)
     def audit(self,rid):
@@ -202,7 +208,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/execute":
                 return self.json(200,self.server.store.execute(string(b.get("run"),64),string(b.get("action"),8),b.get("approve"),b.get("fail_demo") is True))
             self.json(404,{"error":"Not found"})
-        except sarvam.SarvamError as e: self.json(502,{"error":str(e)})
+        except sarvam.SarvamError as e: self.json(502,{"error":str(e),"diagnostics":e.diagnostics})
         except (ValueError,TypeError,KeyError,OverflowError) as e: self.json(400,{"error":str(e)[:200]})
         except (OSError,sqlite3.Error): self.json(500,{"error":"Local operation failed; verify available storage"})
 

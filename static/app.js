@@ -10,7 +10,18 @@ function stage(n){document.querySelectorAll('[data-step]').forEach(el=>{const i=
 function error(msg){text(err,msg);show(err,!!msg)}
 async function post(path,data){
  const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
- const body=await res.json();if(!res.ok)throw new Error(body.error||'Operation failed');return body;
+ const body=await res.json();
+ if(!res.ok){
+  const d=body.diagnostics||{},details=[];
+  if(Number.isInteger(d.http_status))details.push('HTTP '+d.http_status);
+  if(typeof d.finish_reason==='string')details.push('finish: '+d.finish_reason);
+  if(Number.isInteger(d.completion_tokens))details.push('output tokens: '+d.completion_tokens);
+  if(Number.isInteger(d.reasoning_tokens))details.push('reasoning tokens: '+d.reasoning_tokens);
+  if(typeof d.completion_id==='string')details.push('completion: '+d.completion_id);
+  if(typeof d.request_id==='string')details.push('request: '+d.request_id);
+  throw new Error((body.error||'Operation failed')+(details.length?' ('+details.join(' · ')+')':''));
+ }
+ return body;
 }
 const node=(tag,cls,content)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(content!==undefined)text(n,content);return n};
 $('#sample').onclick=()=>{clearVoiceReview();goalRevision++;$('#goal').value='I have postponed writing a proposal for my college project. I need a concise first draft that identifies the problem, who benefits, and the next action. My project is an app for students to organize study sessions.';$('#goal').focus()};
@@ -153,9 +164,10 @@ function renderOptions(){
   const card=node('button','option'+(current?' is-recommended':''));card.type='button';card.setAttribute('aria-pressed',selected===o.id?'true':'false');card.disabled=attempted||!!run.receipt;
   const label=verified?'VERIFIED ROUTE':attempted?'ATTEMPTED ROUTE':run.receipt?'RUN COMPLETE':current?(run.attempted.length?'RECOMMENDED RECOVERY':'RECOMMENDED ROUTE'):'ALTERNATE ROUTE';
   const route=node('div','route-label',String(i+1).padStart(2,'0')+' / '+label);card.append(route);const top=node('div','option-top');top.append(node('span','',o.title),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);
-  const metrics=node('div','metrics');[['Estimated success',Math.round(o.probability*100)+'%'],['Time',o.minutes+' min'],['Risk',Math.round(o.risk*100)+'%']].forEach(([k,v])=>{const m=node('div');m.append(node('strong','',v),node('span','',k));metrics.append(m)});card.append(metrics);
+  const metrics=node('div','metrics');[['Estimated usefulness',Math.round(o.probability*100)+'%'],['Time',o.minutes+' min'],['Risk score',Math.round(o.risk*100)+'/100']].forEach(([k,v])=>{const m=node('div');m.append(node('strong','',v),node('span','',k));metrics.append(m)});card.append(metrics);
   const bar=node('div','bar');const fill=node('span');fill.style.width=Math.round(o.probability*100)+'%';bar.append(fill);card.append(bar);
   const fallback=!card.disabled&&run.options.find(x=>x.id===o.fallback_id&&!run.attempted.includes(x.id));
+  if(o.local_write_history&&(o.local_write_history.verified_writes+o.local_write_history.failed_writes)>0){const h=o.local_write_history;card.append(node('div','subline','Local file history: '+h.verified_writes+' verified writes / '+(h.verified_writes+h.failed_writes)+' attempts · Not a usefulness measurement'));}
   if(o.prism){card.append(node('div','subline','Prism goal fit '+Math.round(o.prism.goal_fit*100)+'% · Missing-context opinion '+Math.round(o.prism.needs_context*100)+'%'));}
   if(o.stress_scenarios){card.append(node('div','subline','Sensitivity: '+o.stress_wins+'/'+o.stress_scenarios+' top-ranked scenarios · Worst-case tested utility '+o.worst_stress_utility.toFixed(2)));}
   card.append(node('div','subline',(current?'Recommended · ':'')+(verified?'Verified · ':attempted?'Attempted · ':'')+'Immediate '+o.immediate_utility.toFixed(2)+(fallback?' · Fallback: '+fallback.title:'')));
