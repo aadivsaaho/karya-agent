@@ -11,23 +11,25 @@ from voice import transcribe
 from scripts.voice_goal_validation import PROFILES,synthesize,length_seconds,REVIEW
 from scripts.structured_workshop import ReviewedWorkshop,request_workshop
 LANG="hi-IN"
-def run(key,tts=synthesize,stt=transcribe,planner=request_workshop,duration=length_seconds):
-    audio=tts(LANG,key)
+def run(key,tts=synthesize,stt=transcribe,planner=request_workshop,duration=length_seconds,lang=LANG):
+    if lang not in PROFILES:raise ValueError("Unsupported voice language")
+    label={"hi-IN":"Hindi","te-IN":"Telugu","en-IN":"English"}[lang]
+    audio=tts(lang,key)
     seconds=duration(audio)
     if not 0 < seconds <=20:raise ValueError("Audio exceeds controlled clip limit")
-    print("PASS: Hindi Bulbul synthetic audio",round(seconds,2),"seconds",flush=True)
-    result=stt({"audio":audio,"mime":"audio/mpeg","language":LANG,
-                "keyterms":PROFILES[LANG]["terms"],"consent":True},key)
-    if result.get("language") not in (None,LANG) or result.get("reply_language")!=LANG:
-        raise ValueError("Hindi Saaras language mismatch")
+    print("PASS:",label,"Bulbul synthetic audio",round(seconds,2),"seconds",flush=True)
+    result=stt({"audio":audio,"mime":"audio/mpeg","language":lang,
+                "keyterms":PROFILES[lang]["terms"],"consent":True},key)
+    if result.get("language") not in (None,lang) or result.get("reply_language")!=lang:
+        raise ValueError("Saaras language mismatch")
     transcript=result["transcript"]
     # Validate the actual returned transcript against the known fixture
     # before constructing the reviewed record; never fill missing STT facts.
-    review=ReviewedWorkshop.from_synthetic_transcript(transcript,LANG)
-    print("PASS: Hindi Saaras actual transcript confirmed five facts and requested workshop agenda",flush=True)
+    review=ReviewedWorkshop.from_synthetic_transcript(transcript,lang)
+    print("PASS:",label,"Saaras actual transcript confirmed five facts and requested workshop agenda",flush=True)
     actions,timing=planner(review,key)
     chosen=actions[0]
-    print("PASS: Hindi 105B generated typed agenda/checklist; blocks",timing["blocks"],"sum",timing["minutes_sum"],flush=True)
+    print("PASS:",label,"105B generated typed agenda/checklist; blocks",timing["blocks"],"sum",timing["minutes_sum"],flush=True)
     print("PASS: Five reviewed facts rendered locally (not model-generated)",flush=True)
     with tempfile.TemporaryDirectory() as root:
         store=Store(root); result=store.create(transcript,"live",actions,intent_source="voice",critical_review=REVIEW)
@@ -36,7 +38,7 @@ def run(key,tts=synthesize,stt=transcribe,planner=request_workshop,duration=leng
         if not result["receipt"] or not verify_chain(result["events"],result["head"]):raise ValueError("Approved artifact or audit failed")
         data=store.artifact(result["id"],chosen.id)
         if data!=chosen.content.encode() or digest(data)!=result["receipt"]["sha256"]:raise ValueError("Artifact mismatch")
-    print("PASS: Hindi uninterrupted synthetic voice-to-approved-verified-artifact; exactly one call per stage; no natural accent claim",flush=True)
+    print("PASS:",label,"uninterrupted synthetic voice-to-approved-verified-artifact; exactly one call per stage; no natural accent claim",flush=True)
 def main():
     key=os.getenv("SARVAM_API_KEY")
     if not key or os.getenv("KARYA_APPROVE_HINDI_STRUCTURED_VOICE_ONCE")!="yes":
@@ -46,7 +48,7 @@ def main():
     try:run(key);return 0
     except SarvamError as e:print("FAIL:",str(e),json.dumps(e.diagnostics,sort_keys=True))
     except (TypeError,KeyError,ValueError) as e:
-        safe=("Audio exceeds controlled clip limit","Hindi Saaras language mismatch","Saaras critical facts not verified","Reviewed synthetic facts not confirmed","Artifact existed before approval","Approved artifact or audit failed","Artifact mismatch")
+        safe=("Audio exceeds controlled clip limit","Saaras language mismatch","Saaras critical facts not verified","Reviewed synthetic facts not confirmed","Artifact existed before approval","Approved artifact or audit failed","Artifact mismatch")
         print("FAIL:",str(e) if isinstance(e,ValueError) and str(e).startswith(safe) else "Local voice or artifact validation")
     return 1
 if __name__=="__main__":raise SystemExit(main())

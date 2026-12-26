@@ -301,6 +301,47 @@ class EngineTests(unittest.TestCase):
                 stt.assert_called_once();planner.assert_called_once()
                 self.assertTrue(planner.call_args.args[0].confirmed)
             tts.assert_called_once()
+    def test_telugu_and_english_structured_full_voice_preflight(self):
+        from unittest.mock import Mock
+        from scripts.hindi_structured_voice_validation import run
+        from scripts.structured_workshop import compose,ReviewedWorkshop,request_workshop,FORMAT
+        from scripts.voice_goal_validation import PROFILES,fact_issues,explicit_count_conflicts,synthesize
+        from io import BytesIO
+        import base64,copy
+        score={"p":.8,"benefit":.9,"minutes":3,"risk":.1}
+        samples=[
+          ("te-IN",["లక్ష్యం మరియు పరిచయం","చిన్న కోడ్ ఉదాహరణ, 3 మంది చొప్పున బృందాలుగా ప్రాక్టీస్","ప్రశ్నలు మరియు తదుపరి అడుగులు"],["ఉదాహరణ సిద్ధం చేయండి","పరికరాలు సిద్ధం చేయండి","వేదికను నిర్ధారించండి"],["14 మంది","పద్నాలుగు మంది","సుమారు 15 మంది","15 మంది కాదు","ఆదివారం","ఉచితం కాదు","ప్రవేశ రుసుము: ₹100","వేదిక ఖరారు అయింది"],"పదిహేను","పద్నాలుగు","శనివారం","ఆదివారం","ఉచిత"),
+          ("en-IN",["Introduce workshop goals","Practice in groups of 3 people","Questions and next steps"],["Prepare examples","Check equipment","Confirm venue"],["14 people","fourteen people","about 15 people","not 15 people","Sunday","not free","entry fee: ₹100","venue confirmed"],"fifteen","fourteen","Saturday","Sunday","free")]
+        for lang,activities,items,conflicts,count,wrongcount,day,wrongday,free in samples:
+            source=PROFILES[lang]["script"];rec=ReviewedWorkshop.from_synthetic_transcript(source,lang)
+            payload={"agenda":[{"activity":activity,"minutes":n} for activity,n in zip(activities,[10,25,10])],"checklist":items,"agenda_scores":score,"checklist_scores":score}
+            actions,timing=compose(payload,rec)
+            self.assertEqual(timing,{"blocks":3,"minutes_sum":45})
+            self.assertEqual(fact_issues(actions[0].content,lang),[])
+            self.assertIn(rec.header(),actions[0].content)
+            for conflict in conflicts:
+                with self.subTest(lang=lang,conflict=conflict):
+                    with self.assertRaises(ValueError):ReviewedWorkshop.from_synthetic_transcript(source+"\n"+conflict,lang)
+                    bad=copy.deepcopy(payload);bad["agenda"][0]["activity"]=conflict
+                    with self.assertRaises(ValueError):compose(bad,rec)
+            def tts_transport(req,timeout):
+                wire=json.loads(req.data);self.assertEqual(wire["language_code"],lang);self.assertEqual(wire["speech_sample_rate"],16000);self.assertEqual(wire["model"],"bulbul:v3")
+                return BytesIO(json.dumps({"audios":[base64.b64encode(b"ID3"+b"x"*30).decode()]}).encode())
+            tts_req=Mock(side_effect=tts_transport);synthesize(lang,"fake",tts_req);tts_req.assert_called_once()
+            def planner_transport(req,timeout):
+                wire=json.loads(req.data);self.assertEqual(wire["response_format"],FORMAT);self.assertEqual(wire["reasoning_effort"],"none")
+                return BytesIO(json.dumps({"choices":[{"finish_reason":"stop","message":{"content":json.dumps(payload,ensure_ascii=False)}}]}).encode())
+            api=Mock(side_effect=planner_transport)
+            for text,seconds,error in [(source,7,None),(source,21,"clip limit"),(source.replace(count,wrongcount),7,"headcount"),(source.replace(day,wrongday),7,"day"),(source.replace(free,""),7,"free_budget")]:
+                tts=Mock(return_value="synthetic");stt=Mock(return_value={"transcript":text,"language":lang,"reply_language":lang});planner=Mock(side_effect=lambda review,key:request_workshop(review,key,api));duration=Mock(return_value=seconds)
+                if error:
+                    with self.assertRaisesRegex(ValueError,error):run("fake",tts,stt,planner,duration,lang)
+                    planner.assert_not_called()
+                    if seconds>20:stt.assert_not_called()
+                else:
+                    run("fake",tts,stt,planner,duration,lang);planner.assert_called_once();stt.assert_called_once()
+                tts.assert_called_once()
+            api.assert_called_once()
     def test_invalid_tools(self):
         with self.assertRaises(ValueError):validate_candidates({"candidates":[{"tool":"shell"},{"tool":"markdown"}]})
     def test_out_of_range(self):

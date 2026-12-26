@@ -47,11 +47,13 @@ class ReviewedWorkshop:
         self.validate()
         if self.language=="hi-IN":
             return f"समीक्षित नमूना तथ्य (स्थानीय रिकॉर्ड):\n- दिन: शनिवार\n- {self.headcount} लोग\n- कुल: {self.duration} मिनट\n- बजट: मुफ्त\n- जगह: अभी तय नहीं है।"
+        if self.language=="te-IN":
+            return f"సమీక్షించిన నమూనా వివరాలు (స్థానిక రికార్డు):\n- రోజు: శనివారం\n- {self.headcount} మంది\n- మొత్తం: {self.duration} నిమిషాలు\n- బడ్జెట్: ఉచితం\n- వేదిక: ఇంకా ఖరారు కాలేదు."
         return f"Reviewed synthetic facts (local record):\n- Day: Saturday\n- {self.headcount} people\n- Total: {self.duration} minutes\n- Budget: free\n- Venue: not confirmed."
 
 def _text(value,lang):
     value=string(value,150)
-    if not meaningful_text(value) or re.fullmatch(r"(?:activity|task|item|गतिविधि|कार्य|आइटम)(?:\s*\d+)?",normalize(value)) or "\n" in value or "\r" in value or not re.search(PROFILES[lang]["script_check"],normalize(value)):
+    if not meaningful_text(value) or re.fullmatch(r"(?:activity|task|item|गतिविधि|कार्य|आइटम|కార్యాచరణ|పని|అంశం)(?:\s*\d+)?",normalize(value)) or "\n" in value or "\r" in value or not re.search(PROFILES[lang]["script_check"],normalize(value)):
         raise ValueError("Model activity or checklist item invalid")
     # Structured minutes are authoritative. A second textual minute claim
     # inside an activity can conflict or make arithmetic ambiguous.
@@ -81,11 +83,8 @@ def compose(payload,reviewed):
     items=[_text(x,lang) for x in checklist]
     for rows in ([a for a,_ in blocks],items):
         if len(set(map(duplicate_key,rows)))!=len(rows):raise ValueError("Duplicate workshop activities or items")
-    hi=lang=="hi-IN"
-    title="वर्कशॉप एजेंडा" if hi else "Workshop agenda"
-    checklist_title="वर्कशॉप तैयारी चेकलिस्ट" if hi else "Workshop preparation checklist"
-    caveat="जगह की पुष्टि आवश्यक है। केवल स्थानीय मसौदा।" if hi else "Venue needs confirmation. Local draft only."
-    unit="मिनट" if hi else "minutes"
+    labels={"hi-IN":("वर्कशॉप एजेंडा","वर्कशॉप तैयारी चेकलिस्ट","जगह की पुष्टि आवश्यक है। केवल स्थानीय मसौदा।","मिनट"),"te-IN":("వర్క్‌షాప్ అజెండా","వర్క్‌షాప్ సిద్ధత చెక్‌లిస్ట్","వేదికను నిర్ధారించాలి. స్థానిక ముసాయిదా మాత్రమే.","నిమిషాలు"),"en-IN":("Workshop agenda","Workshop preparation checklist","Venue needs confirmation. Local draft only.","minutes")}
+    title,checklist_title,caveat,unit=labels[lang]
     header=reviewed.header()
     body="# "+title+"\n\n"+header+"\n\n"+("\n".join(f"- {n} {unit}: {a}" for a,n in blocks))
     check_body="# "+checklist_title+"\n\n"+header+"\n\n"+"\n".join("- [ ] "+x for x in items)
