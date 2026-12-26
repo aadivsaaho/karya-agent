@@ -113,6 +113,53 @@ class EngineTests(unittest.TestCase):
         m=Mock(return_value=[replace(a,content=a.content.replace("20 నిమిషాలు","22 నిమిషాలు")),b])
         with self.assertRaisesRegex(ValueError,"minutes_sum=47"):run("fake",m)
         m.assert_called_once()
+    def test_hindi_english_preflight_and_three_stage_gate(self):
+        from scripts.voice_goal_validation import PROFILES,fact_issues,run,synthesize
+        from unittest.mock import Mock
+        from io import BytesIO
+        from dataclasses import replace
+        import base64
+        hindi=PROFILES["hi-IN"]["script"]
+        english=PROFILES["en-IN"]["script"]
+        hi_content="शनिवार | 15 प्रतिभागी | मुफ्त | 45 मिनट | स्थान अभी तय नहीं है\n# वर्कशॉप एजेंडा\n1. **5 मिनट:** परिचय\n2. डेमो (10 मिनट)\n3. अभ्यास (20 मिनट)\n4. सवाल (10 मिनट)"
+        a,b=demo_candidates(ENGLISH_WORKSHOP_GOAL)[:2]
+        hi=[replace(a,title="वर्कशॉप एजेंडा",content=hi_content),replace(b,title="तैयारी सूची",content="स्थान और उपकरण तय करें।")]
+        en=[a,b]
+        for lang,goal,actions in (("hi-IN",hindi,hi),("en-IN",english,en)):
+            with self.subTest(lang=lang):
+                self.assertEqual(fact_issues(goal,lang),[])
+                self.assertEqual(fact_issues(actions[0].content,lang),[])
+                requests=[]
+                def opener(req,timeout):
+                    payload=json.loads(req.data);requests.append(payload)
+                    self.assertEqual(payload["language_code"],lang);self.assertEqual(payload["model"],"bulbul:v3")
+                    self.assertEqual(payload["speech_sample_rate"],16000)
+                    self.assertEqual(payload["text"],goal)
+                    return BytesIO(json.dumps({"audios":[base64.b64encode(b"ID3"+b"x"*30).decode()]}).encode())
+                synthesize(lang,"fake",opener);self.assertEqual(len(requests),1)
+                tts=Mock(return_value="synthetic");stt=Mock(return_value={"transcript":goal,"language":lang,"reply_language":lang})
+                planner=Mock(return_value=actions);duration=Mock(return_value=8.0)
+                run(lang,"fake",tts,stt,planner,duration)
+                tts.assert_called_once();stt.assert_called_once();planner.assert_called_once()
+                self.assertTrue(planner.call_args.args[0].startswith(goal))
+                # A missing/incorrect fact blocks model calls, even if TTS succeeded.
+                for m in (tts,stt,planner):m.reset_mock()
+                stt.return_value={"transcript":goal.replace("पंद्रह","चौदह").replace("fifteen","fourteen"),"language":lang,"reply_language":lang}
+                with self.assertRaisesRegex(ValueError,"headcount"):run(lang,"fake",tts,stt,planner,duration)
+                planner.assert_not_called()
+                for m in (tts,stt,planner):m.reset_mock()
+                duration.return_value=21
+                with self.assertRaisesRegex(ValueError,"duration|20-second"):run(lang,"fake",tts,stt,planner,duration)
+                stt.assert_not_called();planner.assert_not_called()
+        self.assertEqual(fact_issues(hindi.replace("पंद्रह","१५").replace("पैंतालीस","४५"),"hi-IN"),[])
+        self.assertEqual(fact_issues(hindi.replace("पंद्रह लोगों","15 शुरुआती विद्यार्थी"),"hi-IN"),[])
+        self.assertEqual(fact_issues(hindi.replace("मुफ्त","0 रुपये").replace("जगह अभी तय नहीं है","वेन्यू अभी मालूम नहीं"),"hi-IN"),[])
+        from scripts.agenda_blocks import verify_agenda_minutes
+        self.assertEqual(verify_agenda_minutes("• ५ मिनिट: परिचय\n• 10 मिनट: डेमो\n• 20 मिनट: अभ्यास\n• 10 मिनट: सवाल"),(True,{"blocks":4,"minutes_sum":45}))
+        self.assertIn("free_budget",fact_issues(hindi.replace("मुफ्त","मुफ्त नहीं"),"hi-IN"))
+        self.assertIn("unknown_venue",fact_issues(hindi.replace("जगह अभी तय नहीं है","जगह तय है"),"hi-IN"))
+        self.assertEqual(fact_issues(english.replace("fifteen people","15 beginner college students"),"en-IN"),[])
+        self.assertIn("headcount",fact_issues(english.replace("fifteen people","15 minutes"),"en-IN"))
     def test_invalid_tools(self):
         with self.assertRaises(ValueError):validate_candidates({"candidates":[{"tool":"shell"},{"tool":"markdown"}]})
     def test_out_of_range(self):
@@ -511,6 +558,39 @@ class HTTPTests(unittest.TestCase):
                     self.assertTrue(verify_chain(result["events"],result["head"]))
                     with urlopen(self.base+result["receipt"]["download"]) as f:self.assertEqual(f.read(),agenda["content"].encode())
             self.assertEqual(stt.call_count,3);self.assertEqual(plan_mock.call_count,3)
+    def test_hindi_supported_voice_tasks_fail_closed_and_approved_outputs(self):
+        from dataclasses import asdict,replace
+        from unittest.mock import patch
+        a,b=demo_candidates(ENGLISH_WORKSHOP_GOAL)[:2]
+        fixtures=[
+          ("कल की परीक्षा की तैयारी के लिए checklist बनाओ।","checklist","परीक्षा की तैयारी", "- [ ] नोट्स पढ़ो\n- [ ] अभ्यास के सवाल हल करो\n- [ ] समय की योजना बनाओ"),
+          ("क्लब के लिए सूचना का मसौदा बनाओ, समय अभी तय नहीं है।","draft_email","क्लब सूचना का मसौदा","विषय: क्लब सूचना\nसमय अभी तय नहीं है। अंतिम समय मिलने के बाद ही सूचना भेजें।")
+        ]
+        review={key:"verified" for key in ("quantity","time","budget","context","output")}
+        with patch.dict("os.environ",{"SARVAM_API_KEY":"fake","KARYA_MAX_CALLS_PER_DAY":"20"}),patch("server.sarvam.plan") as mocked:
+            for goal,tool,title,content in fixtures:
+                with self.subTest(tool=tool):
+                    rows=[{k:v for k,v in asdict(x).items() if k!="id"} for x in (
+                        replace(a,tool=tool,title=title,content=content),
+                        replace(b,tool="markdown",title="समीक्षा नोट",content="महत्वपूर्ण जानकारी की समीक्षा करें।")
+                    )]
+                    mocked.return_value=parse_plan_response({"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":rows},ensure_ascii=False)}}]})
+                    payload={"goal":goal,"mode":"live","intent_source":"voice","transcript_reviewed":True,"critical_review":review}
+                    before=mocked.call_count
+                    with self.assertRaises(HTTPError):self.post("/api/plan",{**payload,"transcript_reviewed":False})
+                    self.assertEqual(mocked.call_count,before)
+                    r=self.post("/api/plan",payload)
+                    mocked.assert_called_with(goal,"fake")
+                    self.assertIsNone(r["receipt"])
+                    action=next(o for o in r["options"] if o["tool"]==tool)
+                    with self.assertRaises(HTTPError):self.post("/api/execute",{"run":r["id"],"action":action["id"],"approve":False})
+                    done=self.post("/api/execute",{"run":r["id"],"action":action["id"],"approve":True})
+                    self.assertTrue(verify_chain(done["events"],done["head"]))
+                    with urlopen(self.base+done["receipt"]["download"]) as f:self.assertEqual(f.read(),content.encode())
+                    with self.assertRaises(HTTPError):self.post("/api/execute",{"run":r["id"],"action":action["id"],"approve":True})
+                    bad=[dict(rows[0],tool="send_email"),rows[1]]
+                    with self.assertRaises(SarvamError):
+                        parse_plan_response({"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":bad})}}]})
     def test_http_audit(self):
         r=self.post("/api/plan",{"goal":"My goal","mode":"demo"});r=self.post("/api/execute",{"run":r["id"],"action":r["options"][0]["id"],"approve":True})
         with urlopen(self.base+"/api/audit/"+r["id"]) as f:a=json.load(f)

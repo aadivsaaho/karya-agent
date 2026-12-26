@@ -8,14 +8,14 @@ import re
 import unicodedata
 
 WORDS = {
- "five":5,"ten":10,"fifteen":15,"twenty":20,"twenty-five":25,"thirty":30,"thirty-five":35,"forty":40,"forty-five":45,
+ "five":5,"ten":10,"fifteen":15,"twenty":20,"twenty-five":25,"twenty five":25,"thirty":30,"thirty-five":35,"thirty five":35,"forty":40,"forty-five":45,"forty five":45,
  "ఐదు":5,"అయిదు":5,"పది":10,"పదిహేను":15,"ఇరవై":20,"ఇరవై ఐదు":25,"ముప్పై":30,"ముప్పై ఐదు":35,"నలభై":40,"నలభై ఐదు":45,
- "पाँच":5,"पांच":5,"दस":10,"पंद्रह":15,"बीस":20,"पच्चीस":25,"तीस":30,"पैंतीस":35,"चालीस":40,"पैंतालीस":45,
+ "पाँच":5,"पांच":5,"दस":10,"पंद्रह":15,"पन्द्रह":15,"बीस":20,"पच्चीस":25,"तीस":30,"पैंतीस":35,"चालीस":40,"पैंतालीस":45,
 }
-UNITS=r"(?:minutes?|mins?|నిమిష(?:ాలు|ాల|ం|ా|ల)?|मिनट)"
+UNITS=r"(?:minutes?|mins?|నిమిష(?:ాలు|ాల|ం|ా|ల)?|मिनट(?:ों)?|मिनिट)"
 NUM=r"(?:\d{1,3}|"+"|".join(re.escape(w) for w in sorted(WORDS,key=len,reverse=True))+r")"
 DURATION=re.compile(r"(?<![\w])("+NUM+r")\s*"+UNITS+r"(?![\w])",re.I)
-ROW=re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+|\|)")
+ROW=re.compile(r"^\s*(?:[-*+•–—]\s+|\d+[.)]\s+|\|)")
 TOTAL=re.compile(r"\b(?:total|duration|overall|sum)\b|మొత్తం|వ్యవధి|\bकुल\b|अवधि",re.I)
 RANGE=re.compile(r"\d+\s*[-–—]\s*\d+\s*"+UNITS,re.I)
 

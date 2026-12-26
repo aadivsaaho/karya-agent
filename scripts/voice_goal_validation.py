@@ -1,0 +1,139 @@
+"""Single-language synthetic voice-to-approved-draft quality check.
+
+Hindi or English only, exactly one call per Bulbul/Saaras/105B stage.
+Failure stops later calls; requires per-language opt-in. No personal
+audio, raw model response, or API key logged. This is not natural accent
+or general semantic accuracy validation.
+"""
+from __future__ import annotations
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from urllib.request import Request,urlopen
+from engine import digest,verify_chain
+from sarvam import SarvamError,plan
+from server import Store
+from voice import TTS,TTS_MODEL,SPEAKER,_request,decode_recording,transcribe
+from scripts.agenda_blocks import normalize,verify_agenda_minutes
+from scripts.telugu_voice_validation import length_seconds,REVIEW
+
+PROFILES={
+ "hi-IN":{
+    "script":"शनिवार को पंद्रह लोगों के लिए पैंतालीस मिनट का मुफ्त वर्कशॉप एजेंडा बनाओ। जगह अभी तय नहीं है।",
+    "terms":["वर्कशॉप","एजेंडा","workshop","agenda"],
+    "agenda":r"(?:एजेंडा|एजेण्डा|अजेंडा|अजेंडा|कार्यसूची|कार्यक्रम|समय[ -]?सारणी|agenda|schedule)",
+    "checks":{
+      "day":r"(?:शनिवार|शनिवार को|\bsaturday\b)",
+      "headcount":r"(?:(?<!\d)15(?!\d)|पंद्रह|पन्द्रह|\bfifteen\b)\s*(?:(?:शुरुआती|नए|कॉलेज के|beginner|college)\s+){0,3}(?:लोगों?|लोग|विद्यार्थियों?|विद्यार्थी|छात्रों?|छात्र|प्रतिभागियों?|प्रतिभागी|सदस्यों?|सदस्य|व्यक्ति|जन|students|participants|attendees|beginners|people)",
+      "duration":r"(?:(?<!\d)45(?!\d)|पैंतालीस|पैंतालिस|पैतालीस|पैंतालीस|\bforty[ -]five\b)\s*(?:मिनट(?:ों)?|मिनिट|minutes?|mins?)",
+      "free_budget":r"(?:मुफ़्त|मुफ्त|नि[ः:]?शुल्क|फ्री|\bfree\b|\bno cost\b|\bzero cost\b|(?<!\d)0\s*(?:रुपये|रुपए|rupees|₹)|शून्य\s*बजट)",
+      "unknown_venue":r"(?:जगह|स्थान|स्थल|वेन्यू|\bvenue\b)[^.!?।\n]{0,75}(?:तय नहीं|निर्धारित नहीं|पक्का नहीं|निश्चित नहीं|फाइनल नहीं|क[न्]?फर्म नहीं|कन्फर्म नहीं|कंफर्म नहीं|कन्फ़र्म नहीं|कन्फर्म नहीं हुआ|पुष्टि नहीं|मालूम नहीं|नहीं पता|अज्ञात|not\s*(?:yet\s*)?confirmed|unconfirmed|to be confirmed|pending|tbd)",
+      "requested_agenda":r"(?:एजेंडा|एजेण्डा|अजेंडा|कार्यसूची|कार्यक्रम|समय[ -]?सारणी|agenda|schedule)",
+      "workshop":r"(?:वर्कशॉप|वर्कशाप|कार्यशाला|workshop)"
+    },
+    "negation":r"(?:मुफ्त नहीं|मुफ़्त नहीं|फ्री नहीं|free\s+नहीं|not\s+free)",
+    "script_check":r"[\u0900-\u097f]",
+    "prompt":"\nसमीक्षित तथ्य: शनिवार; 15 लोग; 45 मिनट; मुफ्त; जगह अभी तय नहीं है। हिंदी में एक वास्तविक वर्कशॉप एजेंडा और अलग तैयारी checklist बनाएं। एजेंडा के content में सारे तथ्य साफ लिखें। प्रत्येक गतिविधि अलग पंक्ति में '- N मिनट: गतिविधि' (N अंकों में) लिखें। कम से कम 3 गतिविधियां; सभी मिनट जोड़कर 45 की जांच करें। कोई तथ्य न गढ़ें।"
+ },
+ "en-IN":{
+    "script":"Create a free forty-five minute workshop agenda on Saturday for fifteen people. The venue is not confirmed.",
+    "terms":["workshop","agenda"],
+    "agenda":r"\b(?:agenda|schedule|itinerary)\b",
+    "checks":{
+      "day":r"\bsaturday\b",
+      "headcount":r"\b(?:15|fifteen)\s+(?:(?:beginner|college|novice|first-year)\s+){0,3}(?:people|beginners|students|participants|learners|attendees)\b",
+      "duration":r"\b(?:45|forty[ -]five)[ -]*minutes?\b",
+      "free_budget":r"(?:\b(?:free|no cost|zero cost)\b|\b(?:budget|cost)\s*:\s*(?:₹|Rs\.?\s*)?0\b)",
+      "unknown_venue":r"\bvenue\b[^.!?\n]{0,75}\b(?:not\s*(?:yet\s*)?confirmed|unconfirmed|to be confirmed|pending(?: confirmation)?|tbd)\b",
+      "requested_agenda":r"\b(?:agenda|schedule|itinerary)\b",
+      "workshop":r"\bworkshop\b"
+    },
+    "negation":r"\bnot\s+free\b",
+    "script_check":r"[a-z]",
+    "prompt":"\nReviewed facts: Saturday; 15 people; 45 minutes; free; venue not confirmed. Return one practical English workshop agenda and a different preparation checklist. Put every reviewed fact in the standalone agenda content. Every activity on its own '- N minutes: activity' line with N written in digits. At least three activities, positive minutes, exactly 45 minutes in total. Check the arithmetic and preserve unknown facts before returning JSON."
+ }
+}
+
+def fact_issues(text,lang):
+    spec=PROFILES[lang]
+    s=normalize(text)
+    issues=[k for k,p in spec["checks"].items() if not re.search(p,s)]
+    if re.search(spec["negation"],s) and "free_budget" not in issues:issues.append("free_budget")
+    if not re.search(spec["script_check"],s):issues.append("language_script")
+    return issues
+
+def synthesize(lang,key,opener=urlopen):
+    spec=PROFILES[lang]
+    if len(spec["script"])>200:raise ValueError("Synthetic clip text cap exceeded")
+    body={"text":spec["script"],"language_code":lang,"model":TTS_MODEL,"speaker":SPEAKER,
+          "output_audio_codec":"mp3","speech_sample_rate":16000,"pace":1.0}
+    req=Request(TTS,data=json.dumps(body,ensure_ascii=False).encode(),
+                headers={"api-subscription-key":key,"Content-Type":"application/json"},method="POST")
+    data=_request(req,opener,1_200_000,"Bulbul")
+    try:
+        audio=data["audios"][0]
+        decode_recording({"audio":audio,"mime":"audio/mpeg","language":lang})
+    except (ValueError,KeyError,IndexError,TypeError):
+        raise SarvamError("Invalid synthetic audio; no transcription attempted","invalid_audio") from None
+    return audio
+
+def run(lang,key,tts=synthesize,stt=transcribe,planner=plan,duration=length_seconds):
+    spec=PROFILES[lang]
+    audio=tts(lang,key)
+    seconds=duration(audio)
+    if not 0<seconds<=20:raise ValueError("Bulbul audio not within 20-second test cap")
+    print("PASS: Bulbul",lang,"audio",round(seconds,2),"seconds",flush=True)
+    result=stt({"audio":audio,"mime":"audio/mpeg","language":lang,
+                "keyterms":spec["terms"],"consent":True},key)
+    reviewed=result["transcript"]
+    issues=fact_issues(reviewed,lang)
+    if result.get("language") not in (None,lang) or result.get("reply_language")!=lang:issues.append("language")
+    if issues:raise ValueError("Saaras critical facts not verified: "+", ".join(issues))
+    print("PASS: Saaras",lang,"transcript preserved tested critical facts",flush=True)
+    actions=planner(reviewed+spec["prompt"],key)
+    candidates=[a for a in actions if a.tool=="markdown" and re.search(spec["agenda"],normalize(a.title+" "+a.content))]
+    if len(candidates)!=1:raise ValueError("105B did not return exactly one identifiable agenda")
+    a=candidates[0]
+    issues=fact_issues(a.content,lang)
+    ok,timing=verify_agenda_minutes(a.content)
+    if not ok:issues.append("agenda_time_blocks")
+    if issues:
+        raise ValueError("105B agenda critical facts not verified: "+", ".join(issues)+"; blocks="+str(timing["blocks"])+"; minutes_sum="+str(timing["minutes_sum"]))
+    print("PASS: 105B",lang,"agenda facts, blocks",timing["blocks"],"total",timing["minutes_sum"],flush=True)
+    with tempfile.TemporaryDirectory() as root:
+        store=Store(root)
+        r=store.create(reviewed,"live",actions,intent_source="voice",critical_review=REVIEW)
+        if r["receipt"]:raise ValueError("Artifact exists before approval")
+        r=store.execute(r["id"],a.id,True)
+        if not r["receipt"] or not verify_chain(r["events"],r["head"]):raise ValueError("Approved artifact or audit failed")
+        data=store.artifact(r["id"],a.id)
+        if data!=a.content.encode() or digest(data)!=r["receipt"]["sha256"]:raise ValueError("Artifact mismatch")
+    print("PASS:",lang,"one-run synthetic voice-to-approved-artifact; selected agenda, not ranking accuracy; max 3 calls",flush=True)
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("language",choices=sorted(PROFILES))
+    args=parser.parse_args()
+    key=os.getenv("SARVAM_API_KEY")
+    if not key or os.getenv("KARYA_APPROVE_VOICE_LANGUAGE")!=args.language:
+        print("NOT RUN: exact language-specific approval and key required")
+        return 2
+    if not shutil.which("ffprobe"):
+        print("NOT RUN: audio duration preflight unavailable; zero calls")
+        return 2
+    try:
+        run(args.language,key)
+        return 0
+    except SarvamError as e:
+        print("FAIL:",str(e),json.dumps(e.diagnostics,sort_keys=True))
+    except (ValueError,TypeError,KeyError,subprocess.SubprocessError) as e:
+        if isinstance(e,ValueError) and str(e).startswith(("Bulbul audio not within","Saaras critical facts","105B did not return","105B agenda critical facts","Artifact exists","Approved artifact","Artifact mismatch","Synthetic clip text cap")):
+            print("FAIL:",str(e))
+        else:print("FAIL: local validation or audio format error")
+    return 1
+
+if __name__=="__main__":raise SystemExit(main())
