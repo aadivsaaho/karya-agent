@@ -11,15 +11,19 @@ jobs:
   validate:
     if: github.run_attempt == 1
     runs-on: ubuntu-22.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Zero-credit preflight
+      - name: Install audio duration inspector, no Sarvam credits
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
           command -v ffprobe
-          python3 -m unittest discover -s tests -q
+          ffprobe -version | head -n 1
+      - name: Zero-credit preflight
+        run: python3 -m unittest discover -s tests -q
       - name: At most three approved Telugu calls; stop at failed stage
         env:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
