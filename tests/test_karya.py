@@ -188,6 +188,45 @@ class EngineTests(unittest.TestCase):
         planner=Mock(return_value=[replace(hi,content=hi.content.replace("20 मिनट","21 मिनट")),other])
         with self.assertRaisesRegex(ValueError,"minutes_sum=46"):run("fake",planner)
         planner.assert_called_once()
+    def test_reviewed_fixture_fact_provenance_and_conflicts(self):
+        from scripts.voice_goal_validation import reviewed_fact_artifact,review_fixture_transcript,PROFILES,FIXTURE_FACTS,fact_issues
+        from scripts.hindi_plan_retry import run
+        from dataclasses import replace
+        from unittest.mock import Mock
+        a,b=demo_candidates(ENGLISH_WORKSHOP_GOAL)[:2]
+        hi=replace(a,title="वर्कशॉप एजेंडा",content="# वर्कशॉप एजेंडा\nमुफ्त | 45 मिनट | जगह अभी तय नहीं है\n- 5 मिनट: परिचय\n- 10 मिनट: डेमो\n- 20 मिनट: अभ्यास\n- 10 मिनट: सवाल")
+        en=replace(a,title="Workshop agenda",content="# Workshop agenda\nFree | 45 minutes | Venue not confirmed\n- 5 minutes: Introductions\n- 10 minutes: Demo\n- 20 minutes: Practice\n- 10 minutes: Questions")
+        for lang,base,day,count,bad in (
+            ("hi-IN",hi,"शनिवार","15 लोग",("14 लोग","चौदह विद्यार्थी","प्रतिभागी: १६","लगभग 15 लोग","15 लोग नहीं","14-15 लोग","रविवार","मुफ्त नहीं")),
+            ("en-IN",en,"Saturday","15 participants",("14 people","fourteen students","headcount: 16","about 15 attendees","not 15 people","14–15 people","Sunday","not free"))):
+            record=review_fixture_transcript(PROFILES[lang]["script"],lang)
+            self.assertEqual(record,FIXTURE_FACTS)
+            with self.assertRaisesRegex(ValueError,"not confirmed"):
+                reviewed_fact_artifact(base,lang,{**record,"confirmed":False})
+            for append,expected in (("",["day","headcount"]),(day,["headcount"]),(count,["day"]),(day+" | "+count,[])):
+                draft=replace(base,content=base.content+"\n"+append)
+                out,provenance=reviewed_fact_artifact(draft,lang,record)
+                self.assertEqual(provenance,expected)
+                self.assertEqual(fact_issues(out.content,lang),[])
+                self.assertTrue(out.content.endswith(draft.content))
+                if not expected:self.assertEqual(out,draft)
+            for conflict in bad:
+                for field in ("title","content"):
+                    with self.subTest(lang=lang,conflict=conflict,field=field):
+                        draft=replace(base,**{field:getattr(base,field)+"\n"+day+" | "+count+" | "+conflict})
+                        with self.assertRaisesRegex(ValueError,"Contradictory"):
+                            reviewed_fact_artifact(draft,lang,record)
+        # Success at this layer is not a claim that the model supplied missing
+        # facts. The same plan retry entry point still requires useful minutes
+        # and all other independent facts, and actually verifies the artifact.
+        checklist=replace(b,title="तैयारी सूची",content="स्थान और सामग्री की तैयारी करें।")
+        planner=Mock(return_value=[hi,checklist]);run("fake",planner);planner.assert_called_once()
+        for faulty in (hi.content.replace("मुफ्त",""),hi.content.replace("20 मिनट","21 मिनट"),"# वर्कशॉप एजेंडा"):
+            planner=Mock(return_value=[replace(hi,content=faulty),checklist])
+            with self.assertRaisesRegex(ValueError,"Agenda not verified"):
+                run("fake",planner)
+            planner.assert_called_once()
+
     def test_invalid_tools(self):
         with self.assertRaises(ValueError):validate_candidates({"candidates":[{"tool":"shell"},{"tool":"markdown"}]})
     def test_out_of_range(self):

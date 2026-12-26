@@ -88,6 +88,56 @@ def reviewed_day_artifact(action,lang,reviewed_record):
     header="समीक्षित नमूना तथ्य: दिन शनिवार।" if lang=="hi-IN" else "Reviewed synthetic fact: day Saturday."
     return replace(action,content=header+"\n\n"+action.content),True
 
+# This record belongs to the single known synthetic scenario, not arbitrary
+# user input. A real review must be collected independently of model prose.
+FIXTURE_FACTS={"day":"Saturday","headcount":15,"duration":45,"free_budget":True,
+               "unknown_venue":True,"confirmed":True}
+PERSON=r"(?:लोगों?|लोग|विद्यार्थियों?|विद्यार्थी|छात्रों?|छात्र|प्रतिभागियों?|प्रतिभागी|सदस्यों?|सदस्य|व्यक्ति|जन|students|participants|attendees|beginners|people|learners)"
+MODIFIERS=r"(?:(?:शुरुआती|नए|कॉलेज के|beginner|college|novice|first-year)\s+){0,3}"
+COUNT_WORDS={"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,"seven":7,"eight":8,"nine":9,"ten":10,"eleven":11,"twelve":12,"thirteen":13,"fourteen":14,"fifteen":15,"sixteen":16,"seventeen":17,"eighteen":18,"nineteen":19,"twenty":20,"thirty":30,"forty":40,"fifty":50,"hundred":100,
+             "एक":1,"दो":2,"तीन":3,"चार":4,"पाँच":5,"पांच":5,"छह":6,"सात":7,"आठ":8,"नौ":9,"दस":10,"ग्यारह":11,"बारह":12,"तेरह":13,"चौदह":14,"पंद्रह":15,"पन्द्रह":15,"सोलह":16,"सत्रह":17,"अठारह":18,"उन्नीस":19,"बीस":20,"तीस":30,"चालीस":40,"पचास":50,"सौ":100}
+COUNT_TOKEN=r"(?:\d+|"+"|".join(sorted(COUNT_WORDS,key=len,reverse=True))+r")"
+COUNT_RE=re.compile(r"(?<![\w])("+COUNT_TOKEN+r")\s*"+MODIFIERS+PERSON+r"(?![\w])")
+LABEL_RE=re.compile(r"(?:headcount|participants|attendees|people|प्रतिभागी|लोगों की संख्या|छात्रों की संख्या|विद्यार्थियों की संख्या)\s*[:=]\s*("+COUNT_TOKEN+r")(?![\w])")
+def explicit_count_conflicts(text,lang):
+    text=normalize(text).replace("**","").replace("__","").replace("`","")
+    for token in [*COUNT_RE.findall(text),*LABEL_RE.findall(text)]:
+        if (int(token) if token.isdecimal() else COUNT_WORDS[token])!=15:return True
+    # Negations and ranges must not become the confirmed exact headcount.
+    return bool(re.search(r"(?:not\s+|instead of\s+|लगभग\s+|करीब\s+|कम से कम\s+|about\s+|at least\s+|up to\s+)(?:15|fifteen|पंद्रह|पन्द्रह)\s*"+MODIFIERS+PERSON,text)
+                or re.search(r"(?:15|fifteen|पंद्रह|पन्द्रह)\s*"+MODIFIERS+PERSON+r"\s*(?:नहीं|के बजाय)",text)
+                or re.search(r"\d+\s*[-–—/]\s*\d+\s*"+MODIFIERS+PERSON,text))
+
+def reviewed_fact_artifact(action,lang,reviewed_record):
+    """Render omitted day/count from *independently confirmed fixture facts*.
+    Return source provenance. Never correct explicit detected contradictions;
+    leave all other fact and agenda checks to the independent gate. This is
+    intentionally a narrow synthetic contract, not a general semantic parser.
+    """
+    if reviewed_record!=FIXTURE_FACTS:
+        raise ValueError("Synthetic fact review not confirmed")
+    if explicit_count_conflicts(action.title+"\n"+action.content,lang):
+        raise ValueError("Contradictory headcount in model draft; no artifact")
+    issues=fact_issues(action.content,lang)
+    # Reject detected contradictions in title or body even when other lines
+    # match the expected fact. Do not use a header to hide missing real work.
+    combined=normalize(action.title+"\n"+action.content)
+    if re.search(PROFILES[lang]["negation"],combined):
+        raise ValueError("Contradictory budget in model draft; no artifact")
+    action,day_added=reviewed_day_artifact(action,lang,{"day":"Saturday","confirmed":True})
+    added=["day"] if day_added else []
+    if "headcount" in issues:
+        header="समीक्षित नमूना तथ्य: 15 लोग।" if lang=="hi-IN" else "Reviewed synthetic fact: 15 people."
+        action=replace(action,content=header+"\n\n"+action.content)
+        added.append("headcount")
+    return action,added
+
+def review_fixture_transcript(transcript,lang):
+    issues=fact_issues(transcript,lang)
+    if explicit_count_conflicts(transcript,lang) and "headcount" not in issues:issues.append("headcount")
+    if issues:raise ValueError("Saaras critical facts not verified: "+", ".join(issues))
+    return dict(FIXTURE_FACTS)
+
 def synthesize(lang,key,opener=urlopen):
     spec=PROFILES[lang]
     if len(spec["script"])>200:raise ValueError("Synthetic clip text cap exceeded")
@@ -116,13 +166,14 @@ def run(lang,key,tts=synthesize,stt=transcribe,planner=plan,duration=length_seco
     if result.get("language") not in (None,lang) or result.get("reply_language")!=lang:issues.append("language")
     if issues:raise ValueError("Saaras critical facts not verified: "+", ".join(issues))
     print("PASS: Saaras",lang,"transcript preserved tested critical facts",flush=True)
+    record=review_fixture_transcript(reviewed,lang)
     actions=planner(reviewed+spec["prompt"],key)
     candidates=[a for a in actions if a.tool=="markdown" and re.search(spec["agenda"],normalize(a.title+" "+a.content))]
     if len(candidates)!=1:raise ValueError("105B did not return exactly one identifiable agenda")
     a=candidates[0]
-    a,added_day=reviewed_day_artifact(a,lang,{"day":"Saturday","confirmed":True})
-    if added_day:
-        print("INFO: model body did not verify day; appended labeled day from independently verified synthetic record",flush=True)
+    a,added=reviewed_fact_artifact(a,lang,record)
+    if added:
+        print("INFO: model body did not verify "+", ".join(added)+"; rendered labeled independent reviewed synthetic facts",flush=True)
         actions=[a if x.id==a.id else x for x in actions]
     issues=fact_issues(a.content,lang)
     ok,timing=verify_agenda_minutes(a.content)
@@ -157,7 +208,7 @@ def main():
     except SarvamError as e:
         print("FAIL:",str(e),json.dumps(e.diagnostics,sort_keys=True))
     except (ValueError,TypeError,KeyError,subprocess.SubprocessError) as e:
-        if isinstance(e,ValueError) and str(e).startswith(("Bulbul audio not within","Saaras critical facts","105B did not return","105B agenda critical facts","Artifact exists","Approved artifact","Artifact mismatch","Synthetic clip text cap","Contradictory weekday","Day review not confirmed")):
+        if isinstance(e,ValueError) and str(e).startswith(("Bulbul audio not within","Saaras critical facts","105B did not return","105B agenda critical facts","Artifact exists","Approved artifact","Artifact mismatch","Synthetic clip text cap","Contradictory weekday","Day review not confirmed","Synthetic fact review not confirmed","Contradictory headcount","Contradictory budget")):
             print("FAIL:",str(e))
         else:print("FAIL: local validation or audio format error")
     return 1

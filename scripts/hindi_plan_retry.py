@@ -2,8 +2,8 @@
 
 The previous audio and original transcript were not retained. This is a
 text-only retest, not a second live Hindi voice chain. If model text omits
-the verified day, render it in a labeled local header and reject contradictory
-weekday text. No new Bulbul/Saaras calls, no raw contents logged, no retries.
+the verified day or count, render only the missing fact(s) in a labeled local
+header and reject detected contradictory day/count text. No new Bulbul/Saaras calls, no raw contents logged, no retries.
 """
 import os
 import json
@@ -13,22 +13,21 @@ from engine import digest,verify_chain
 from sarvam import plan,SarvamError
 from server import Store
 from scripts.agenda_blocks import normalize,verify_agenda_minutes
-from scripts.voice_goal_validation import PROFILES,fact_issues,reviewed_day_artifact
+from scripts.voice_goal_validation import PROFILES,fact_issues,reviewed_fact_artifact,review_fixture_transcript
 
 LANG="hi-IN"
 SPEC=PROFILES[LANG]
-CONFIRMED={"day":"Saturday","confirmed":True}
 
 def run(key,planner=plan):
     source=SPEC["script"]
-    if fact_issues(source,LANG):raise ValueError("Synthetic reviewed facts incomplete")
-    prompt=source+SPEC["prompt"]+"\nएजेंडा की content में दिन की साफ पंक्ति 'दिन: शनिवार' लिखें, केवल शीर्षक में नहीं। कोई दूसरा दिन न लिखें। वास्तविक activities में 45 मिनट बाँटें और उनका योग जाँचें।"
+    confirmed=review_fixture_transcript(source,LANG)
+    prompt=source+SPEC["prompt"]+"\nएजेंडा की content में साफ पंक्तियां 'दिन: शनिवार' और 'प्रतिभागी: 15 लोग' लिखें, केवल शीर्षक में नहीं। कोई दूसरा दिन या संख्या न लिखें। वास्तविक activities में 45 मिनट बाँटें और उनका योग जाँचें।"
     options=planner(prompt,key)
     agendas=[a for a in options if a.tool=="markdown" and re.search(SPEC["agenda"],normalize(a.title+" "+a.content))]
     if len(agendas)!=1:raise ValueError("105B did not return one identifiable Hindi agenda")
-    chosen,added=reviewed_day_artifact(agendas[0],LANG,CONFIRMED)
-    if added:print("INFO: 105B body did not verify day; rendered labeled date from verified synthetic record",flush=True)
-    else:print("PASS: 105B body preserved Saturday without added header",flush=True)
+    chosen,added=reviewed_fact_artifact(agendas[0],LANG,confirmed)
+    if added:print("INFO: 105B body did not verify "+", ".join(added)+"; rendered labeled independently reviewed synthetic facts",flush=True)
+    else:print("PASS: 105B body preserved day and headcount without added header",flush=True)
     issues=fact_issues(chosen.content,LANG)
     timing_ok,timing=verify_agenda_minutes(chosen.content)
     if issues or not timing_ok:
@@ -54,7 +53,7 @@ def main():
     except SarvamError as e:
         print("FAIL:",str(e),json.dumps(e.diagnostics,sort_keys=True))
     except ValueError as e:
-        if str(e).startswith(("Synthetic reviewed","105B did not return","Contradictory weekday","Day review not confirmed","Agenda not verified","Artifact existed","Approved artifact","Artifact mismatch")):
+        if str(e).startswith(("Synthetic reviewed","105B did not return","Contradictory weekday","Day review not confirmed","Synthetic fact review not confirmed","Saaras critical facts","Contradictory headcount","Contradictory budget","Agenda not verified","Artifact existed","Approved artifact","Artifact mismatch")):
             print("FAIL:",str(e))
         else:print("FAIL: local quality validation error")
     return 1
