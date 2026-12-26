@@ -374,6 +374,39 @@ class EngineTests(unittest.TestCase):
             with self.assertRaises(SarvamError) as err:request_workshop(rec,"fake",opener)
             self.assertEqual(err.exception.diagnostics["item_issue"],{"path":path,"reason":"target_language_not_majority"})
 
+    def test_redundant_block_duration_safe_normalization_and_conflicts(self):
+        from scripts.structured_workshop import UserReviewedWorkshop,compose,WorkshopItemError,demo_workshop
+        from copy import deepcopy
+        score={"p":.8,"benefit":.9,"minutes":3,"risk":.1}
+        for language,labels,items,annotation in [
+            ("te-IN",["పరిచయం","ఉదాహరణతో ప్రాక్టీస్","ప్రశ్నలు మరియు సమాధానాలు"],["పరికరాలు సిద్ధం చేయండి","స్లైడ్లు తయారు చేయండి","వేదికను నిర్ధారించండి"],"20 నిమిషాలు"),
+            ("hi-IN",["परिचय","उदाहरण से अभ्यास","सवाल और जवाब"],["सामग्री तैयार करें","स्लाइड बनाएं","स्थान की पुष्टि करें"],"२० मिनट"),
+            ("en-IN",["Introduction","Guided practice","Questions and answers"],["Prepare materials","Prepare slides","Confirm venue"],"20 minutes"),
+        ]:
+            review=UserReviewedWorkshop("Tuesday",24,60,True,True,True,language)
+            base={"agenda":[{"activity":x,"minutes":20} for x in labels],"checklist":items,"agenda_scores":score,"checklist_scores":score}
+            for label in (f"{labels[0]} ({annotation})",f"{annotation}: {labels[0]}",f"{labels[0]} – {annotation}"):
+                with self.subTest(language=language,label=label):
+                    payload=deepcopy(base);payload["agenda"][0]["activity"]=label
+                    actions,timing=compose(payload,review)
+                    self.assertEqual(timing,{"blocks":3,"minutes_sum":60})
+                    self.assertEqual(actions[0].content,compose(base,review)[0][0].content)
+                    self.assertIn(labels[0],actions[0].content)
+            for label in (f"{labels[0]} (10 minutes)",f"{labels[0]} {annotation}",f"10 minutes: {labels[0]} ({annotation})",f"{labels[0]} (10–20 minutes)"):
+                with self.subTest(language=language,label=label):
+                    payload=deepcopy(base);payload["agenda"][0]["activity"]=label
+                    with self.assertRaises(WorkshopItemError) as err:compose(payload,review)
+                    self.assertEqual(err.exception.reason,"extra_duration")
+            payload=deepcopy(base);payload["checklist"][0]+=f" ({annotation})"
+            with self.assertRaises(WorkshopItemError) as err:compose(payload,review)
+            self.assertEqual(err.exception.reason,"extra_duration")
+            # Validate every duration advertised by the demo form, especially
+            # previously impossible 180-minute demo with an oversized block.
+            for duration in (15,45,60,120,179,180):
+                r=UserReviewedWorkshop("Tuesday",24,duration,True,True,True,language)
+                _,timing=demo_workshop(r)
+                self.assertEqual(timing,{"blocks":3,"minutes_sum":duration})
+
     def test_invalid_tools(self):
         with self.assertRaises(ValueError):validate_candidates({"candidates":[{"tool":"shell"},{"tool":"markdown"}]})
     def test_out_of_range(self):

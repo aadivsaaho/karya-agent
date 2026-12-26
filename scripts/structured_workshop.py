@@ -13,14 +13,14 @@ import unicodedata
 from urllib.request import urlopen
 from engine import Action,number,string
 from sarvam import SarvamError,structured_request,parse_structured_payload,meaningful_text,duplicate_key
-from scripts.agenda_blocks import normalize,verify_agenda_minutes
+from scripts.agenda_blocks import DURATION, WORDS, normalize,verify_agenda_minutes
 from scripts.voice_goal_validation import FIXTURE_FACTS,fixture_constraint_conflicts,PROFILES,review_fixture_transcript,fact_issues,explicit_count_conflicts
 
 SCORES={"type":"object","properties":{k:{"type":"number"} for k in ("p","benefit","minutes","risk")},"required":["p","benefit","minutes","risk"],"additionalProperties":False}
 BLOCK={"type":"object","properties":{"activity":{"type":"string"},"minutes":{"type":"integer"}},"required":["activity","minutes"],"additionalProperties":False}
 FIELDS={"agenda":{"type":"array","items":BLOCK},"checklist":{"type":"array","items":{"type":"string"}},"agenda_scores":SCORES,"checklist_scores":SCORES}
 FORMAT={"type":"json_schema","json_schema":{"name":"karya_workshop_blocks","strict":True,"schema":{"type":"object","properties":FIELDS,"required":list(FIELDS),"additionalProperties":False}}}
-SYSTEM="""Generate an agenda and preparation checklist for the reviewed workshop goal. Return the JSON schema only. The agenda consists of 3 to 6 distinct activities, each activity a short single-line practical instruction in the user's language and minutes a positive integer. Their sum MUST equal the reviewed duration. The checklist contains 3 to 6 distinct practical preparation items in the user's language, each a single line. Do not repeat day, total attendee count, budget, venue or event duration in the activities; those are rendered separately by the app from reviewed values. Do not make up a venue or fee. Do not claim external execution. Scores are subjective estimates of usefulness and benefit (p 0.01–0.99, benefit 0–1), review/preparation effort (minutes 1–60, not event duration), and risk (0–1). Avoid placeholders or copying examples. Use 3–6 concrete activities and items suitable for an actual workshop."""
+SYSTEM="""Generate an agenda and preparation checklist for the reviewed workshop goal. Return the JSON schema only. The agenda consists of 3 to 6 distinct activities, each activity a short single-line practical instruction in the user's language and minutes a positive integer from 1 to 60. Their sum MUST equal the reviewed duration. Put the duration of each block ONLY in its integer minutes field. Do not include a duration or time annotation in the activity string or checklist item, even if it matches minutes. The activity string contains only the action. The checklist contains 3 to 6 distinct practical preparation items in the user's language, each a single line. Do not repeat day, total attendee count, budget, venue or event duration in the activities; those are rendered separately by the app from reviewed values. Do not make up a venue or fee. Do not claim external execution. Scores are subjective estimates of usefulness and benefit (p 0.01–0.99, benefit 0–1), review/preparation effort (minutes 1–60, not event duration), and risk (0–1). Avoid placeholders or copying examples. Use 3–6 concrete activities and items suitable for an actual workshop."""
 @dataclass(frozen=True)
 class ReviewedWorkshop:
     day:str
@@ -118,12 +118,39 @@ class WorkshopItemError(ValueError):
         self.path=path;self.reason=reason
         super().__init__("Model activity or checklist item invalid")
 
-def _text(value,lang,path,reviewed):
+def _remove_redundant_block_label(value,minutes,path):
+    """Only strip an unambiguous duplicate duration at a label boundary.
+
+    Never alter a substantive time instruction, mismatched number, range or
+    checklist. Keep the typed integer as the sole source of agenda timing.
+    """
+    hits=list(DURATION.finditer(normalize(value)))
+    if not hits:return value
+    if len(hits)!=1:raise WorkshopItemError(path,"extra_duration")
+    token=hits[0].group(1)
+    n=int(token) if token.isdecimal() else WORDS[token]
+    if n!=minutes:raise WorkshopItemError(path,"extra_duration")
+    candidates=[]
+    # Explicit annotation, not text such as "Discuss for 10 minutes".
+    paren=re.fullmatch(r"(.+?)\s*\(([^()]*)\)\s*",value)
+    if paren:candidates.append((paren[1],paren[2]))
+    prefix=re.fullmatch(r"([^:–—]+?)\s*[:–—]\s*(.+)",value)
+    if prefix:candidates.append((prefix[2],prefix[1]))
+    suffix=re.fullmatch(r"(.+?)\s+[-–—]\s+(.+)",value)
+    if suffix:candidates.append((suffix[1],suffix[2]))
+    for label,annotation in candidates:
+        if DURATION.fullmatch(normalize(annotation.strip())) and not DURATION.search(normalize(label)):
+            return label.strip()
+    raise WorkshopItemError(path,"extra_duration")
+
+
+def _text(value,lang,path,reviewed,block_minutes=None):
     if not isinstance(value,str):raise WorkshopItemError(path,"expected_string")
     value=value.strip()
     if not value:raise WorkshopItemError(path,"empty_text")
     if len(value)>150:raise WorkshopItemError(path,"text_too_long")
     if "\r" in value or "\n" in value:raise WorkshopItemError(path,"multiple_lines")
+    if block_minutes is not None:value=_remove_redundant_block_label(value,block_minutes,path)
     if not meaningful_text(value) or re.fullmatch(r"(?:activity|task|item|गतिविधि|कार्य|आइटम|కార్యాచరణ|పని|అంశం)(?:\s*\d+)?",normalize(value)):
         raise WorkshopItemError(path,"placeholder_or_empty")
     letters=[c for c in normalize(value) if unicodedata.category(c).startswith("L")]
@@ -134,7 +161,6 @@ def _text(value,lang,path,reviewed):
     allowed={"hi-IN":r"[a-z\u0900-\u097f]","te-IN":r"[a-z\u0c00-\u0c7f]","en-IN":r"[a-z]"}[lang]
     if any(not re.fullmatch(allowed,c) for c in letters):
         raise WorkshopItemError(path,"unexpected_language_script")
-    from scripts.agenda_blocks import DURATION
     if DURATION.search(normalize(value)):raise WorkshopItemError(path,"extra_duration")
     conflicts=reviewed.conflicts(value) if isinstance(reviewed,UserReviewedWorkshop) else fixture_constraint_conflicts(value,lang)
     if conflicts:raise WorkshopItemError(path,"reviewed_fact_conflict")
@@ -160,8 +186,8 @@ def compose(payload,reviewed):
     for i,row in enumerate(agenda):
         if not isinstance(row,dict) or set(row)!={"activity","minutes"}:raise ValueError("Workshop block shape invalid")
         n=row["minutes"]
-        if type(n) is not int or not 1<=n<=reviewed.duration:raise ValueError("Workshop block minutes invalid")
-        blocks.append((_text(row["activity"],lang,f"agenda[{i}].activity",reviewed),n))
+        if type(n) is not int or not 1<=n<=min(60,reviewed.duration):raise ValueError("Workshop block minutes invalid")
+        blocks.append((_text(row["activity"],lang,f"agenda[{i}].activity",reviewed,block_minutes=n),n))
     if sum(n for _,n in blocks)!=reviewed.duration:raise ValueError("Workshop time sum invalid")
     items=[_text(x,lang,f"checklist[{i}]",reviewed) for i,x in enumerate(checklist)]
     _language_balance([a for a,_ in blocks],lang,"agenda")
@@ -209,7 +235,8 @@ def demo_workshop(reviewed):
       "te-IN":(["వర్క్‌షాప్ లక్ష్యం మరియు పరిచయం","ఉదాహరణతో ప్రాక్టీస్","ప్రశ్నలు మరియు తదుపరి అడుగులు"],["ప్రాక్టీస్ మెటీరియల్ సిద్ధం చేయండి","పరికరాల జాబితా పరిశీలించండి","వేదికను నిర్ధారించండి"])
     }
     activities,items=data[reviewed.language]
-    first=reviewed.duration//5;last=reviewed.duration//5
+    base,remainder=divmod(reviewed.duration,3)
+    durations=[base+int(i<remainder) for i in range(3)]
     scores={"p":.8,"benefit":.8,"minutes":3,"risk":.1}
-    payload={"agenda":[{"activity":a,"minutes":n} for a,n in zip(activities,[first,reviewed.duration-first-last,last])],"checklist":items,"agenda_scores":scores,"checklist_scores":scores}
+    payload={"agenda":[{"activity":a,"minutes":n} for a,n in zip(activities,durations)],"checklist":items,"agenda_scores":scores,"checklist_scores":scores}
     return compose(payload,reviewed)
