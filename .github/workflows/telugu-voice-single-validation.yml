@@ -1,0 +1,27 @@
+name: KARYA one approved Telugu voice-to-draft validation
+on:
+  push:
+    branches: [day2-telugu-voice-once-0943c33]
+permissions:
+  contents: read
+concurrency:
+  group: karya-telugu-voice-once-0943c33
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Zero-credit preflight
+        run: |
+          command -v ffprobe
+          python3 -m unittest discover -s tests -q
+      - name: At most three approved Telugu calls; stop at failed stage
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          KARYA_APPROVE_TELUGU_THREE_CALLS: "yes"
+        run: python3 -m scripts.telugu_voice_validation
