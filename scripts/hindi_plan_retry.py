@@ -53,7 +53,7 @@ def main():
     except SarvamError as e:
         print("FAIL:",str(e),json.dumps(e.diagnostics,sort_keys=True))
     except ValueError as e:
-        if str(e).startswith(("Synthetic reviewed","105B did not return","Contradictory weekday","Day review not confirmed","Synthetic fact review not confirmed","Saaras critical facts","Contradictory headcount","Contradictory budget","Agenda not verified","Artifact existed","Approved artifact","Artifact mismatch")):
+        if str(e).startswith(("Synthetic reviewed","105B did not return","Contradictory weekday","Day review not confirmed","Synthetic fact review not confirmed","Saaras critical facts","Contradictory headcount","Contradictory budget","Contradictory venue","Agenda not verified","Artifact existed","Approved artifact","Artifact mismatch")):
             print("FAIL:",str(e))
         else:print("FAIL: local quality validation error")
     return 1

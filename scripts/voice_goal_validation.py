@@ -67,6 +67,12 @@ def fact_issues(text,lang):
     if not re.search(spec["script_check"],s):issues.append("language_script")
     return issues
 
+def weekday_conflict(text):
+    text=normalize(text)
+    other=r"\b(?:sunday|monday|tuesday|wednesday|thursday|friday)\b|रवि\s*वार|सोम\s*वार|मंगल\s*वार|बुध\s*वार|गुरु\s*वार|शुक्र\s*वार|संडे|मंडे|ट्यूसडे|वेडनेसडे|थर्सडे|फ्राइडे"
+    negation=r"not\s+(?:on\s+)?saturday|(?:शनि\s*वार|सैटरडे|saturday)\s*(?:को\s*)?नहीं"
+    return bool(re.search(other,text) or re.search(negation,text))
+
 def reviewed_day_artifact(action,lang,reviewed_record):
     """Preserve the known synthetic reviewed Saturday, never invent a day.
 
@@ -78,10 +84,7 @@ def reviewed_day_artifact(action,lang,reviewed_record):
     if reviewed_record!={"day":"Saturday","confirmed":True}:
         raise ValueError("Day review not confirmed")
     body=normalize(action.content)
-    title=normalize(action.title)
-    other=r"\b(?:sunday|monday|tuesday|wednesday|thursday|friday)\b|रवि\s*वार|सोम\s*वार|मंगल\s*वार|बुध\s*वार|गुरु\s*वार|शुक्र\s*वार|संडे|मंडे|ट्यूसडे|वेडनेसडे|थर्सडे|फ्राइडे"
-    negation=r"not\s+(?:on\s+)?saturday|(?:शनि\s*वार|सैटरडे|saturday)\s*(?:को\s*)?नहीं"
-    if re.search(other,body+" "+title) or re.search(negation,body+" "+title):
+    if weekday_conflict(action.title+"\n"+action.content):
         raise ValueError("Contradictory weekday in model draft; no artifact")
     if re.search(PROFILES[lang]["checks"]["day"],body):
         return action,False
@@ -108,6 +111,22 @@ def explicit_count_conflicts(text,lang):
                 or re.search(r"(?:15|fifteen|पंद्रह|पन्द्रह)\s*"+MODIFIERS+PERSON+r"\s*(?:नहीं|के बजाय)",text)
                 or re.search(r"\d+\s*[-–—/]\s*\d+\s*"+MODIFIERS+PERSON,text))
 
+def fixture_constraint_conflicts(text,lang):
+    """Bounded explicit conflicts; do not interpret arbitrary prose as proof."""
+    s=normalize(text).replace("**","").replace("__","").replace("`","")
+    issues=[]
+    if weekday_conflict(s):issues.append("day")
+    if explicit_count_conflicts(s,lang):issues.append("headcount")
+    paid=r"(?:₹|\brs\.?\s*)\s*[1-9]\d*|(?<!\d)[1-9]\d*\s*(?:रुपये|रुपए|rupees)\b|(?:entry fee|registration fee|प्रवेश शुल्क|पंजीकरण शुल्क)\s*[:=]\s*(?:₹|rs\.?\s*)?[1-9]\d*"
+    if re.search(PROFILES[lang]["negation"],s) or re.search(paid,s):issues.append("free_budget")
+    # Explicit confirmed venue claims, not proposals to confirm a venue.
+    # Check each segment independently so a separate "unknown" line does not
+    # conceal a conflicting claim. Full semantic interpretation requires review.
+    for row in re.split(r"[\n;।!?]",s):
+        if re.search(r"(?:\bvenue\b|जगह|स्थान|स्थल|वेन्यू)\s*(?:[:=-]\s*|is\s+)?(?:confirmed|finali[sz]ed|तय है|पक्का है|निर्धारित है|कन्फर्म है|कंफर्म है|फाइनल है)",row) or re.search(r"(?:confirmed venue|finali[sz]ed venue|तय स्थान)\s*[:=]",row):
+            issues.append("unknown_venue");break
+    return issues
+
 def reviewed_fact_artifact(action,lang,reviewed_record):
     """Render omitted day/count from *independently confirmed fixture facts*.
     Return source provenance. Never correct explicit detected contradictions;
@@ -116,14 +135,11 @@ def reviewed_fact_artifact(action,lang,reviewed_record):
     """
     if reviewed_record!=FIXTURE_FACTS:
         raise ValueError("Synthetic fact review not confirmed")
-    if explicit_count_conflicts(action.title+"\n"+action.content,lang):
-        raise ValueError("Contradictory headcount in model draft; no artifact")
+    conflicts=fixture_constraint_conflicts(action.title+"\n"+action.content,lang)
+    messages={"day":"weekday","headcount":"headcount","free_budget":"budget","unknown_venue":"venue"}
+    if conflicts:
+        raise ValueError("Contradictory "+", ".join(messages[k] for k in conflicts)+" in model draft; no artifact")
     issues=fact_issues(action.content,lang)
-    # Reject detected contradictions in title or body even when other lines
-    # match the expected fact. Do not use a header to hide missing real work.
-    combined=normalize(action.title+"\n"+action.content)
-    if re.search(PROFILES[lang]["negation"],combined):
-        raise ValueError("Contradictory budget in model draft; no artifact")
     action,day_added=reviewed_day_artifact(action,lang,{"day":"Saturday","confirmed":True})
     added=["day"] if day_added else []
     if "headcount" in issues:
@@ -134,7 +150,7 @@ def reviewed_fact_artifact(action,lang,reviewed_record):
 
 def review_fixture_transcript(transcript,lang):
     issues=fact_issues(transcript,lang)
-    if explicit_count_conflicts(transcript,lang) and "headcount" not in issues:issues.append("headcount")
+    issues+= [k for k in fixture_constraint_conflicts(transcript,lang) if k not in issues]
     if issues:raise ValueError("Saaras critical facts not verified: "+", ".join(issues))
     return dict(FIXTURE_FACTS)
 
@@ -208,7 +224,7 @@ def main():
     except SarvamError as e:
         print("FAIL:",str(e),json.dumps(e.diagnostics,sort_keys=True))
     except (ValueError,TypeError,KeyError,subprocess.SubprocessError) as e:
-        if isinstance(e,ValueError) and str(e).startswith(("Bulbul audio not within","Saaras critical facts","105B did not return","105B agenda critical facts","Artifact exists","Approved artifact","Artifact mismatch","Synthetic clip text cap","Contradictory weekday","Day review not confirmed","Synthetic fact review not confirmed","Contradictory headcount","Contradictory budget")):
+        if isinstance(e,ValueError) and str(e).startswith(("Bulbul audio not within","Saaras critical facts","105B did not return","105B agenda critical facts","Artifact exists","Approved artifact","Artifact mismatch","Synthetic clip text cap","Contradictory weekday","Day review not confirmed","Synthetic fact review not confirmed","Contradictory headcount","Contradictory budget","Contradictory venue")):
             print("FAIL:",str(e))
         else:print("FAIL: local validation or audio format error")
     return 1

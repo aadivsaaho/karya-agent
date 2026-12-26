@@ -197,10 +197,13 @@ class EngineTests(unittest.TestCase):
         hi=replace(a,title="वर्कशॉप एजेंडा",content="# वर्कशॉप एजेंडा\nमुफ्त | 45 मिनट | जगह अभी तय नहीं है\n- 5 मिनट: परिचय\n- 10 मिनट: डेमो\n- 20 मिनट: अभ्यास\n- 10 मिनट: सवाल")
         en=replace(a,title="Workshop agenda",content="# Workshop agenda\nFree | 45 minutes | Venue not confirmed\n- 5 minutes: Introductions\n- 10 minutes: Demo\n- 20 minutes: Practice\n- 10 minutes: Questions")
         for lang,base,day,count,bad in (
-            ("hi-IN",hi,"शनिवार","15 लोग",("14 लोग","चौदह विद्यार्थी","प्रतिभागी: १६","लगभग 15 लोग","15 लोग नहीं","14-15 लोग","रविवार","मुफ्त नहीं")),
-            ("en-IN",en,"Saturday","15 participants",("14 people","fourteen students","headcount: 16","about 15 attendees","not 15 people","14–15 people","Sunday","not free"))):
+            ("hi-IN",hi,"शनिवार","15 लोग",("14 लोग","चौदह विद्यार्थी","प्रतिभागी: १६","लगभग 15 लोग","15 लोग नहीं","14-15 लोग","रविवार","मुफ्त नहीं","प्रवेश शुल्क: ₹100","जगह तय है")),
+            ("en-IN",en,"Saturday","15 participants",("14 people","fourteen students","headcount: 16","about 15 attendees","not 15 people","14–15 people","Sunday","not free","registration fee: 100","venue confirmed"))):
             record=review_fixture_transcript(PROFILES[lang]["script"],lang)
             self.assertEqual(record,FIXTURE_FACTS)
+            for conflict in bad:
+                with self.assertRaisesRegex(ValueError,"Saaras critical facts"):
+                    review_fixture_transcript(PROFILES[lang]["script"]+"\n"+conflict,lang)
             with self.assertRaisesRegex(ValueError,"not confirmed"):
                 reviewed_fact_artifact(base,lang,{**record,"confirmed":False})
             for append,expected in (("",["day","headcount"]),(day,["headcount"]),(count,["day"]),(day+" | "+count,[])):
