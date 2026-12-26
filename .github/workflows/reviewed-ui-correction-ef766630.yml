@@ -1,0 +1,28 @@
+name: KARYA corrected reviewed UI route one approved call
+on:
+  push:
+    branches: [day2-reviewed-ui-correction-once-ef766630]
+permissions:
+  contents: read
+concurrency:
+  group: day2-reviewed-ui-correction-once-ef766630
+  cancel-in-progress: false
+jobs:
+  reviewed-route:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Local unit and HTTP tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Exact route offline preflight
+        run: PYTHONPATH=. python3 scripts/reviewed_route_proof.py --offline
+      - name: One approved live 105B correction only
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          KARYA_APPROVE_REVIEWED_ROUTE: once-ef766630
+          KARYA_MAX_CALLS_PER_DAY: "1"
+        run: PYTHONPATH=. python3 scripts/reviewed_route_proof.py --live
