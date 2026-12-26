@@ -281,6 +281,26 @@ class EngineTests(unittest.TestCase):
         planner=Mock(return_value=compose(hi,rec))
         run("fake",planner);planner.assert_called_once()
 
+    def test_hindi_structured_uninterrupted_voice_three_stage_gate(self):
+        from unittest.mock import Mock
+        from scripts.hindi_structured_voice_validation import run
+        from scripts.structured_workshop import compose
+        from scripts.voice_goal_validation import PROFILES
+        source=PROFILES["hi-IN"]["script"]
+        score={"p":.8,"benefit":.9,"minutes":3,"risk":.1}
+        model={"agenda":[{"activity":"लक्ष्य और परिचय","minutes":10},{"activity":"उदाहरण और अभ्यास","minutes":25},{"activity":"सवाल और अगले कदम","minutes":10}],"checklist":["उदाहरण तैयार करें","सामग्री की सूची बनाएं","जगह की पुष्टि करें"],"agenda_scores":score,"checklist_scores":score}
+        for transcript,seconds,language,error in [(source,7,"hi-IN",None),(source,21,"hi-IN","clip limit"),(source.replace("पंद्रह","चौदह"),7,"hi-IN","headcount"),(source.replace("शनिवार","रविवार"),7,"hi-IN","day"),(source.replace("मुफ्त",""),7,"hi-IN","free_budget"),(source,7,"en-IN","language mismatch")]:
+            tts=Mock(return_value="synthetic-audio");stt=Mock(return_value={"transcript":transcript,"language":language,"reply_language":language});planner=Mock(side_effect=lambda reviewed,key:compose(model,reviewed));duration=Mock(return_value=seconds)
+            if error:
+                with self.assertRaisesRegex(ValueError,error):run("fake",tts,stt,planner,duration)
+                planner.assert_not_called()
+                if seconds>20:stt.assert_not_called()
+                else:stt.assert_called_once()
+            else:
+                run("fake",tts,stt,planner,duration)
+                stt.assert_called_once();planner.assert_called_once()
+                self.assertTrue(planner.call_args.args[0].confirmed)
+            tts.assert_called_once()
     def test_invalid_tools(self):
         with self.assertRaises(ValueError):validate_candidates({"candidates":[{"tool":"shell"},{"tool":"markdown"}]})
     def test_out_of_range(self):
