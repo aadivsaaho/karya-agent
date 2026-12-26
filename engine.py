@@ -58,13 +58,18 @@ def validate_candidates(value):
         raise ValueError("Require two to four options")
     return [Action.parse(row, i) for i, row in enumerate(rows)]
 
-def probability(a, observed):
-    stat = observed.get(a.tool, {"success":0, "failure":0})
-    s, f = stat["success"], stat["failure"]
-    n = s+f
-    empirical = (1+s)/(2+n)
-    weight = min(.4, n/(n+8))
-    return (1-weight)*a.p + weight*empirical
+def probability(a, observed=None):
+    # This is the planner's estimate of usefulness, conditional on making
+    # the artifact. File readback does not establish usefulness or goal success.
+    return number(a.p,.01,.99)
+
+def local_write_history(a, observed):
+    """Independent storage reliability evidence, not semantic calibration."""
+    stat=observed.get(a.tool,{"success":0,"failure":0})
+    s,f=stat["success"],stat["failure"]
+    n=s+f
+    return {"verified_writes":s,"failed_writes":f,
+            "smoothed_write_rate":round((1+s)/(2+n),4) if n else None}
 
 def immediate(a, p):
     return p*a.benefit-COST_WEIGHT*a.minutes-RISK_WEIGHT*a.risk
@@ -88,10 +93,13 @@ def rank(actions, observed=None, horizon=2):
 
     # Stress each route's estimated probability, one at a time, and all together.
     # These are deterministic hypothetical perturbations, not statistical confidence bounds.
-    scenarios=[probs, {k:max(.01,v-.15) for k,v in probs.items()}]
+    scenarios=[probs, {k:max(.01,v-.15) for k,v in probs.items()},
+               {k:min(.99,v+.15) for k,v in probs.items()}]
     for aid in probs:
         for change in (-.15,.15):
             scenarios.append({**probs,aid:max(.01,min(.99,probs[aid]+change))})
+    # Avoid counting clipped boundary cases as extra evidence.
+    scenarios=list({tuple(ps.items()):ps for ps in scenarios}.values())
     values=[{a.id:val(a,[b for b in actions if b!=a],horizon,ps)[0] for a in actions} for ps in scenarios]
     result=[]
     for a in actions:
@@ -100,12 +108,14 @@ def rank(actions, observed=None, horizon=2):
         regret=max(max(v.values())-v[a.id] for v in values)
         wins=sum(v[a.id]>=max(v.values())-1e-9 for v in values)
         # Keep nominal utility primary and expose potential regret separately.
-        result.append({**asdict(a), "probability":round(probs[a.id],4),
+        result.append((score,regret,{**asdict(a), "probability":round(probs[a.id],4),
+                       "local_write_history":local_write_history(a,observed),
                        "immediate_utility":round(immediate(a,probs[a.id]),4),
                        "lookahead_utility":round(score,4), "fallback_id":fallback,
                        "worst_stress_utility":round(worst,4),"max_stress_regret":round(regret,4),
-                       "stress_wins":wins,"stress_scenarios":len(scenarios)})
-    return sorted(result,key=lambda x:(-x["lookahead_utility"],x["max_stress_regret"],x["id"]))
+                       "stress_wins":wins,"stress_scenarios":len(scenarios)}))
+    # Rank using full precision; display rounding must never change a recommendation.
+    return [row for _,_,row in sorted(result,key=lambda x:(-x[0],x[1],x[2]["id"]))]
 
 def apply_critique(actions, judgments):
     """Conservative blend: use independent goal-fit opinion to refine estimated benefit.

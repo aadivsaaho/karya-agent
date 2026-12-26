@@ -188,6 +188,51 @@ def check_voice_controls(page):
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
     print("PASS: voice controls, optional keyterms, explicit review gate, edit reset, mock result speech, cached replay; no credits")
 
+def check_reviewed_workshop(page):
+    from scripts.structured_workshop import demo_workshop
+    # Local demo test uses dynamic reviewed facts, not the old fixed 15/45 fixture.
+    page.goto(base)
+    page.locator("#goal").fill("Tuesday free workshop agenda for 24 people, 60 minutes. Venue not confirmed.")
+    page.locator("#workshopUse").check()
+    page.locator("#workshopDay").select_option("Tuesday")
+    page.locator("#workshopCount").fill("24")
+    page.locator("#workshopMinutes").fill("60")
+    page.locator("#workshopLang").select_option("en-IN")
+    page.locator("#workshopFree").check();page.locator("#workshopUnknown").check()
+    page.locator("#plan").click()
+    expect(page.locator("#error")).to_contain_text("confirm")
+    page.locator("#workshopConfirmed").check()
+    page.locator("#plan").click()
+    expect(page.locator("#cards .option")).to_have_count(2)
+    page.locator("#cards .option").filter(has_text="Workshop agenda").first.click()
+    expect(page.locator("#preview")).to_contain_text("24 people")
+    expect(page.locator("#preview")).to_contain_text("60 minutes")
+    page.locator("#workshopCount").fill("25")
+    expect(page.locator("#workshopConfirmed")).not_to_be_checked()
+    page.locator("#execute").click()
+    expect(page.locator("#error")).to_contain_text("current goal changed")
+    expect(page.locator("#outcome")).not_to_be_visible()
+    page.reload()
+    expect(page.locator("#workshopCount")).to_have_value("24")
+    expect(page.locator("#workshopConfirmed")).to_be_checked()
+    page.locator("#cards .option").filter(has_text="Workshop agenda").first.click()
+    page.locator("#execute").click()
+    expect(page.locator("#receipt")).to_contain_text("Verified local artifact")
+    with page.expect_download() as dl:page.get_by_text("Download artifact").click()
+    content=Path(dl.value.path()).read_text()
+    assert all(x in content for x in ("Tuesday","24 people","60 minutes","User-reviewed facts"))
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    # Mock actual provider boundary for the selected structured route.
+    with patch.dict("os.environ",{"SARVAM_API_KEY":"fake"}),patch("scripts.structured_workshop.request_workshop",side_effect=lambda record,key,goal:demo_workshop(record)) as planner,patch("server.sarvam.plan") as general:
+        page.reload()
+        expect(page.locator("#mode option[value=live]")).to_be_enabled()
+        page.locator("#mode").select_option("live")
+        page.locator("#plan").click()
+        expect(page.locator("#modeBadge")).to_have_text("SARVAM 105B")
+        expect(page.locator("#cards .option")).to_have_count(2)
+        planner.assert_called_once();general.assert_not_called()
+    print("PASS: actual browser structured workshop fields, stale review gate, local verified download and mocked structured live routing; zero credits")
+
 with tempfile.TemporaryDirectory() as data:
     server=make_server(0,data)
     t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
@@ -207,6 +252,9 @@ with tempfile.TemporaryDirectory() as data:
                     if len(screenshot)<180000:
                         # Synthetic fixture only. Log-based evidence avoids artifact storage fees.
                         print("KARYA_SYNTHETIC_MOBILE_JPEG="+base64.b64encode(screenshot).decode())
+                page.close()
+                page=browser.new_page(viewport={"width":w,"height":h})
+                check_reviewed_workshop(page)
                 page.close()
             page=browser.new_page(viewport={"width":390,"height":844})
             check_mode_labels(page)
