@@ -1,5 +1,5 @@
 """Browser regression test of KARYA's local UI; no Sarvam requests or real user data."""
-import tempfile, threading, base64, os
+import tempfile, threading, base64, os, re
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from server import make_server
@@ -15,18 +15,31 @@ def check_mobile(page):
     assert page.locator(".mark").evaluate("(img) => img.complete && img.naturalWidth > 0"), "Brand mark did not load"
     page.locator(".hero-cta").click()
     expect(page.locator("#goal")).to_be_visible()
-    page.locator("#sample").click()
+    page.locator("#sampleTe").click()
     page.locator("#plan").click()
     expect(page.locator("#cards .option")).to_have_count(3)
     expect(page.locator('[data-step="2"]')).to_have_attribute("aria-current","step")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), page.evaluate("({width:innerWidth,scroll:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(e=>({tag:e.tagName,class:e.className,right:e.getBoundingClientRect().right}))})")
-    page.locator("#cards .option").first.click()
+    expect(page.locator("#cards .is-recommended")).to_have_count(1)
+    expect(page.locator("#cards .is-recommended")).to_contain_text("45-minute workshop agenda")
+    page.locator("#cards .is-recommended").click()
     expect(page.locator("#preview")).to_be_visible()
     expect(page.locator('[data-step="3"]')).to_have_attribute("aria-current","step")
     page.locator("#fail").check()
     page.locator("#execute").click()
     expect(page.locator("#receipt")).to_contain_text("Recommended recovery")
-    page.locator("#cards .option:not(:disabled)").first.click()
+    expect(page.locator("#cards .option:disabled")).to_have_count(1)
+    expect(page.locator("#cards .option:disabled")).to_contain_text("ATTEMPTED ROUTE")
+    expect(page.locator("#cards .is-recommended")).to_have_count(1)
+    expect(page.locator("#cards .is-recommended")).to_contain_text("RECOMMENDED RECOVERY")
+    expect(page.locator("#cards .is-recommended")).to_contain_text("Workshop readiness checklist")
+    assert "Fallback: 45-minute workshop agenda" not in page.locator("#cards").inner_text()
+    expect(page.locator("#receipt a")).to_have_count(0)
+    page.reload()
+    expect(page.locator("#cards .is-recommended")).to_contain_text("Workshop readiness checklist")
+    page.locator("#cards .is-recommended").click()
+    expect(page.locator("#preview")).to_contain_text("Workshop readiness checklist")
+    expect(page.locator("#receipt a")).to_have_count(0)
     page.locator("#execute").click()
     expect(page.locator("#receipt")).to_contain_text("Verified local artifact")
     expect(page.locator("#integrity")).to_have_text("CHAIN VERIFIED")
@@ -38,6 +51,10 @@ def check_mobile(page):
     with page.expect_download() as dl:
         page.get_by_text("Download artifact").click()
     assert dl.value.suggested_filename=="karya-artifact.md"
+    assert "# Workshop readiness checklist" in Path(dl.value.path()).read_text(encoding="utf-8")
+    expect(page.locator("#cards .is-recommended")).to_have_count(0)
+    expect(page.locator("#cards .option:not(:disabled)")).to_have_count(0)
+    expect(page.locator("#cards .option:has-text('VERIFIED ROUTE')")).to_have_count(1)
 
 def check_mode_labels(page):
     # All model operations are patched in-process, including failure/Prism fallback.
@@ -51,6 +68,9 @@ def check_mode_labels(page):
         expect(page.locator("#goal")).to_have_value(ENGLISH_WORKSHOP_GOAL)
         page.locator("#plan").click()
         expect(page.locator("#modeBadge")).to_have_text("LOCAL DEMO")
+        shot=page.locator("#strategy").screenshot(type="jpeg",quality=65,animations="disabled")
+        if len(shot)<180000:
+            print("KARYA_DAY2_STRATEGY_JPEG="+base64.b64encode(shot).decode())
         page.locator("#cards .option-top > span:first-child").get_by_text("45-minute workshop agenda",exact=True).click()
         expect(page.locator("#preview")).to_contain_text("Total: 45 minutes")
         preview=page.locator("#approval").screenshot(type="jpeg",quality=75,animations="disabled")
@@ -58,6 +78,18 @@ def check_mode_labels(page):
             print("KARYA_ENGLISH_AGENDA_JPEG="+base64.b64encode(preview).decode())
         page.locator("#execute").click()
         expect(page.locator("#receipt")).to_contain_text("Verified local artifact")
+        with page.expect_download() as dl:
+            page.get_by_text("Download artifact").click()
+        agenda=Path(dl.value.path()).read_text(encoding="utf-8")
+        assert "Saturday | 15 beginners | Free" in agenda
+        assert "Venue: not confirmed." in agenda
+        lengths=[int(n) for n in re.findall(r"^- (\d+) minutes:",agenda,re.M)]
+        assert lengths==[5,10,20,10] and sum(lengths)==45
+        assert "Total: 45 minutes." in agenda
+        print("KARYA_DAY2_VERIFIED_AGENDA="+base64.b64encode(agenda.encode()).decode())
+        shot=page.locator("#outcome").screenshot(type="jpeg",quality=70,animations="disabled")
+        if len(shot)<180000:
+            print("KARYA_DAY2_RECEIPT_JPEG="+base64.b64encode(shot).decode())
         page.locator("#mode").select_option("live")
         expect(page.locator("#modeBadge")).to_have_text("LOCAL DEMO")
         page.locator("#plan").click()
