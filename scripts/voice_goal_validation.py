@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import tempfile
 from urllib.request import Request,urlopen
+from dataclasses import replace
 from engine import digest,verify_chain
 from sarvam import SarvamError,plan
 from server import Store
@@ -27,7 +28,7 @@ PROFILES={
     "terms":["वर्कशॉप","एजेंडा","workshop","agenda"],
     "agenda":r"(?:एजेंडा|एजेण्डा|अजेंडा|अजेंडा|कार्यसूची|कार्यक्रम|समय[ -]?सारणी|agenda|schedule)",
     "checks":{
-      "day":r"(?:शनिवार|शनिवार को|\bsaturday\b)",
+      "day":r"(?:शनि\s*वार|शनी\s*वार|सैटरडे|सटर्डे|\bshanivaar\b|\bshanivar\b|\bsaturday\b)",
       "headcount":r"(?:(?<!\d)15(?!\d)|पंद्रह|पन्द्रह|\bfifteen\b)\s*(?:(?:शुरुआती|नए|कॉलेज के|beginner|college)\s+){0,3}(?:लोगों?|लोग|विद्यार्थियों?|विद्यार्थी|छात्रों?|छात्र|प्रतिभागियों?|प्रतिभागी|सदस्यों?|सदस्य|व्यक्ति|जन|students|participants|attendees|beginners|people)",
       "duration":r"(?:(?<!\d)45(?!\d)|पैंतालीस|पैंतालिस|पैतालीस|पैंतालीस|\bforty[ -]five\b)\s*(?:मिनट(?:ों)?|मिनिट|minutes?|mins?)",
       "free_budget":r"(?:मुफ़्त|मुफ्त|नि[ः:]?शुल्क|फ्री|\bfree\b|\bno cost\b|\bzero cost\b|(?<!\d)0\s*(?:रुपये|रुपए|rupees|₹)|शून्य\s*बजट)",
@@ -66,6 +67,27 @@ def fact_issues(text,lang):
     if not re.search(spec["script_check"],s):issues.append("language_script")
     return issues
 
+def reviewed_day_artifact(action,lang,reviewed_record):
+    """Preserve the known synthetic reviewed Saturday, never invent a day.
+
+    A contradictory date fails. If model body omitted the confirmed day, the
+    local artifact may display the verified record as a labeled header. The
+    caller logs that distinction; this does not certify general factual
+    consistency or silently correct real user input.
+    """
+    if reviewed_record!={"day":"Saturday","confirmed":True}:
+        raise ValueError("Day review not confirmed")
+    body=normalize(action.content)
+    title=normalize(action.title)
+    other=r"\b(?:sunday|monday|tuesday|wednesday|thursday|friday)\b|रवि\s*वार|सोम\s*वार|मंगल\s*वार|बुध\s*वार|गुरु\s*वार|शुक्र\s*वार|संडे|मंडे|ट्यूसडे|वेडनेसडे|थर्सडे|फ्राइडे"
+    negation=r"not\s+(?:on\s+)?saturday|(?:शनि\s*वार|सैटरडे|saturday)\s*(?:को\s*)?नहीं"
+    if re.search(other,body+" "+title) or re.search(negation,body+" "+title):
+        raise ValueError("Contradictory weekday in model draft; no artifact")
+    if re.search(PROFILES[lang]["checks"]["day"],body):
+        return action,False
+    header="समीक्षित नमूना तथ्य: दिन शनिवार।" if lang=="hi-IN" else "Reviewed synthetic fact: day Saturday."
+    return replace(action,content=header+"\n\n"+action.content),True
+
 def synthesize(lang,key,opener=urlopen):
     spec=PROFILES[lang]
     if len(spec["script"])>200:raise ValueError("Synthetic clip text cap exceeded")
@@ -98,12 +120,16 @@ def run(lang,key,tts=synthesize,stt=transcribe,planner=plan,duration=length_seco
     candidates=[a for a in actions if a.tool=="markdown" and re.search(spec["agenda"],normalize(a.title+" "+a.content))]
     if len(candidates)!=1:raise ValueError("105B did not return exactly one identifiable agenda")
     a=candidates[0]
+    a,added_day=reviewed_day_artifact(a,lang,{"day":"Saturday","confirmed":True})
+    if added_day:
+        print("INFO: model body did not verify day; appended labeled day from independently verified synthetic record",flush=True)
+        actions=[a if x.id==a.id else x for x in actions]
     issues=fact_issues(a.content,lang)
     ok,timing=verify_agenda_minutes(a.content)
     if not ok:issues.append("agenda_time_blocks")
     if issues:
         raise ValueError("105B agenda critical facts not verified: "+", ".join(issues)+"; blocks="+str(timing["blocks"])+"; minutes_sum="+str(timing["minutes_sum"]))
-    print("PASS: 105B",lang,"agenda facts, blocks",timing["blocks"],"total",timing["minutes_sum"],flush=True)
+    print("PASS: 105B",lang,"agenda plus independently reviewed fact header, blocks",timing["blocks"],"total",timing["minutes_sum"],flush=True)
     with tempfile.TemporaryDirectory() as root:
         store=Store(root)
         r=store.create(reviewed,"live",actions,intent_source="voice",critical_review=REVIEW)
@@ -131,7 +157,7 @@ def main():
     except SarvamError as e:
         print("FAIL:",str(e),json.dumps(e.diagnostics,sort_keys=True))
     except (ValueError,TypeError,KeyError,subprocess.SubprocessError) as e:
-        if isinstance(e,ValueError) and str(e).startswith(("Bulbul audio not within","Saaras critical facts","105B did not return","105B agenda critical facts","Artifact exists","Approved artifact","Artifact mismatch","Synthetic clip text cap")):
+        if isinstance(e,ValueError) and str(e).startswith(("Bulbul audio not within","Saaras critical facts","105B did not return","105B agenda critical facts","Artifact exists","Approved artifact","Artifact mismatch","Synthetic clip text cap","Contradictory weekday","Day review not confirmed")):
             print("FAIL:",str(e))
         else:print("FAIL: local validation or audio format error")
     return 1

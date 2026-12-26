@@ -160,6 +160,34 @@ class EngineTests(unittest.TestCase):
         self.assertIn("unknown_venue",fact_issues(hindi.replace("जगह अभी तय नहीं है","जगह तय है"),"hi-IN"))
         self.assertEqual(fact_issues(english.replace("fifteen people","15 beginner college students"),"en-IN"),[])
         self.assertIn("headcount",fact_issues(english.replace("fifteen people","15 minutes"),"en-IN"))
+    def test_reviewed_day_header_never_overwrites_contradictory_weekday(self):
+        from scripts.voice_goal_validation import reviewed_day_artifact,fact_issues,PROFILES
+        from scripts.hindi_plan_retry import run
+        from dataclasses import replace
+        from unittest.mock import Mock
+        a,b=demo_candidates(ENGLISH_WORKSHOP_GOAL)[:2]
+        record={"day":"Saturday","confirmed":True}
+        for body in ("शनि वार | 15 लोग","सैटरडे | 15 लोग","Saturday | 15 people"):
+            self.assertNotIn("day",fact_issues(body,"hi-IN"))
+        with self.assertRaisesRegex(ValueError,"not confirmed"):
+            reviewed_day_artifact(a,"en-IN",{"day":"Saturday","confirmed":False})
+        for lang,wrong in (("hi-IN","रविवार"),("hi-IN","शनिवार नहीं"),("en-IN","Friday"),("en-IN","not on Saturday")):
+            wrong_action=replace(a,title="Agenda",content=wrong)
+            with self.assertRaisesRegex(ValueError,"Contradictory weekday"):
+                reviewed_day_artifact(wrong_action,lang,record)
+        hi=replace(a,title="वर्कशॉप एजेंडा",content="# वर्कशॉप एजेंडा\n15 लोग | मुफ्त | 45 मिनट | जगह अभी तय नहीं है\n- 5 मिनट: परिचय\n- 10 मिनट: डेमो\n- 20 मिनट: अभ्यास\n- 10 मिनट: सवाल")
+        out,added=reviewed_day_artifact(hi,"hi-IN",record)
+        self.assertTrue(added);self.assertIn("दिन शनिवार",out.content);self.assertTrue(out.content.endswith(hi.content))
+        # An actual missing day can be rendered from the independently confirmed
+        # test record, but a wrong day or other missing fact never gets a pass.
+        other=replace(b,title="तैयारी सूची",content="सामग्री और स्थान की तैयारी करें।")
+        planner=Mock(return_value=[hi,other]);run("fake",planner);planner.assert_called_once()
+        planner=Mock(return_value=[replace(hi,content=hi.content+"\nरविवार को कार्यक्रम होगा।"),other])
+        with self.assertRaisesRegex(ValueError,"Contradictory weekday"):run("fake",planner)
+        planner.assert_called_once()
+        planner=Mock(return_value=[replace(hi,content=hi.content.replace("20 मिनट","21 मिनट")),other])
+        with self.assertRaisesRegex(ValueError,"minutes_sum=46"):run("fake",planner)
+        planner.assert_called_once()
     def test_invalid_tools(self):
         with self.assertRaises(ValueError):validate_candidates({"candidates":[{"tool":"shell"},{"tool":"markdown"}]})
     def test_out_of_range(self):
