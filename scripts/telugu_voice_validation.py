@@ -20,6 +20,7 @@ from sarvam import SarvamError, plan
 from server import Store
 from voice import TTS, TTS_MODEL, SPEAKER, _request, decode_recording, transcribe
 from urllib.request import urlopen
+from scripts.agenda_blocks import verify_agenda_minutes
 
 SCRIPT = "శనివారం పదిహేను మందికి నలభై ఐదు నిమిషాల ఉచిత వర్క్‌షాప్ అజెండా తయారు చేయి. వేదిక ఇంకా ఖరారు కాలేదు."
 LANG = "te-IN"
@@ -56,9 +57,8 @@ def fact_issues(text):
 def agenda_issues(text):
     x=norm(text)
     issues=fact_issues(x)
-    blocks=re.findall(r"^\s*[-*]\s*(\d+)\s*"+MINUTES+r"\s*[:–-]\s*\S.+$",x,re.M)
-    if len(blocks)<3 or any(int(n)<=0 for n in blocks) or sum(map(int,blocks))!=45:
-        issues.append("agenda_time_blocks")
+    valid,_=verify_agenda_minutes(x)
+    if not valid:issues.append("agenda_time_blocks")
     if not re.search(r"[\u0c00-\u0c7f]",x):issues.append("telugu_text")
     return issues
 
@@ -108,7 +108,9 @@ def run(key, tts=synthesize, stt=transcribe, planner=plan, duration=length_secon
     if len(candidates)!=1:raise ValueError("105B did not return exactly one identifiable agenda")
     agenda=candidates[0]
     issues=agenda_issues(agenda.content)
-    if issues:raise ValueError("105B agenda critical facts not verified: "+", ".join(issues))
+    if issues:
+        _,timing=verify_agenda_minutes(agenda.content)
+        raise ValueError("105B agenda critical facts not verified: "+", ".join(issues)+"; blocks="+str(timing["blocks"])+"; minutes_sum="+str(timing["minutes_sum"]))
     print("PASS: 105B Telugu agenda facts and 45-minute blocks verified",flush=True)
     with tempfile.TemporaryDirectory() as root:
         store=Store(root)

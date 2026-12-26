@@ -90,6 +90,29 @@ class EngineTests(unittest.TestCase):
         duration.return_value=21
         with self.assertRaisesRegex(ValueError,"duration"):run("fake",tts,stt,planner,duration)
         tts.assert_called_once();stt.assert_not_called();planner.assert_not_called()
+    def test_agenda_blocks_conventional_formats_across_languages(self):
+        from scripts.agenda_blocks import verify_agenda_minutes
+        values=[
+          "- 5 minutes: Intro\n- 10 minutes: Demo\n- 20 minutes: Practice\n- 10 minutes: Q&A\n- Total: 45 minutes",
+          "1. **5 minutes:** Intro\n2. Demo (10 minutes)\n3. Practice (20 minutes)\n4. Q&A (10 minutes)",
+          "| పరిచయం | ౫ నిమిషాలు |\n| డెమో | పది నిమిషాలు |\n| అభ్యాసం | ఇరవై నిమిషాలు |\n| ప్రశ్నలు | 10 నిమిషాలు |\n| మొత్తం | 45 నిమిషాలు |",
+          "- परिचय (पाँच मिनट)\n- 10 मिनट: डेमो\n- 20 मिनट: अभ्यास\n- दस मिनट: सवाल\n- कुल 45 मिनट"
+        ]
+        for text in values:
+            with self.subTest(text=text):self.assertEqual(verify_agenda_minutes(text),(True,{"blocks":4,"minutes_sum":45}))
+        for bad in ("- Total: 45 minutes", "- 0-5 minutes: intro\n- 5-15 minutes: demo\n- 15-45 minutes: practice",
+                    "- 5 minutes: Intro\n- 10 minutes: Demo\n- 21 minutes: Practice\n- 10 minutes: Q&A",
+                    "- 5 minutes\n- 10 minutes\n- 30 minutes", "- 5 minutes: Intro (10 minutes)\n- 20 minutes: Practice\n- 10 minutes: Questions"):
+            with self.subTest(bad=bad):self.assertFalse(verify_agenda_minutes(bad)[0])
+    def test_telugu_plan_retry_only_one_call_and_would_not_accept_wrong_sum(self):
+        from scripts.telugu_plan_retry import run
+        from unittest.mock import Mock
+        from dataclasses import replace
+        a,b=demo_candidates(TELUGU_WORKSHOP_GOAL)[:2]
+        m=Mock(return_value=[a,b]);run("fake",m);m.assert_called_once()
+        m=Mock(return_value=[replace(a,content=a.content.replace("20 నిమిషాలు","22 నిమిషాలు")),b])
+        with self.assertRaisesRegex(ValueError,"minutes_sum=47"):run("fake",m)
+        m.assert_called_once()
     def test_invalid_tools(self):
         with self.assertRaises(ValueError):validate_candidates({"candidates":[{"tool":"shell"},{"tool":"markdown"}]})
     def test_out_of_range(self):

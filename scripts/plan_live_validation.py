@@ -13,6 +13,7 @@ from pathlib import Path
 from engine import ENGLISH_WORKSHOP_GOAL, digest, verify_chain
 from sarvam import plan, SarvamError
 from server import Store
+from scripts.agenda_blocks import verify_agenda_minutes
 
 
 def check_agenda(actions):
@@ -21,9 +22,9 @@ def check_agenda(actions):
         raise ValueError("Expected one explicit agenda candidate")
     a=candidates[0]
     text=a.content.casefold()
-    time_slots=re.findall(r"^\s*[-*]\s*(\d+)\s*(?:minutes?|mins?)\s*[:–-]\s*(\S.+)$",text,re.M)
-    if len(time_slots)<3 or sum(int(x[0]) for x in time_slots)!=45 or any(int(x[0])<1 for x in time_slots):
-        raise ValueError("Agenda must contain at least three labeled time blocks totaling 45 minutes")
+    ok,timing=verify_agenda_minutes(text)
+    if not ok:
+        raise ValueError("Agenda must contain at least three labeled time blocks totaling 45 minutes; blocks="+str(timing["blocks"])+"; minutes_sum="+str(timing["minutes_sum"]))
     if not re.search(r"\bsaturday\b",text):
         raise ValueError("Agenda day not verified: Saturday")
     # Accept ordinary paraphrases with the exact count; never accept a number
