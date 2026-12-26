@@ -103,3 +103,5 @@ header{height:84px;border-color:#29372f}.brand strong{letter-spacing:.28em;font-
 
 .workshop-review { margin-top: 12px; }
 .workshop-review input[type=number] { width:100%; min-width:0; padding:8px; font:inherit; color:inherit; border:1px solid var(--line,#53605b); background:transparent; border-radius:5px; }
+
+.public-notice{margin:1rem 0;padding:1rem 1.2rem;border:1px solid rgba(66,238,174,.4);border-radius:12px;background:#101b17;line-height:1.55;color:#e5eee8}.public-notice strong{letter-spacing:.1em;font-size:.76rem;color:#75e6b4}.public-notice p{margin:.5rem 0;font-size:.9rem}.public-notice a{color:#75e6b4;font-size:.86rem}.public-demo .voice-console{display:none}.public-demo .mode option:disabled{color:#999}
