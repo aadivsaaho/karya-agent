@@ -1,0 +1,31 @@
+name: Telugu uninterrupted synthetic voice (three approved calls)
+on:
+  push:
+    branches: [day2-telugu-structured-voice-once-e77bad1]
+permissions:
+  contents: read
+concurrency:
+  group: karya-telugu-structured-voice-once-e77bad1
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Audio duration preflight
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          command -v ffprobe
+          ffprobe -version | head -n 1
+      - name: Offline regression preflight
+        run: python3 -m unittest discover -s tests -q
+      - name: One approved full Telugu synthetic voice chain
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          KARYA_APPROVE_STRUCTURED_VOICE_LANGUAGE: "te-IN"
+        run: python3 -m scripts.structured_voice_validation te-IN
