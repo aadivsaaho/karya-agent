@@ -52,6 +52,44 @@ class EngineTests(unittest.TestCase):
                     actions[0].content.replace("20 minutes","21 minutes"),
                     actions[0].content.replace("Venue: not confirmed.","Venue: confirmed.")):
             with self.assertRaises(ValueError): check_agenda([replace(actions[0],content=bad),actions[1]])
+    def test_single_call_oracle_accepts_equivalent_headcount_but_not_wrong_count(self):
+        from scripts.plan_live_validation import check_agenda
+        from dataclasses import replace
+        a,b=demo_candidates(ENGLISH_WORKSHOP_GOAL)[:2]
+        for phrase in ("15 beginner college students","fifteen beginners","15 attendees","15 college students"):
+            self.assertEqual(check_agenda([replace(a,content=a.content.replace("15 beginners",phrase)),b]).tool,"markdown")
+        for phrase in ("14 beginners","150 students","15 minutes","15-20 students"):
+            with self.assertRaisesRegex(ValueError,"headcount not verified"):
+                check_agenda([replace(a,content=a.content.replace("15 beginners",phrase)),b])
+        with self.assertRaisesRegex(ValueError,"day not verified"):
+            check_agenda([replace(a,content=a.content.replace("Saturday","Sunday")),b])
+    def test_telugu_voice_validation_facts_and_stage_gating(self):
+        from scripts.telugu_voice_validation import SCRIPT,LANG,fact_issues,agenda_issues,run
+        from unittest.mock import Mock
+        from dataclasses import replace
+        a,b=demo_candidates(TELUGU_WORKSHOP_GOAL)[:2]
+        self.assertEqual(fact_issues(SCRIPT),[])
+        self.assertEqual(fact_issues(SCRIPT.replace("పదిహేను","౧౫").replace("నలభై ఐదు","౪౫")),[])
+        self.assertEqual(agenda_issues(a.content),[])
+        self.assertIn("headcount",fact_issues(SCRIPT.replace("పదిహేను","పద్నాలుగు")))
+        self.assertIn("day",fact_issues(SCRIPT.replace("శనివారం","ఆదివారం")))
+        self.assertIn("unknown_venue",fact_issues(SCRIPT.replace("ఇంకా ఖరారు కాలేదు","ఖరారైంది")))
+        self.assertIn("free_budget",fact_issues(SCRIPT.replace("ఉచిత","ఉచితం కాదు")))
+        self.assertIn("agenda_time_blocks",agenda_issues(a.content.replace("20 నిమిషాలు","21 నిమిషాలు")))
+        tts=Mock(return_value="fake-audio"); duration=Mock(return_value=9.5)
+        stt=Mock(return_value={"transcript":SCRIPT.replace("పదిహేను","పద్నాలుగు"),"language":LANG,"reply_language":LANG})
+        planner=Mock(return_value=[a,b])
+        with self.assertRaisesRegex(ValueError,"Saaras critical facts"):run("fake",tts,stt,planner,duration)
+        tts.assert_called_once();stt.assert_called_once();planner.assert_not_called()
+        for m in (tts,stt,planner):m.reset_mock()
+        stt.return_value={"transcript":SCRIPT,"language":LANG,"reply_language":LANG}
+        run("fake",tts,stt,planner,duration)
+        tts.assert_called_once();stt.assert_called_once();planner.assert_called_once()
+        self.assertTrue(planner.call_args.args[0].startswith(SCRIPT))
+        for m in (tts,stt,planner):m.reset_mock()
+        duration.return_value=21
+        with self.assertRaisesRegex(ValueError,"duration"):run("fake",tts,stt,planner,duration)
+        tts.assert_called_once();stt.assert_not_called();planner.assert_not_called()
     def test_invalid_tools(self):
         with self.assertRaises(ValueError):validate_candidates({"candidates":[{"tool":"shell"},{"tool":"markdown"}]})
     def test_out_of_range(self):
@@ -418,6 +456,38 @@ class HTTPTests(unittest.TestCase):
             self.assertEqual(stt.call_count,3);self.assertEqual(tts.call_count,3)
             with self.assertRaises(HTTPError):self.post("/api/voice/transcribe",raw)
             self.assertEqual(stt.call_count,3)
+    def test_three_language_voice_to_approved_draft_offline(self):
+        # Simulated provider outputs only: verify the app preserves the reviewed
+        # transcript and artifact bytes without claiming acoustic/model accuracy.
+        from dataclasses import asdict,replace
+        from unittest.mock import patch
+        hindi="शनिवार को 15 शुरुआती विद्यार्थियों के लिए 45 मिनट की मुफ्त coding workshop का agenda बनाओ। जगह अभी तय नहीं है।"
+        hindi_content="शनिवार | 15 शुरुआती विद्यार्थी | मुफ्त\n- 5 मिनट: परिचय\n- 10 मिनट: डेमो\n- 20 मिनट: अभ्यास\n- 10 मिनट: सवाल\nजगह: अभी तय नहीं है।"
+        hindi_options=[replace(a,title=t,content=c) for a,t,c in zip(demo_candidates(ENGLISH_WORKSHOP_GOAL)[:2],["वर्कशॉप एजेंडा","तैयारी सूची"],[hindi_content,"शनिवार की तैयारी: 15 विद्यार्थियों की मुफ्त 45 मिनट की कार्यशाला; जगह तय करनी है।"])]
+        data=[("en-IN",ENGLISH_WORKSHOP_GOAL,demo_candidates(ENGLISH_WORKSHOP_GOAL)[:2],["Saturday","15 beginners","Free","45 minutes","Venue: not confirmed"]),
+              ("te-IN",TELUGU_WORKSHOP_GOAL,demo_candidates(TELUGU_WORKSHOP_GOAL)[:2],["శనివారం","15 మంది","ఉచితం","45 నిమిషాలు","వేదిక: ఇంకా ఖరారు కాలేదు"]),
+              ("hi-IN",hindi,hindi_options,["शनिवार","15 शुरुआती विद्यार्थी","मुफ्त","45 मिनट","जगह: अभी तय नहीं है"])]
+        # The duration is explicit in the Hindi standalone agenda, too.
+        hindi_options[0]=replace(hindi_options[0],content=hindi_content+"\nकुल: 45 मिनट।")
+        review={key:"verified" for key in ("quantity","time","budget","context","output")}
+        with patch.dict("os.environ",{"SARVAM_API_KEY":"fake","KARYA_MAX_CALLS_PER_DAY":"20","KARYA_MAX_VOICE_CALLS_PER_DAY":"6"}), patch("server.voice.transcribe") as stt,patch("server.sarvam.plan") as plan_mock:
+            for lang,goal,actions,required in data:
+                with self.subTest(lang=lang):
+                    stt.return_value={"transcript":goal,"language":lang,"reply_language":lang}
+                    recognized=self.post("/api/voice/transcribe",VoiceTests.recording(lang))
+                    self.assertEqual(recognized["transcript"],goal)
+                    rows=[{k:v for k,v in asdict(a).items() if k!="id"} for a in actions]
+                    plan_mock.return_value=parse_plan_response({"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":rows},ensure_ascii=False)}}]})
+                    r=self.post("/api/plan",{"goal":recognized["transcript"],"mode":"live","intent_source":"voice","transcript_reviewed":True,"critical_review":review})
+                    plan_mock.assert_called_with(goal,"fake")
+                    self.assertIsNone(r["receipt"])
+                    self.assertEqual(r["goal"],goal)
+                    agenda=next(a for a in r["options"] if a["tool"]=="markdown")
+                    for token in required:self.assertIn(token,agenda["content"])
+                    result=self.post("/api/execute",{"run":r["id"],"action":agenda["id"],"approve":True})
+                    self.assertTrue(verify_chain(result["events"],result["head"]))
+                    with urlopen(self.base+result["receipt"]["download"]) as f:self.assertEqual(f.read(),agenda["content"].encode())
+            self.assertEqual(stt.call_count,3);self.assertEqual(plan_mock.call_count,3)
     def test_http_audit(self):
         r=self.post("/api/plan",{"goal":"My goal","mode":"demo"});r=self.post("/api/execute",{"run":r["id"],"action":r["options"][0]["id"],"approve":True})
         with urlopen(self.base+"/api/audit/"+r["id"]) as f:a=json.load(f)

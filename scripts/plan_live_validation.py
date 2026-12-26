@@ -24,8 +24,14 @@ def check_agenda(actions):
     time_slots=re.findall(r"^\s*[-*]\s*(\d+)\s*(?:minutes?|mins?)\s*[:–-]\s*(\S.+)$",text,re.M)
     if len(time_slots)<3 or sum(int(x[0]) for x in time_slots)!=45 or any(int(x[0])<1 for x in time_slots):
         raise ValueError("Agenda must contain at least three labeled time blocks totaling 45 minutes")
-    if not re.search(r"\bsaturday\b",text) or not re.search(r"\b15\s+(?:beginners|students|participants|learners)\b",text):
-        raise ValueError("Agenda lacks required day or headcount")
+    if not re.search(r"\bsaturday\b",text):
+        raise ValueError("Agenda day not verified: Saturday")
+    # Accept ordinary paraphrases with the exact count; never accept a number
+    # merely because it is present as a time-block duration.
+    count=r"(?:15|fifteen)"
+    group=r"(?:(?:beginner|beginning|college|novice|first-year)\s+){0,3}(?:beginners|students|participants|learners|attendees|people)"
+    if not re.search(rf"\b{count}\s+{group}\b",text):
+        raise ValueError("Agenda headcount not verified: 15 people")
     if not re.search(r"\b(?:free|no cost|zero cost)\b",text):
         raise ValueError("Agenda lacks the free-budget constraint")
     if not re.search(r"\bvenue\s*:\s*(?:not (?:yet )?confirmed|unconfirmed|to be confirmed|pending(?: confirmation)?|tbd)\b",text):
@@ -38,7 +44,7 @@ def main():
     if os.getenv("KARYA_ALLOW_SINGLE_LIVE_VALIDATION")!="yes" or not os.getenv("SARVAM_API_KEY"):
         print("NOT RUN: requires explicit live-call authorization and configured server key.")
         return 2
-    goal=ENGLISH_WORKSHOP_GOAL+" For the agenda option, use bullet lines '- N minutes: activity', and explicitly label Venue: not confirmed. Return one agenda and one distinct checklist or draft."
+    goal=ENGLISH_WORKSHOP_GOAL+" For the agenda option, include a clear facts header in the artifact content itself: Day: Saturday; Participants: 15 beginners; Cost: Free; Venue: not confirmed. Use bullet lines '- N minutes: activity' totaling 45 minutes. Return one agenda and one distinct checklist or draft."
     try:
         actions=plan(goal,os.environ["SARVAM_API_KEY"])
         a=check_agenda(actions)
