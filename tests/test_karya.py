@@ -29,6 +29,20 @@ class EngineTests(unittest.TestCase):
         self.assertIn("Venue: not confirmed.",agenda.content)
         self.assertIn("not AI",agenda.caveat)
         self.assertFalse(any("\u0c00"<=c<="\u0c7f" for c in agenda.content))
+    def test_review_effort_is_not_event_duration(self):
+        from dataclasses import replace
+        from sarvam import SCHEMA
+        opts=demo_candidates(ENGLISH_WORKSHOP_GOAL)
+        agenda=opts[0]
+        self.assertEqual(agenda.minutes,3)
+        self.assertIn("Total: 45 minutes.",agenda.content)
+        self.assertEqual(rank(opts)[0]["id"],agenda.id)
+        changed=[replace(agenda,minutes=45),*opts[1:]]
+        self.assertNotEqual(rank(changed)[0]["id"],agenda.id)
+        self.assertEqual(changed[0].content,agenda.content)
+        self.assertIn("NOT the duration of the activity",SCHEMA)
+        fields=PLAN_FORMAT["json_schema"]["schema"]["properties"]["candidates"]["items"]["properties"]
+        self.assertIn("NOT the duration",fields["minutes"]["description"])
     def test_single_call_quality_oracle(self):
         from scripts.plan_live_validation import check_agenda
         from dataclasses import replace
@@ -141,8 +155,38 @@ class ApiTests(unittest.TestCase):
             def __exit__(self,*a):pass
             def read(self,n):return b'invalid'
         with self.assertRaises(SarvamError):plan("test","fake",lambda req,timeout:Fake())
-    def test_json_object_plan_format(self):
-        self.assertEqual(PLAN_FORMAT,{"type":"json_object"})
+    def test_simplified_strict_plan_format_and_example(self):
+        from sarvam import SCHEMA, plan_shape_issues
+        schema=PLAN_FORMAT["json_schema"]["schema"]
+        self.assertEqual(PLAN_FORMAT["type"],"json_schema")
+        self.assertTrue(PLAN_FORMAT["json_schema"]["strict"])
+        items=schema["properties"]["candidates"]
+        self.assertNotIn("minItems",items);self.assertNotIn("maxItems",items)
+        self.assertFalse(items["items"]["additionalProperties"])
+        self.assertEqual(set(items["items"]["required"]),{"title","tool","content","p","benefit","minutes","risk","caveat"})
+        self.assertNotIn("minimum",items["items"]["properties"]["p"])
+        example=json.loads(SCHEMA.split("not content to copy:\n",1)[1].split("\nUse the same STRUCTURE",1)[0])
+        self.assertEqual(plan_shape_issues(example),[])
+        with self.assertRaisesRegex(SarvamError,"copied an example"):
+            parse_plan_response({"choices":[{"finish_reason":"stop","message":{"content":json.dumps(example)}}]})
+    def test_safe_shape_diagnostics(self):
+        from dataclasses import asdict
+        good=[{k:v for k,v in asdict(a).items() if k!="id"} for a in demo_candidates(ENGLISH_WORKSHOP_GOAL)[:2]]
+        good[0].pop("caveat")
+        good[0]["private_unknown_mention"]="USER_PRIVATE_TEXT"
+        good[1]["p"]="90%"
+        good[1]["tool"]="PRIVATE_PAYLOAD"
+        good[1]["minutes"]=0
+        with self.assertRaises(SarvamError) as exc:
+            parse_plan_response({"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":good})}}]})
+        issues=exc.exception.diagnostics["shape_issues"]
+        self.assertEqual(issues,[{"path":"candidates[0]","code":"unexpected_keys"},{"path":"candidates[0].caveat","code":"missing"},{"path":"candidates[1].tool","code":"unsupported_tool"},{"path":"candidates[1].p","code":"expected_number"},{"path":"candidates[1].minutes","code":"number_out_of_bounds"}])
+        self.assertNotIn("PRIVATE",json.dumps(exc.exception.diagnostics))
+        self.assertNotIn("private_unknown",json.dumps(exc.exception.diagnostics))
+        for malformed,path,code in (({}, "candidates","missing"),({"candidates":{}}, "candidates","expected_array"),({"candidates":[]}, "candidates","expected_two"),({"candidates":[None,None]}, "candidates[0]","expected_object")):
+            with self.assertRaises(SarvamError) as e:
+                parse_plan_response({"choices":[{"finish_reason":"stop","message":{"content":json.dumps(malformed)}}]})
+            self.assertIn({"path":path,"code":code},e.exception.diagnostics["shape_issues"])
     def test_safe_response_diagnostics_and_no_raw_leak(self):
         fixture={"id":"20250101_0a1b2c3d-1234-5678-9abc-def012345678","model":"sarvam-105b",
                  "choices":[{"finish_reason":"length","message":{"content":"SECRET user content","reasoning_content":"PRIVATE"}}],
@@ -214,6 +258,28 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(req.full_url,"https://api.sarvam.ai/v2/systemone"); body=json.loads(req.data);self.assertEqual(len(body["questions"]),6);self.assertNotIn("max_tokens",body)
             return Fake()
         self.assertEqual(critique("test",actions,"fake",opener)["0"]["goal_fit"],.72)
+    def test_prism_no_retry_and_safe_http_details(self):
+        import io
+        calls=[]
+        def fake(req,timeout):
+            calls.append(req)
+            raise HTTPError(req.full_url,429,"limit",{},io.BytesIO(b'{"error":{"code":"rate_limit_exceeded_error","message":"SECRET"}}'))
+        with self.assertRaises(SarvamError) as err:critique("test",demo_candidates("test"),"fake",fake)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(err.exception.diagnostics,{"category":"http_error","http_status":429,"provider_code":"rate_limit_exceeded_error","service":"Prism"})
+        self.assertNotIn("SECRET",str(err.exception))
+    def test_speech_no_retry_and_safe_http_details(self):
+        from voice import _request
+        import io
+        calls=[]
+        def fake(req,timeout):
+            calls.append(req)
+            raise HTTPError(req.full_url,503,"overload",{},io.BytesIO(b'{"error":{"code":"model_overloaded","message":"PRIVATE"}}'))
+        for service in ("Saaras","Bulbul"):
+            with self.assertRaises(SarvamError) as err:_request(Request("https://example.invalid"),fake,4096,service)
+            self.assertEqual(err.exception.diagnostics,{"category":"http_error","http_status":503,"provider_code":"model_overloaded","service":service})
+            self.assertNotIn("PRIVATE",str(err.exception))
+        self.assertEqual(len(calls),2)
     def test_prism_malformed(self):
         class Fake:
             def __enter__(self):return self

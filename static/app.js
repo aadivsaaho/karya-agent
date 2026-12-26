@@ -19,6 +19,7 @@ async function post(path,data){
   if(Number.isInteger(d.reasoning_tokens))details.push('reasoning tokens: '+d.reasoning_tokens);
   if(typeof d.completion_id==='string')details.push('completion: '+d.completion_id);
   if(typeof d.request_id==='string')details.push('request: '+d.request_id);
+  if(Array.isArray(d.shape_issues))details.push(...d.shape_issues.slice(0,3).map(v=>v.path+': '+v.code));
   throw new Error((body.error||'Operation failed')+(details.length?' ('+details.join(' · ')+')':''));
  }
  return body;
@@ -164,7 +165,7 @@ function renderOptions(){
   const card=node('button','option'+(current?' is-recommended':''));card.type='button';card.setAttribute('aria-pressed',selected===o.id?'true':'false');card.disabled=attempted||!!run.receipt;
   const label=verified?'VERIFIED ROUTE':attempted?'ATTEMPTED ROUTE':run.receipt?'RUN COMPLETE':current?(run.attempted.length?'RECOMMENDED RECOVERY':'RECOMMENDED ROUTE'):'ALTERNATE ROUTE';
   const route=node('div','route-label',String(i+1).padStart(2,'0')+' / '+label);card.append(route);const top=node('div','option-top');top.append(node('span','',o.title),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);
-  const metrics=node('div','metrics');[['Estimated usefulness',Math.round(o.probability*100)+'%'],['Time',o.minutes+' min'],['Risk score',Math.round(o.risk*100)+'/100']].forEach(([k,v])=>{const m=node('div');m.append(node('strong','',v),node('span','',k));metrics.append(m)});card.append(metrics);
+  const metrics=node('div','metrics');[['Estimated usefulness',Math.round(o.probability*100)+'%'],['Review/prep',o.minutes+' min'],['Risk score',Math.round(o.risk*100)+'/100']].forEach(([k,v])=>{const m=node('div');m.append(node('strong','',v),node('span','',k));metrics.append(m)});card.append(metrics);
   const bar=node('div','bar');const fill=node('span');fill.style.width=Math.round(o.probability*100)+'%';bar.append(fill);card.append(bar);
   const fallback=!card.disabled&&run.options.find(x=>x.id===o.fallback_id&&!run.attempted.includes(x.id));
   if(o.local_write_history&&(o.local_write_history.verified_writes+o.local_write_history.failed_writes)>0){const h=o.local_write_history;card.append(node('div','subline','Local file history: '+h.verified_writes+' verified writes / '+(h.verified_writes+h.failed_writes)+' attempts · Not a usefulness measurement'));}

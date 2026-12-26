@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64, binascii, json, secrets
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError,URLError
-from sarvam import SarvamError
+from sarvam import SarvamError, provider_http_error, strict_loads
 from engine import string
 
 STT="https://api.sarvam.ai/speech-to-text"
@@ -67,17 +67,18 @@ def word_times(data):
         result.append({"text":word,"start":start,"end":end})
     return result
 
-def _request(req,open_fn,max_bytes):
+def _request(req,open_fn,max_bytes,service):
     try:
         with open_fn(req,timeout=35) as response:
             raw=response.read(max_bytes+1)
-        if len(raw)>max_bytes:raise SarvamError("Speech response too large")
-        return json.loads(raw)
+        if len(raw)>max_bytes:raise SarvamError("Speech response too large","oversized_response",{"service":service})
+        return strict_loads(raw)
     except HTTPError as e:
-        msg={401:"API key rejected",402:"Insufficient credits",403:"API key rejected",429:"Rate limit reached"}.get(e.code,f"Speech request rejected ({e.code})")
-        raise SarvamError(msg) from None
-    except (URLError,TimeoutError):raise SarvamError("Speech service unavailable or timed out. No retry.") from None
-    except (ValueError,TypeError):raise SarvamError("Speech service returned malformed data.") from None
+        raise provider_http_error(e,service) from None
+    except (URLError,TimeoutError,OSError):
+        raise SarvamError("Speech service unavailable or timed out. No retry.","transport_error",{"service":service}) from None
+    except (ValueError,TypeError,RecursionError):
+        raise SarvamError("Speech service returned malformed data.","invalid_envelope",{"service":service}) from None
 
 def transcribe(payload,key,open_fn=urlopen):
     if not key:raise SarvamError("Missing SARVAM_API_KEY")
@@ -93,10 +94,11 @@ def transcribe(payload,key,open_fn=urlopen):
     parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\nContent-Type: {mime}\r\n\r\n'.encode()+raw+b"\r\n")
     parts.append(f"--{boundary}--\r\n".encode())
     request=Request(STT,data=b"".join(parts),headers={"api-subscription-key":key,"Content-Type":f"multipart/form-data; boundary={boundary}"},method="POST")
-    d=_request(request,open_fn,64_000)
+    d=_request(request,open_fn,64_000,"Saaras")
     try:
         transcript=string(d.get("transcript"),2000)
         detected=d.get("language_code")
+        if not isinstance(detected,str) or len(detected)>16:detected=None
         # Urdu-dominant Dakhani input can be transcribed via auto detection; use
         # the Hindi voice for spoken summaries, not an unsupported Urdu TTS code.
         reply=lang if lang in SPOKEN_LANGUAGES else detected if detected in SPOKEN_LANGUAGES else "hi-IN" if detected=="ur-IN" else "en-IN"
@@ -131,7 +133,7 @@ def speak(run,lang,key,open_fn=urlopen):
     payload={"text":text,"language_code":lang,"model":TTS_MODEL,"speaker":SPEAKER,
              "output_audio_codec":"mp3","speech_sample_rate":24000,"pace":1.0}
     request=Request(TTS,data=json.dumps(payload,ensure_ascii=False).encode(),headers={"api-subscription-key":key,"Content-Type":"application/json"},method="POST")
-    d=_request(request,open_fn,1_200_000)
+    d=_request(request,open_fn,1_200_000,"Bulbul")
     try:
         audio=d["audios"][0]
         buf=base64.b64decode(audio,validate=True)
