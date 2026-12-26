@@ -48,13 +48,14 @@ class Store:
         return self.public(data)
     def record(self,c,tool,ok):
         c.execute("INSERT INTO outcomes VALUES(?,?,?) ON CONFLICT(tool) DO UPDATE SET success=success+excluded.success,failure=failure+excluded.failure",(tool,int(ok),int(not ok)))
-    def create(self,goal,mode,actions,critique=None,warning=None,intent_source="text",critical_review=None):
+    def create(self,goal,mode,actions,critique=None,warning=None,intent_source="text",critical_review=None,workshop_review=None):
         rid=secrets.token_hex(16)
         data={"id":rid,"goal":goal,"mode":mode,"options":rank(actions,self.memory()),"events":[],"attempted":[],"receipt":None,"critique":critique,"warning":warning}
         if critique:
             for option in data["options"]:option["prism"]=critique[option["id"]]
         meta={"candidates":len(actions),"mode":mode,"prism_reviewed":bool(critique),"intent_source":intent_source,"transcript_reviewed":intent_source=="voice"}
         if intent_source=="voice":meta["critical_review"]=validate_critical_review(critical_review)
+        if workshop_review is not None:meta["workshop_review"]=workshop_review
         self.event(data,"planned",meta)
         with self.connect() as c:
             c.execute("INSERT INTO runs VALUES(?,?)",(rid,json.dumps(data,ensure_ascii=False)))
@@ -189,12 +190,20 @@ class Handler(BaseHTTPRequestHandler):
                     if b.get("transcript_reviewed") is not True:raise ValueError("Confirm the voice transcript and critical details before planning")
                     critical_review=validate_critical_review(b.get("critical_review"))
                 judgments=None;warning=None
+                workshop_review=None
+                if "workshop_review" in b:
+                    from scripts.structured_workshop import UserReviewedWorkshop,request_workshop,demo_workshop
+                    workshop_review=UserReviewedWorkshop.from_request(b["workshop_review"])
+                    if workshop_review.goal_conflicts(goal):raise ValueError("Goal contradicts the reviewed workshop details; edit and reconfirm")
+                    if intent_source=="voice" and any(v!="verified" for v in critical_review.values()):
+                        raise ValueError("All five workshop details must be reviewed and accurate")
                 if mode in {"live","prism"}:
                     key=os.getenv("SARVAM_API_KEY")
                     if not key: raise sarvam.SarvamError("Missing key. No API call made.")
                     cap=max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10"))))
                     self.server.store.reserve_call(cap)
-                    actions=sarvam.plan(goal,key)
+                    if workshop_review is not None:actions,_=request_workshop(workshop_review,key,goal=goal)
+                    else:actions=sarvam.plan(goal,key)
                     if mode=="prism":
                         try:
                             self.server.store.reserve_call(cap)
@@ -202,9 +211,11 @@ class Handler(BaseHTTPRequestHandler):
                             actions=apply_critique(actions,judgments)
                         except (sarvam.SarvamError,ValueError) as e:
                             warning=str(e)+"; using planner output without independent Prism review."
-                elif mode=="demo": actions=demo_candidates(goal)
+                elif mode=="demo":
+                    if workshop_review is not None:actions,_=demo_workshop(workshop_review)
+                    else:actions=demo_candidates(goal)
                 else: raise ValueError("Unknown mode")
-                return self.json(200,self.server.store.create(goal,mode,actions,judgments,warning,intent_source,critical_review))
+                return self.json(200,self.server.store.create(goal,mode,actions,judgments,warning,intent_source,critical_review,vars(workshop_review) if workshop_review else None))
             if self.path=="/api/execute":
                 return self.json(200,self.server.store.execute(string(b.get("run"),64),string(b.get("action"),8),b.get("approve"),b.get("fail_demo") is True))
             self.json(404,{"error":"Not found"})

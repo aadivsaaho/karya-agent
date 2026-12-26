@@ -20,20 +20,21 @@ async function post(path,data){
   if(typeof d.completion_id==='string')details.push('completion: '+d.completion_id);
   if(typeof d.request_id==='string')details.push('request: '+d.request_id);
   if(Array.isArray(d.shape_issues))details.push(...d.shape_issues.slice(0,3).map(v=>v.path+': '+v.code));
+  if(d.item_issue&&typeof d.item_issue.path==='string'&&typeof d.item_issue.reason==='string')details.push(d.item_issue.path+': '+d.item_issue.reason);
   throw new Error((body.error||'Operation failed')+(details.length?' ('+details.join(' · ')+')':''));
  }
  return body;
 }
 const node=(tag,cls,content)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(content!==undefined)text(n,content);return n};
-$('#sample').onclick=()=>{clearVoiceReview();goalRevision++;$('#goal').value='I have postponed writing a proposal for my college project. I need a concise first draft that identifies the problem, who benefits, and the next action. My project is an app for students to organize study sessions.';$('#goal').focus()};
+$('#sample').onclick=()=>{clearWorkshop();clearVoiceReview();goalRevision++;$('#goal').value='I have postponed writing a proposal for my college project. I need a concise first draft that identifies the problem, who benefits, and the next action. My project is an app for students to organize study sessions.';$('#goal').focus()};
 // The badge identifies the displayed result, not the next selected engine.
 function renderModeBadge(){
  const label=!run?'NO RESULT':run.mode==='demo'?'LOCAL DEMO':run.mode==='prism'?(run.critique?'105B + PRISM':'105B · NO PRISM'):'SARVAM 105B';
  const badge=$('#modeBadge');text(badge,label);badge.setAttribute('aria-label','Displayed result: '+label);
 }
 mode.onchange=()=>{formChanged=true};
-$('#goal').oninput=()=>{formChanged=true;goalRevision++;if(voicePending){resetCriticalReview();updateVoiceNumbers()}};
-$('#sampleTe').onclick=()=>{clearVoiceReview();goalRevision++;formChanged=true;$('#goal').value="Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed.";$('#goal').focus()};
+$('#goal').oninput=()=>{resetWorkshopConfirmation();formChanged=true;goalRevision++;if(voicePending){resetCriticalReview();updateVoiceNumbers()}};
+$('#sampleTe').onclick=()=>{clearWorkshop();clearVoiceReview();goalRevision++;formChanged=true;$('#goal').value="Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed.";$('#goal').focus()};
 $('#sample').addEventListener('click',()=>{formChanged=true});
 renderModeBadge();
 const voiceLang=$('#voiceLang'), voiceStatus=$('#voiceStatus'), recordVoice=$('#recordVoice'), transcribeVoice=$('#transcribeVoice'), speakReply=$('#speakReply'), autoSpeak=$('#autoSpeak'), voiceAudio=$('#voiceAudio');
@@ -60,7 +61,31 @@ function refreshReview(){
 function resetCriticalReview(){reviewFields.forEach(el=>{el.value=''});$('#voiceConfirmed').checked=false;refreshReview()}
 reviewFields.forEach(el=>el.addEventListener('change',()=>{$('#voiceConfirmed').checked=false;refreshReview()}));
 function clearVoiceReview(){voicePending=false;resetCriticalReview();show($('#voiceReview'),false);show($('#voiceTiming'),false);text($('#voiceWords'),'')}
+const workshopUse=$('#workshopUse'), workshopFields=$('#workshopFields');
+const workshopInputs=['#workshopDay','#workshopCount','#workshopMinutes','#workshopLang','#workshopFree','#workshopUnknown'];
+function resetWorkshopConfirmation(){ $('#workshopConfirmed').checked=false; }
+function clearWorkshop(){workshopUse.checked=false;show(workshopFields,false);resetWorkshopConfirmation();}
+function workshopRecord(){
+ if(!workshopUse.checked)return undefined;
+ return {day:$('#workshopDay').value,headcount:$('#workshopCount').valueAsNumber,duration:$('#workshopMinutes').valueAsNumber,free_budget:$('#workshopFree').checked,unknown_venue:$('#workshopUnknown').checked,confirmed:$('#workshopConfirmed').checked,language:$('#workshopLang').value};
+}
+function workshopReady(){
+ const v=workshopRecord();return !v||(v.confirmed&&v.free_budget&&v.unknown_venue&&v.day&&Number.isInteger(v.headcount)&&v.headcount>=1&&v.headcount<=500&&Number.isInteger(v.duration)&&v.duration>=15&&v.duration<=180);
+}
+function workshopMatchesPlan(){
+ const a=workshopRecord(),b=run?.events?.[0]?.meta?.workshop_review;
+ return (!a&&!b)||!!(a&&b&&workshopReady()&&Object.keys(a).every(k=>a[k]===b[k]));
+}
+workshopUse.addEventListener('change',()=>{formChanged=true;show(workshopFields,workshopUse.checked);resetWorkshopConfirmation()});
+workshopInputs.forEach(s=>$(s).addEventListener('input',()=>{formChanged=true;resetWorkshopConfirmation()}));
+$('#workshopConfirmed').addEventListener('change',()=>{formChanged=true});
+function restoreWorkshop(v){
+ if(!v)return;
+ workshopUse.checked=true;show(workshopFields);
+ $('#workshopDay').value=v.day;$('#workshopCount').value=v.headcount;$('#workshopMinutes').value=v.duration;$('#workshopLang').value=v.language;$('#workshopFree').checked=v.free_budget;$('#workshopUnknown').checked=v.unknown_venue;$('#workshopConfirmed').checked=v.confirmed;
+}
 function reviewMatchesPlan(){
+ if(!workshopMatchesPlan())return false;
  if(!voicePending)return true;
  const planned=run?.events?.[0]?.meta?.critical_review;
  return voiceReviewReady()&&!!planned&&reviewFields.every(el=>planned[el.dataset.review]===el.value);
@@ -119,7 +144,7 @@ transcribeVoice.onclick=async()=>{
   const d=await post('/api/voice/transcribe',{audio:asBase64(await blob.arrayBuffer()),mime:blob.type,language:recordingLanguage,keyterms:hints,consent:true});
   replyLanguage=d.reply_language;recorded=null;
   if(revision!==goalRevision){voiceNote('Your goal changed during transcription. Choose whether to use the new transcript.');const accepted=window.confirm('Replace your edited goal with this transcript?\n\n'+d.transcript);if(!accepted)return}
-  $('#goal').value=d.transcript;goalRevision++;formChanged=true;displayVoiceReview(d);
+  $('#goal').value=d.transcript;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);
   voiceNote(recordingCapped?'Transcript ready. Recording reached its limit; check the ending for missing details.':'Transcript ready. Review or edit it before exploring strategies.');
   $('#goal').focus();
  }catch(e){voiceNote(e.message+' You can still type or edit your goal.')}
@@ -144,9 +169,9 @@ window.addEventListener('pagehide',()=>{if(recorder?.state==='recording')recorde
 function voiceResultChanged(){cachedReply=null;clearAudio();voiceControls();if(autoSpeak.checked&&voiceAvailable)speakCurrent()}
 voiceControls();
 $('#plan').onclick=async()=>{
- if(busy||speechBusy||recorder)return;error('');if(!voiceReviewReady()){error('Confirm every critical-detail category and the voice goal before planning.');(reviewFields.find(el=>!['verified','not_applicable'].includes(el.value))||$('#voiceConfirmed')).focus();return}const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}
+ if(busy||speechBusy||recorder)return;error('');if(!voiceReviewReady()){error('Confirm every critical-detail category and the voice goal before planning.');(reviewFields.find(el=>!['verified','not_applicable'].includes(el.value))||$('#voiceConfirmed')).focus();return}const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}if(!workshopReady()){error('Complete and confirm the reviewed workshop details first.');$('#workshopConfirmed').focus();return}
  const btn=$('#plan');formChanged=true;busy=true;voiceControls();btn.disabled=true;$('#execute').disabled=true;text(btn,'Exploring alternatives…');
- try{run=await post('/api/plan',{goal,mode:mode.value,intent_source:voicePending?'voice':'text',transcript_reviewed:voicePending&&voiceReviewReady(),critical_review:voicePending?reviewStates():undefined});selected=null;renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
+ try{run=await post('/api/plan',{goal,mode:mode.value,intent_source:voicePending?'voice':'text',transcript_reviewed:voicePending&&voiceReviewReady(),critical_review:voicePending?reviewStates():undefined,workshop_review:workshopRecord()});selected=null;renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
  catch(e){error(e.message+(run?' Previous result remains displayed; no new plan was accepted.':''))}finally{busy=false;voiceControls();btn.disabled=false;$('#execute').disabled=false;text(btn,'Explore strategies →')}
 };
 function recommendation(){
@@ -182,7 +207,7 @@ $('#execute').onclick=async()=>{
  catch(e){error(e.message);navigate($('#error'))}
  finally{busy=false;voiceControls();$('#plan').disabled=false;b.disabled=false;text(b,'Approve & create local artifact →')}
 };
-function eventDescription(e){const m=e.meta||{};const option=id=>run.options.find(x=>x.id===id)?.title||"Selected route";switch(e.kind){case "planned":return m.candidates+" candidate strategies · "+(m.critical_review?"Five critical categories reviewed · ":m.transcript_reviewed?"Voice transcript reviewed · ":"")+(m.mode==="demo"?"local demo":m.mode==="prism"?(m.prism_reviewed?"Sarvam planning + Prism review":"Sarvam planning · Prism unavailable"):"Sarvam planning");case "approved": return option(m.action)+" · approval recorded";case "failed":return (m.simulated?"Simulated tool failure":"Tool failed")+" · no verified outcome";case "replanned":return "Alternative: "+option(m.recommended)+" · approval required";case "verified":return m.size+" bytes · artifact hash matched";default:return e.kind}}
+function eventDescription(e){const m=e.meta||{};const option=id=>run.options.find(x=>x.id===id)?.title||"Selected route";switch(e.kind){case "planned":return m.candidates+" candidate strategies · "+(m.critical_review?"Five critical categories reviewed · ":m.transcript_reviewed?"Voice transcript reviewed · ":"")+(m.workshop_review?"Reviewed workshop details · ":"")+(m.mode==="demo"?"local demo":m.mode==="prism"?(m.prism_reviewed?"Sarvam planning + Prism review":"Sarvam planning · Prism unavailable"):"Sarvam planning");case "approved": return option(m.action)+" · approval recorded";case "failed":return (m.simulated?"Simulated tool failure":"Tool failed")+" · no verified outcome";case "replanned":return "Alternative: "+option(m.recommended)+" · approval required";case "verified":return m.size+" bytes · artifact hash matched";default:return e.kind}}
 function renderTrace(){
  show($('#outcome'));text($('#integrity'),run.valid_chain?'CHAIN VERIFIED':'CHECK FAILED');text($('#head'),run.head);$('#auditDownload').href='/api/audit/'+run.id;
  const receipt=$('#receipt');receipt.replaceChildren();
@@ -193,4 +218,4 @@ function renderTrace(){
 }
 fetch('/api/status').then(r=>r.json()).then(s=>{voiceAvailable=!!s.voice_available;text($('#voiceBadge'),voiceAvailable?'OPTIONAL / LIVE':'KEY REQUIRED');voiceControls();if(!s.live_available){mode.options[1].textContent='Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}}).catch(()=>error('Local service unavailable'));
 
-const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d||formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;const meta=d.events?.[0]?.meta;if(meta?.intent_source==='voice'){displayVoiceReview({language:null});text($('#voiceReviewInfo'),'Restored reviewed voice goal. Original audio and word timings are not stored.');if(meta.critical_review){reviewFields.forEach(el=>{el.value=meta.critical_review[el.dataset.review]||''});refreshReview();$('#voiceConfirmed').checked=resolvedReview()}}renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls()}).catch(()=>{});}
+const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d||formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;const meta=d.events?.[0]?.meta;restoreWorkshop(meta?.workshop_review);if(meta?.intent_source==='voice'){displayVoiceReview({language:null});text($('#voiceReviewInfo'),'Restored reviewed voice goal. Original audio and word timings are not stored.');if(meta.critical_review){reviewFields.forEach(el=>{el.value=meta.critical_review[el.dataset.review]||''});refreshReview();$('#voiceConfirmed').checked=resolvedReview()}}renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls()}).catch(()=>{});}

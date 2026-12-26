@@ -805,6 +805,40 @@ class HTTPTests(unittest.TestCase):
                     bad=[dict(rows[0],tool="send_email"),rows[1]]
                     with self.assertRaises(SarvamError):
                         parse_plan_response({"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":bad})}}]})
+    def test_production_structured_workshop_route_actual_dynamic_values(self):
+        from scripts.structured_workshop import UserReviewedWorkshop,demo_workshop
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        from engine import digest,verify_chain
+        facts={"day":"Tuesday","headcount":24,"duration":60,"free_budget":True,"unknown_venue":True,"confirmed":True,"language":"te-IN"}
+        goal="మంగళవారం 24 మందికి 60 నిమిషాల ఉచిత వర్క్‌షాప్ అజెండా. వేదిక ఇంకా ఖరారు కాలేదు."
+        review={k:"verified" for k in ("quantity","time","budget","context","output")}
+        body={"goal":goal,"mode":"live","intent_source":"voice","transcript_reviewed":True,"critical_review":review,"workshop_review":facts}
+        def planner(reviewed,key,goal):
+            self.assertEqual(reviewed,UserReviewedWorkshop.from_request(facts))
+            self.assertIn("మంగళవారం",goal)
+            return demo_workshop(reviewed)
+        with patch.dict("os.environ",{"SARVAM_API_KEY":"fake"}),patch("scripts.structured_workshop.request_workshop",side_effect=planner) as structured,patch("server.sarvam.plan") as generic:
+            for invalid in ({"confirmed":False},{"headcount":True},{"headcount":0},{"duration":0},{"day":"Friday"},{"headcount":15},{"duration":45},{"free_budget":False},{"unknown_venue":False}):
+                with self.subTest(invalid=invalid), self.assertRaises(HTTPError):
+                    self.post("/api/plan",{**body,"workshop_review":{**facts,**invalid}})
+            with self.assertRaises(HTTPError):self.post("/api/plan",{**body,"critical_review":{**review,"budget":"not_applicable"}})
+            structured.assert_not_called();generic.assert_not_called()
+            r=self.post("/api/plan",body)
+            self.assertEqual(r["events"][0]["meta"]["workshop_review"],facts)
+            self.assertIsNone(r["receipt"]);structured.assert_called_once();generic.assert_not_called()
+            agenda=next(a for a in r["options"] if a["tool"]=="markdown")
+            for literal in ("మంగళవారం","24 మంది","60 నిమిషాలు","ఉచితం","వేదిక: ఇంకా ఖరారు కాలేదు"):
+                self.assertIn(literal,agenda["content"])
+            from scripts.agenda_blocks import verify_agenda_minutes
+            self.assertEqual(verify_agenda_minutes(agenda["content"],60)[1]["minutes_sum"],60)
+            with self.assertRaises(HTTPError):self.post("/api/execute",{"run":r["id"],"action":agenda["id"],"approve":False})
+            done=self.post("/api/execute",{"run":r["id"],"action":agenda["id"],"approve":True})
+            self.assertTrue(verify_chain(done["events"],done["head"]))
+            with urlopen(self.base+done["receipt"]["download"]) as f:self.assertEqual(f.read(),agenda["content"].encode())
+        demo=self.post("/api/plan",{**body,"mode":"demo"})
+        self.assertEqual(demo["mode"],"demo");self.assertEqual(demo["events"][0]["meta"]["workshop_review"],facts)
+
     def test_http_audit(self):
         r=self.post("/api/plan",{"goal":"My goal","mode":"demo"});r=self.post("/api/execute",{"run":r["id"],"action":r["options"][0]["id"],"approve":True})
         with urlopen(self.base+"/api/audit/"+r["id"]) as f:a=json.load(f)

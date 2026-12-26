@@ -119,7 +119,7 @@ COUNT_WORDS={"ఒకటి":1,"ఒకరు":1,"ఇద్దరు":2,"రెం
 COUNT_TOKEN=r"(?:\d+|"+"|".join(sorted(COUNT_WORDS,key=len,reverse=True))+r")"
 COUNT_RE=re.compile(r"(?<![\w])("+COUNT_TOKEN+r")\s*"+MODIFIERS+PERSON+r"(?![\w])")
 LABEL_RE=re.compile(r"(?:headcount|participants|attendees|people|పాల్గొనేవారు|మంది సంఖ్య|విద్యార్థుల సంఖ్య|प्रतिभागी|लोगों की संख्या|छात्रों की संख्या|विद्यार्थियों की संख्या)\s*[:=]\s*("+COUNT_TOKEN+r")(?![\w])")
-def explicit_count_conflicts(text,lang):
+def explicit_count_conflicts(text,lang,expected=15):
     text=normalize(text).replace("**","").replace("__","").replace("`","")
     # A small group inside a workshop is not the total attendance. Strip
     # only explicit subgroup phrases, never the labeled total headcount.
@@ -127,10 +127,10 @@ def explicit_count_conflicts(text,lang):
     text=re.sub(COUNT_TOKEN+r"\s*"+PERSON+r"\s*के\s*(?:समूह|ग्रुप|टीम)","",text)
     text=re.sub(COUNT_TOKEN+r"\s*"+PERSON+r"\s*(?:(?:చొప్పున\s+)?(?:బృందాలు|బృందాలుగా|గ్రూపులు|గ్రూపులుగా)|తో కూడిన బృందాలు)","",text)
     for token in [*COUNT_RE.findall(text),*LABEL_RE.findall(text)]:
-        if (int(token) if token.isdecimal() else COUNT_WORDS[token])!=15:return True
+        if (int(token) if token.isdecimal() else COUNT_WORDS[token])!=expected:return True
     # Negations and ranges must not become the confirmed exact headcount.
-    return bool(re.search(r"(?:not\s+|instead of\s+|लगभग\s+|करीब\s+|कम से कम\s+|about\s+|at least\s+|up to\s+|సుమారు\s+|దాదాపు\s+|కనీసం\s+)(?:15|fifteen|पंद्रह|पन्द्रह|పదిహేను)\s*"+MODIFIERS+PERSON,text)
-                or re.search(r"(?:15|fifteen|पंद्रह|पन्द्रह|పదిహేను)\s*"+MODIFIERS+PERSON+r"\s*(?:नहीं|के बजाय|కాదు|బదులు)",text)
+    return bool(re.search(r"(?:not\s+|instead of\s+|लगभग\s+|करीब\s+|कम से कम\s+|about\s+|at least\s+|up to\s+|సుమారు\s+|దాదాపు\s+|కనీసం\s+)"+COUNT_TOKEN+r"\s*"+MODIFIERS+PERSON,text)
+                or re.search(COUNT_TOKEN+r"\s*"+MODIFIERS+PERSON+r"\s*(?:नहीं|के बजाय|కాదు|బదులు)",text)
                 or re.search(r"\d+\s*[-–—/]\s*\d+\s*"+MODIFIERS+PERSON,text))
 
 def fixture_constraint_conflicts(text,lang):
