@@ -1,0 +1,25 @@
+name: Hindi structured workshop (one approved 105B request)
+on:
+  push:
+    branches: [day2-hindi-structured-once-3cbf7e9]
+permissions:
+  contents: read
+concurrency:
+  group: karya-hindi-structured-once-3cbf7e9
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Offline regression preflight
+        run: python3 -m unittest discover -s tests -q
+      - name: Single approved Hindi structured 105B request
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          KARYA_APPROVE_HINDI_STRUCTURED_ONCE: "yes"
+        run: python3 -m scripts.hindi_structured_validation
