@@ -1,0 +1,23 @@
+name: KARYA single approved 105B strict-schema validation
+on:
+  push:
+    branches: [day2-105b-strict-simple-once-b079141]
+permissions:
+  contents: read
+concurrency:
+  group: karya-strict-simple-once-b079141
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: One approved synthetic 105B validation; no retries
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          KARYA_ALLOW_SINGLE_LIVE_VALIDATION: "yes"
+        run: python3 -m scripts.plan_live_validation
