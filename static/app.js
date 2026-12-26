@@ -137,21 +137,32 @@ $('#plan').onclick=async()=>{
  try{run=await post('/api/plan',{goal,mode:mode.value,intent_source:voicePending?'voice':'text',transcript_reviewed:voicePending&&voiceReviewReady(),critical_review:voicePending?reviewStates():undefined});selected=null;renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
  catch(e){error(e.message+(run?' Previous result remains displayed; no new plan was accepted.':''))}finally{busy=false;voiceControls();btn.disabled=false;$('#execute').disabled=false;text(btn,'Explore strategies →')}
 };
+function recommendation(){
+ if(run.receipt)return null;
+ const available=run.options.filter(o=>!run.attempted.includes(o.id));
+ const latest=run.events.at(-1);
+ return available.find(o=>latest?.kind==='replanned'&&o.id===latest.meta.recommended)||available[0]||null;
+}
 function renderOptions(){
  const root=$('#cards');root.replaceChildren();text($('#reviewWarning'),run.warning||'');show($('#reviewWarning'),!!run.warning);
+ const recommended=recommendation();
+ text($('#strategyReason'),run.receipt?'Run finished. Start a new plan for additional work.':recommended?(run.attempted.length?'The execution ledger recommends a remaining route. Review it as a separate deliverable; it may only partly address your goal.':'The recommended route has the highest ranked two-step utility, which weighs estimated benefit, time, risk and possible recovery. Review the actual deliverable before approving.'):'No routes remain. Start a new plan.');
  run.options.forEach((o,i)=>{
-  const card=node('button','option');card.type='button';card.setAttribute('aria-pressed',selected===o.id?'true':'false');card.disabled=run.attempted.includes(o.id)||!!run.receipt;
-  const route=node('div','route-label',i===0?'01 / RECOMMENDED ROUTE':String(i+1).padStart(2,'0')+' / ALTERNATE ROUTE');card.append(route);const top=node('div','option-top');top.append(node('span','',o.title),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);
+  const attempted=run.attempted.includes(o.id),verified=!!run.receipt&&run.events.some(e=>e.kind==='verified'&&e.meta.action===o.id);
+  const current=recommended?.id===o.id;
+  const card=node('button','option'+(current?' is-recommended':''));card.type='button';card.setAttribute('aria-pressed',selected===o.id?'true':'false');card.disabled=attempted||!!run.receipt;
+  const label=verified?'VERIFIED ROUTE':attempted?'ATTEMPTED ROUTE':run.receipt?'RUN COMPLETE':current?(run.attempted.length?'RECOMMENDED RECOVERY':'RECOMMENDED ROUTE'):'ALTERNATE ROUTE';
+  const route=node('div','route-label',String(i+1).padStart(2,'0')+' / '+label);card.append(route);const top=node('div','option-top');top.append(node('span','',o.title),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);
   const metrics=node('div','metrics');[['Estimated success',Math.round(o.probability*100)+'%'],['Time',o.minutes+' min'],['Risk',Math.round(o.risk*100)+'%']].forEach(([k,v])=>{const m=node('div');m.append(node('strong','',v),node('span','',k));metrics.append(m)});card.append(metrics);
   const bar=node('div','bar');const fill=node('span');fill.style.width=Math.round(o.probability*100)+'%';bar.append(fill);card.append(bar);
-  const fallback=run.options.find(x=>x.id===o.fallback_id);
+  const fallback=!card.disabled&&run.options.find(x=>x.id===o.fallback_id&&!run.attempted.includes(x.id));
   if(o.prism){card.append(node('div','subline','Prism goal fit '+Math.round(o.prism.goal_fit*100)+'% · Missing-context opinion '+Math.round(o.prism.needs_context*100)+'%'));}
   if(o.stress_scenarios){card.append(node('div','subline','Sensitivity: '+o.stress_wins+'/'+o.stress_scenarios+' top-ranked scenarios · Worst-case tested utility '+o.worst_stress_utility.toFixed(2)));}
-  card.append(node('div','subline',(i===0?'Recommended · ':'')+(run.attempted.includes(o.id)?'Attempted · ':'')+'Immediate '+o.immediate_utility.toFixed(2)+(fallback?' · Fallback: '+fallback.title:'')));
+  card.append(node('div','subline',(current?'Recommended · ':'')+(verified?'Verified · ':attempted?'Attempted · ':'')+'Immediate '+o.immediate_utility.toFixed(2)+(fallback?' · Fallback: '+fallback.title:'')));
   card.onclick=()=>choose(o);root.append(card);
  });
 }
-function choose(o){if(busy||speechBusy||!reviewMatchesPlan()||$('#goal').value.trim()!==run?.goal){error('Review the current goal and explore strategies before approving a route.');return}selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
+function choose(o){if(run?.receipt||run?.attempted.includes(o.id))return;if(busy||speechBusy||!reviewMatchesPlan()||$('#goal').value.trim()!==run?.goal){error('Review the current goal and explore strategies before approving a route.');return}selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
 $('#execute').onclick=async()=>{
  if(busy||speechBusy||recorder||selected===null||!run)return;if(!reviewMatchesPlan()||$('#goal').value.trim()!==run.goal){error('The current goal changed. Review it and explore strategies again.');return}const b=$('#execute');busy=true;voiceControls();$('#plan').disabled=true;error('');b.disabled=true;text(b,'Executing…');
  try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();stage(run.receipt?4:2);navigate($('#outcome'));voiceResultChanged()}
@@ -162,7 +173,7 @@ function eventDescription(e){const m=e.meta||{};const option=id=>run.options.fin
 function renderTrace(){
  show($('#outcome'));text($('#integrity'),run.valid_chain?'CHAIN VERIFIED':'CHECK FAILED');text($('#head'),run.head);$('#auditDownload').href='/api/audit/'+run.id;
  const receipt=$('#receipt');receipt.replaceChildren();
- if(run.receipt){const d=node('div','success');d.append(node('strong','','Verified local artifact'),node('p','',run.receipt.verification+' · '+run.receipt.bytes+' bytes'));const a=node('a','','Download artifact ↓');a.href=run.receipt.download;d.append(a,node('p','tiny','SHA-256: '+run.receipt.sha256));receipt.append(d)}
+ if(run.receipt){const d=node('div','success');d.append(node('strong','','Verified local artifact'),node('p','',run.receipt.verification+' · '+run.receipt.bytes+' bytes'));const a=node('a','','Download artifact ↓');a.href=run.receipt.download;d.append(a,node('p','tiny','SHA-256: '+run.receipt.sha256));if(run.events.some(e=>e.kind==='failed'))d.append(node('p','muted','Recovery artifact only. The failed route produced no verified result; check whether this file meets the original goal.'));receipt.append(d)}
  else {const last=run.events.at(-1),rec=last.kind==='replanned'?run.options.find(o=>o.id===last.meta.recommended):null;receipt.append(node('p','warning',rec?'Action failed. Recommended recovery: '+rec.title+'. Review and approve a remaining route.':'No verified artifact produced.'))}
  const trace=$('#trace');trace.replaceChildren();
  run.events.forEach(e=>{const li=node('li','event');li.append(node('b','',String(e.seq).padStart(2,'0')+' · '+e.kind.toUpperCase()),node('span','',eventDescription(e)));trace.append(li)});

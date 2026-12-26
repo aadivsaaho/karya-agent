@@ -165,6 +165,37 @@ class HTTPTests(unittest.TestCase):
         r=self.post("/api/plan",{"goal":"My goal","mode":"demo"})
         a=r["options"][0]["id"];r=self.post("/api/execute",{"run":r["id"],"action":a,"approve":True})
         with urlopen(self.base+r["receipt"]["download"]) as f:self.assertIn(b"My goal",f.read())
+    def test_downloaded_english_workshop_and_recovery(self):
+        import re
+        from engine import digest
+        with patch("server.sarvam.plan",side_effect=AssertionError("No live calls")), patch("server.sarvam.critique",side_effect=AssertionError("No live calls")):
+            first=self.post("/api/plan",{"goal":ENGLISH_WORKSHOP_GOAL,"mode":"demo"})
+            agenda=first["options"][0]
+            self.assertEqual(agenda["title"],"45-minute workshop agenda")
+            result=self.post("/api/execute",{"run":first["id"],"action":agenda["id"],"approve":True})
+            with urlopen(self.base+result["receipt"]["download"]) as f: data=f.read()
+            text=data.decode("utf-8")
+            lengths=[int(n) for n in re.findall(r"^- (\d+) minutes:",text,re.M)]
+            self.assertEqual(lengths,[5,10,20,10])
+            self.assertEqual(sum(lengths),45)
+            for expected in ("Saturday | 15 beginners | Free","Venue: not confirmed.","Total: 45 minutes."):
+                self.assertIn(expected,text)
+            self.assertEqual(digest(data),result["receipt"]["sha256"])
+            self.assertTrue(verify_chain(result["events"],result["head"]))
+            second=self.post("/api/plan",{"goal":ENGLISH_WORKSHOP_GOAL,"mode":"demo"})
+            agenda=next(o for o in second["options"] if o["tool"]=="markdown")
+            failed=self.post("/api/execute",{"run":second["id"],"action":agenda["id"],"approve":True,"fail_demo":True})
+            self.assertIsNone(failed["receipt"])
+            recovery=failed["events"][-1]["meta"]["recommended"]
+            self.assertEqual(next(o["title"] for o in failed["options"] if o["id"]==recovery),"Workshop readiness checklist")
+            with self.assertRaises(HTTPError):
+                self.post("/api/execute",{"run":second["id"],"action":recovery,"approve":False})
+            done=self.post("/api/execute",{"run":second["id"],"action":recovery,"approve":True})
+            with urlopen(self.base+done["receipt"]["download"]) as f: checklist=f.read()
+            self.assertIn(b"# Workshop readiness checklist",checklist)
+            self.assertNotIn(b"# Coding club: beginner workshop agenda",checklist)
+            self.assertEqual(digest(checklist),done["receipt"]["sha256"])
+            self.assertTrue(verify_chain(done["events"],done["head"]))
     def test_prism_mode_success_and_fallback(self):
         actions=demo_candidates("test"); scores={a.id:{"goal_fit":.7,"needs_context":.1} for a in actions}
         with patch.dict("os.environ",{"SARVAM_API_KEY":"fake"}), patch("server.sarvam.plan",return_value=actions), patch("server.sarvam.critique",return_value=scores):
