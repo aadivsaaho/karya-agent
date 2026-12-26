@@ -123,6 +123,18 @@ class ApiTests(unittest.TestCase):
         for data,category in cases:
             with self.subTest(category=category), self.assertRaisesRegex(SarvamError,category):
                 parse_plan_response(data)
+    def test_reject_placeholder_and_duplicate_live_drafts(self):
+        from dataclasses import asdict
+        valid=[{k:v for k,v in asdict(x).items() if k!="id"} for x in demo_candidates(ENGLISH_WORKSHOP_GOAL)[:2]]
+        def envelope(rows):
+            return {"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":rows},ensure_ascii=False)}}]}
+        observed=[{"title":"...","tool":"markdown","content":"...","p":.01,"benefit":0,"minutes":1,"risk":0,"caveat":"..."}]*2
+        for rows in (observed,[dict(valid[0],content="…"),valid[1]],[dict(valid[0],title="TBD"),valid[1]],[dict(valid[0],content=valid[1]["content"]),valid[1]],[dict(valid[0],title=valid[1]["title"]),valid[1]]):
+            with self.subTest(rows=rows), self.assertRaisesRegex(SarvamError,"placeholder or duplicate"):
+                parse_plan_response(envelope(rows))
+        self.assertEqual(len(parse_plan_response(envelope(valid))),2)
+        te=[{k:v for k,v in asdict(a).items() if k!="id"} for a in demo_candidates(TELUGU_WORKSHOP_GOAL)[:2]]
+        self.assertEqual(len(parse_plan_response(envelope(te))),2)
     def test_prism_mock_valid(self):
         actions=demo_candidates("test"); answers={k+a.id:{"type":"noul","noul":.72} for k in ("fit_","review_") for a in actions}
         class Fake:
@@ -196,6 +208,18 @@ class HTTPTests(unittest.TestCase):
             self.assertNotIn(b"# Coding club: beginner workshop agenda",checklist)
             self.assertEqual(digest(checklist),done["receipt"]["sha256"])
             self.assertTrue(verify_chain(done["events"],done["head"]))
+    def test_live_placeholder_never_becomes_approved_run(self):
+        from unittest.mock import patch
+        observed=[{"title":"...","tool":"markdown","content":"...","p":.01,"benefit":0,"minutes":1,"risk":0,"caveat":"..."}]*2
+        def invalid_plan(goal,key):
+            return parse_plan_response({"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":observed})}}]})
+        with patch.dict("os.environ",{"SARVAM_API_KEY":"fixture"}), patch("server.sarvam.plan",side_effect=invalid_plan) as model:
+            with self.assertRaises(HTTPError) as err:self.post("/api/plan",{"goal":"fictional study session","mode":"live"})
+            self.assertEqual(err.exception.code,502)
+            self.assertIn(b"placeholder or duplicate",err.exception.read())
+            self.assertEqual(model.call_count,1)
+        with self.s.store.connect() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM runs").fetchone()[0],0)
     def test_prism_mode_success_and_fallback(self):
         actions=demo_candidates("test"); scores={a.id:{"goal_fit":.7,"needs_context":.1} for a in actions}
         with patch.dict("os.environ",{"SARVAM_API_KEY":"fake"}), patch("server.sarvam.plan",return_value=actions), patch("server.sarvam.critique",return_value=scores):
