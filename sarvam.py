@@ -1,5 +1,6 @@
 """Minimal Sarvam V2 adapter. No retry or secret logging."""
 import json
+import unicodedata
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from engine import validate_candidates
@@ -28,15 +29,22 @@ class SarvamError(Exception): pass
 
 _PLACEHOLDER_ONLY={"todo","tbd","na","none","null","placeholder","example","sample","title","content","draft","fillin","loremipsum"}
 def meaningful_text(value):
-    # Keep Unicode letters/numbers (including Indic scripts); strip punctuation and whitespace.
-    # This detects obvious placeholders, not factual correctness or inferred intent.
-    normalized="".join(c.casefold() for c in value if c.isalnum())
-    return normalized if normalized and normalized not in _PLACEHOLDER_ONLY else None
+    # Only detect trivial whole-field placeholders here. This key is NOT used
+    # for duplicate comparison because stripping Indic vowel signs is lossy.
+    token="".join(c.casefold() for c in value if c.isalnum())
+    return bool(token and token not in _PLACEHOLDER_ONLY)
+
+def duplicate_key(value):
+    # Canonical Unicode normalization preserves the signs and marks that
+    # distinguish valid words in Hindi, Telugu and other Indic scripts.
+    normalized=unicodedata.normalize("NFC",value.casefold())
+    return " ".join(normalized.split())
 
 def reject_empty_or_duplicate_drafts(actions):
-    titles=[meaningful_text(a.title) for a in actions]
-    contents=[meaningful_text(a.content) for a in actions]
-    if not all(titles) or not all(contents) or len(set(titles))!=len(titles) or len(set(contents))!=len(contents):
+    titles=[duplicate_key(a.title) for a in actions]
+    contents=[duplicate_key(a.content) for a in actions]
+    if (not all(meaningful_text(a.title) and meaningful_text(a.content) for a in actions)
+            or len(set(titles))!=len(titles) or len(set(contents))!=len(contents)):
         raise SarvamError("Sarvam returned placeholder or duplicate drafts. No action executed; revise the goal or try later.")
     return actions
 

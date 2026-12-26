@@ -135,6 +135,21 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(len(parse_plan_response(envelope(valid))),2)
         te=[{k:v for k,v in asdict(a).items() if k!="id"} for a in demo_candidates(TELUGU_WORKSHOP_GOAL)[:2]]
         self.assertEqual(len(parse_plan_response(envelope(te))),2)
+    def test_live_duplicate_check_preserves_indic_vowel_signs(self):
+        from dataclasses import asdict
+        rows=[{k:v for k,v in asdict(a).items() if k!="id"} for a in demo_candidates(ENGLISH_WORKSHOP_GOAL)[:2]]
+        def envelope(values):
+            return {"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":values},ensure_ascii=False)}}]}
+        hindi=[dict(rows[0],title="दिन",content="दिन"),dict(rows[1],title="दीन",content="दीन")]
+        self.assertEqual(len(parse_plan_response(envelope(hindi))),2)
+        telugu=[dict(rows[0],title="కల",content="కల"),dict(rows[1],title="కాల",content="కాల")]
+        self.assertEqual(len(parse_plan_response(envelope(telugu))),2)
+        equiv=[dict(rows[0],title="Café"),dict(rows[1],title="Cafe\u0301")]
+        with self.assertRaisesRegex(SarvamError,"duplicate"):
+            parse_plan_response(envelope(equiv))
+        for placeholder in ("...", "…", "T.B.D.", " N/A "):
+            with self.subTest(placeholder=placeholder), self.assertRaisesRegex(SarvamError,"placeholder"):
+                parse_plan_response(envelope([dict(rows[0],content=placeholder),rows[1]]))
     def test_prism_mock_valid(self):
         actions=demo_candidates("test"); answers={k+a.id:{"type":"noul","noul":.72} for k in ("fit_","review_") for a in actions}
         class Fake:
