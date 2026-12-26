@@ -1,0 +1,31 @@
+name: KARYA actual browser recording zero credits
+on:
+  push:
+    branches: [day2-demo-recording-once-f9107720]
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Browser recording dependencies
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Record actual zero-credit browser workflow
+        run: |
+          PYTHONPATH=. python3 scripts/demo_recording.py
+          ffmpeg -hide_banner -loglevel error -i /tmp/karya-demo-proof/karya-browser.webm -an -c:v libx264 -preset slow -crf 29 -r 18 -pix_fmt yuv420p -movflags +faststart /tmp/karya-demo-proof/browser.mp4
+          python3 - <<'PY'
+          import base64,hashlib,pathlib
+          raw=pathlib.Path('/tmp/karya-demo-proof/browser.mp4').read_bytes()
+          print('KARYA_DEMO_BYTES='+str(len(raw))+' SHA256='+hashlib.sha256(raw).hexdigest())
+          encoded=base64.b64encode(raw).decode()
+          for i in range(0,len(encoded),6000):
+              print('KARYA_DEMO_CHUNK='+str(i//6000)+':'+encoded[i:i+6000])
+          PY
