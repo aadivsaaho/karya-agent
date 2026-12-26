@@ -157,7 +157,7 @@ def reject_empty_or_duplicate_drafts(actions):
     return actions
 
 
-def parse_plan_response(data):
+def parse_structured_payload(data):
     diagnostics=response_diagnostics(data)
     def fail(message,category):
         return SarvamError(message+" No action executed.",category,diagnostics)
@@ -186,6 +186,12 @@ def parse_plan_response(data):
         payload=strict_loads(content)
     except (ValueError,TypeError,RecursionError):
         raise fail("Sarvam planning content was not valid JSON.","invalid_json") from None
+    return payload,diagnostics
+
+def parse_plan_response(data):
+    payload,diagnostics=parse_structured_payload(data)
+    def fail(message,category):
+        return SarvamError(message+" No action executed.",category,diagnostics)
     issues=plan_shape_issues(payload)
     if issues:
         diagnostics["shape_issues"]=issues
@@ -214,23 +220,26 @@ def provider_http_error(e,service="Sarvam"):
     if service!="Sarvam": diag["service"]=service
     return SarvamError(msg+". No automatic retry.","http_error",diag)
 
-def plan(goal,key,open_fn=urlopen):
+def structured_request(goal,key,system_prompt,response_format,parser,open_fn=urlopen):
     if not key: raise SarvamError("Missing SARVAM_API_KEY. Choose local demo or configure the key on your server.","missing_key")
-    body={"model":"sarvam-105b","messages":[{"role":"system","content":SCHEMA},{"role":"user","content":goal}],
-          "response_format":PLAN_FORMAT,"reasoning_effort":"none","temperature":.2,"max_tokens":2200,"stream":False}
+    body={"model":"sarvam-105b","messages":[{"role":"system","content":system_prompt},{"role":"user","content":goal}],
+          "response_format":response_format,"reasoning_effort":"none","temperature":.2,"max_tokens":2200,"stream":False}
     req=Request(ENDPOINT,data=json.dumps(body,ensure_ascii=False).encode(),headers={"api-subscription-key":key,"Content-Type":"application/json"},method="POST")
     try:
         with open_fn(req,timeout=35) as response:
             raw=response.read(128001)
         if len(raw)>128000: raise SarvamError("Sarvam planning response exceeded the local limit. No action executed.","oversized_response")
         data=strict_loads(raw)
-        return parse_plan_response(data)
+        return parser(data)
     except HTTPError as e:
         raise provider_http_error(e) from None
     except (URLError,TimeoutError,OSError):
         raise SarvamError("Sarvam unavailable or timed out. No automatic retry.","transport_error") from None
     except (ValueError,KeyError,TypeError,IndexError,RecursionError):
         raise SarvamError("Sarvam planning returned an invalid JSON envelope. No action executed.","invalid_envelope") from None
+
+def plan(goal,key,open_fn=urlopen):
+    return structured_request(goal,key,SCHEMA,PLAN_FORMAT,parse_plan_response,open_fn)
 
 PRISM_ENDPOINT="https://api.sarvam.ai/v2/systemone"
 def critique(goal, actions, key, open_fn=urlopen):

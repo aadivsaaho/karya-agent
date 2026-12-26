@@ -104,6 +104,10 @@ COUNT_RE=re.compile(r"(?<![\w])("+COUNT_TOKEN+r")\s*"+MODIFIERS+PERSON+r"(?![\w]
 LABEL_RE=re.compile(r"(?:headcount|participants|attendees|people|प्रतिभागी|लोगों की संख्या|छात्रों की संख्या|विद्यार्थियों की संख्या)\s*[:=]\s*("+COUNT_TOKEN+r")(?![\w])")
 def explicit_count_conflicts(text,lang):
     text=normalize(text).replace("**","").replace("__","").replace("`","")
+    # A small group inside a workshop is not the total attendance. Strip
+    # only explicit subgroup phrases, never the labeled total headcount.
+    text=re.sub(r"\b(?:groups|teams|pairs)\s+of\s+"+COUNT_TOKEN+r"\s*"+PERSON+r"(?![\w])","",text)
+    text=re.sub(COUNT_TOKEN+r"\s*"+PERSON+r"\s*के\s*(?:समूह|ग्रुप|टीम)","",text)
     for token in [*COUNT_RE.findall(text),*LABEL_RE.findall(text)]:
         if (int(token) if token.isdecimal() else COUNT_WORDS[token])!=15:return True
     # Negations and ranges must not become the confirmed exact headcount.

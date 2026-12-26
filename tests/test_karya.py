@@ -230,6 +230,57 @@ class EngineTests(unittest.TestCase):
                 run("fake",planner)
             planner.assert_called_once()
 
+    def test_structured_reviewed_workshop_one_call_and_approval(self):
+        from dataclasses import replace
+        from io import BytesIO
+        from unittest.mock import Mock
+        from scripts.structured_workshop import ReviewedWorkshop,FORMAT,compose,request_workshop
+        from scripts.hindi_structured_validation import run
+        from scripts.voice_goal_validation import PROFILES,fact_issues,explicit_count_conflicts
+        import copy
+        score={"p":.8,"benefit":.9,"minutes":3,"risk":.1}
+        hi={"agenda":[{"activity":"लक्ष्य और परिचय","minutes":10},{"activity":"उदाहरण और 3 लोगों के समूह में अभ्यास","minutes":25},{"activity":"सवाल और अगले कदम","minutes":10}],"checklist":["उदाहरण तैयार करें","सामग्री की सूची बनाएं","जगह की पुष्टि करें"],"agenda_scores":score,"checklist_scores":score}
+        en={**hi,"agenda":[{"activity":"Introductions and goals","minutes":10},{"activity":"Practice in groups of 3 people","minutes":25},{"activity":"Questions and wrap-up","minutes":10}],"checklist":["Prepare examples","List materials","Confirm venue"]}
+        for lang,payload in (("hi-IN",hi),("en-IN",en)):
+            rec=ReviewedWorkshop.from_synthetic_transcript(PROFILES[lang]["script"],lang)
+            actions,timing=compose(payload,rec)
+            self.assertEqual(timing,{"blocks":3,"minutes_sum":45})
+            self.assertEqual(fact_issues(actions[0].content,lang),[])
+            self.assertIn(rec.header(),actions[0].content);self.assertIn(rec.header(),actions[1].content)
+            for row in payload["agenda"]:self.assertIn(row["activity"],actions[0].content)
+            for item in payload["checklist"]:self.assertIn(item,actions[1].content)
+            with self.assertRaises(ValueError):compose(payload,replace(rec,confirmed=False))
+            if lang=="hi-IN":
+                self.assertFalse(explicit_count_conflicts("प्रतिभागी: 15 लोग। अभ्यास: 3 लोगों के समूह।",lang))
+                self.assertTrue(explicit_count_conflicts("प्रतिभागी: 12 लोग। अभ्यास: 3 लोगों के समूह।",lang))
+            else:
+                self.assertFalse(explicit_count_conflicts("Participants: 15 people; practice in groups of 3 people",lang))
+                self.assertTrue(explicit_count_conflicts("Participants: 12 people; practice in groups of 3 people",lang))
+            for invalid in (True,0,-1,1.5,"25",26):
+                bad=copy.deepcopy(payload);bad["agenda"][1]["minutes"]=invalid
+                with self.assertRaises(ValueError):compose(bad,rec)
+            for invalid in ("TBD","activity 1","गतिविधि 1","Friday" if lang=="en-IN" else "रविवार","20 people" if lang=="en-IN" else "20 लोग","fee ₹100" if lang=="en-IN" else "प्रवेश शुल्क ₹100","venue confirmed" if lang=="en-IN" else "जगह तय है","15 minutes" if lang=="en-IN" else "15 मिनट"):
+                bad=copy.deepcopy(payload);bad["agenda"][0]["activity"]=invalid
+                with self.assertRaises(ValueError):compose(bad,rec)
+            bad=copy.deepcopy(payload);bad["checklist"][1]=bad["checklist"][0]
+            with self.assertRaises(ValueError):compose(bad,rec)
+            bad=copy.deepcopy(payload);bad["agenda"][0]["unexpected"]=1
+            with self.assertRaises(ValueError):compose(bad,rec)
+            def transport(req,timeout):
+                body=json.loads(req.data)
+                self.assertEqual(body["response_format"],FORMAT)
+                self.assertEqual(body["reasoning_effort"],"none")
+                self.assertEqual(body["max_tokens"],2200)
+                self.assertFalse(body["stream"])
+                envelope={"choices":[{"finish_reason":"stop","message":{"content":json.dumps(payload,ensure_ascii=False)}}]}
+                return BytesIO(json.dumps(envelope).encode())
+            mock=Mock(side_effect=transport)
+            fetched,meta=request_workshop(rec,"fake",mock)
+            self.assertEqual(fetched,actions);self.assertEqual(meta,timing);mock.assert_called_once()
+        rec=ReviewedWorkshop.from_synthetic_transcript(PROFILES["hi-IN"]["script"],"hi-IN")
+        planner=Mock(return_value=compose(hi,rec))
+        run("fake",planner);planner.assert_called_once()
+
     def test_invalid_tools(self):
         with self.assertRaises(ValueError):validate_candidates({"candidates":[{"tool":"shell"},{"tool":"markdown"}]})
     def test_out_of_range(self):
