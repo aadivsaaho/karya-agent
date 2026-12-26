@@ -1,0 +1,29 @@
+name: KARYA checkpoint 2 one-call recording
+on:
+  push:
+    branches: [checkpoint2-live-recording-20261226]
+    paths: ['.github/workflows/checkpoint2-record.yml','scripts/checkpoint2_record.py']
+permissions:
+  contents: read
+concurrency:
+  group: karya-checkpoint2-one-call
+  cancel-in-progress: false
+jobs:
+  record:
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/checkpoint2-live-recording-20261226'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare real Chromium
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
+      - name: One real 105B request and browser recording
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          KARYA_MAX_CALLS_PER_DAY: "1"
+          KARYA_MAX_VOICE_CALLS_PER_DAY: "1"
+        run: PYTHONPATH=. python3 scripts/checkpoint2_record.py
