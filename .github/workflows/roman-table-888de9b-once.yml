@@ -1,0 +1,28 @@
+name: KARYA corrected Roman Telugu table audit
+on:
+  push:
+    branches: [audit-roman-table-888de9b-once]
+    paths:
+      - '.github/workflows/roman-table-888de9b-once.yml'
+permissions:
+  contents: read
+concurrency:
+  group: karya-live-smoke
+  cancel-in-progress: false
+jobs:
+  roman_table:
+    if: github.event.head_commit.message == 'Run one corrected Roman Telugu table check 888de9b'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact previously green corrected candidate
+        run: test "$(git rev-parse HEAD^)" = 888de9b2804ebc305b9d0fdba474ade4e6945795
+      - name: One corrected 105B check, no retries
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          KARYA_ALLOW_ROMAN_TABLE_LIVE: "yes"
+        run: PYTHONPATH=. python3 scripts/roman_table_live_validation.py
