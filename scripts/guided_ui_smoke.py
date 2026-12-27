@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory() as root:
             failures=[];page.on('pageerror',lambda e:failures.append(str(e)))
             def hosted_html(route):
                 resp=route.fetch()
-                route.fulfill(response=resp,body=resp.text().replace('<option value="prism">','<option selected value="prism">'))
+                route.fulfill(response=resp,body=resp.text().replace('<option value="prism">','<option selected value="prism">').replace('<main>','<main><aside class="public-notice"><strong>Internal quota</strong><p id="limitedQuota">Remaining</p></aside>'))
             page.route(base+"/",hosted_html)
             page.route(base+"/api/status",lambda route:route.fulfill(json={'public_demo':True,'limited_live':True,'live_available':True,'voice_available':False,'transliteration_available':False,'remaining':{'saaras':2,'105b':2,'prism':2,'bulbul':2,'translit':2,'research':2},'max_options':4}))
             plan_modes=[];execute_attempts=[]
@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as root:
             page.route(base+"/api/plan",plan_fault)
             page.route(base+"/api/execute",execute_fault)
             page.goto(base)
-            expect(page.locator('#providerBrand')).to_have_text('Powered by Sarvam AI. INDIA');page.locator('#introLang').select_option('hi');expect(page.locator('#introScript')).to_be_enabled();expect(page.locator('#introScript')).to_have_value('roman')
+            expect(page.locator('#providerBrand')).to_have_text('Powered by Sarvam AI. INDIA');expect(page.locator('.public-notice')).to_be_hidden();page.locator('#introLang').select_option('hi');expect(page.locator('#introScript')).to_be_enabled();expect(page.locator('#introScript')).to_have_value('roman')
             page.locator('#introScript').select_option('native');expect(page.locator('#aboutKaryaTitle')).to_contain_text('कार्य')
             page.locator('#introLang').select_option('en');expect(page.locator('#introScript')).to_be_disabled()
             page.locator('.hero-cta').click()
