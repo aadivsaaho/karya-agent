@@ -189,3 +189,5 @@ body:not(.expert) #voiceTask:disabled,body:not(.expert) #typeTask:disabled{opaci
 body[data-input-source="voice"]:not(.expert) #voiceTask{background:var(--accent);color:#211b10;border-color:var(--accent);opacity:1}body[data-input-source="voice"]:not(.expert) #typeTask{background:#242118;color:#d6c7a1;border:1px solid #665b42;box-shadow:none}body[data-input-source="text"]:not(.expert) #typeTask{background:var(--accent);color:#211b10;opacity:1}
 
 .language-retry{display:flex;gap:7px;flex-wrap:wrap}.language-retry .text-button{font-size:12px;min-height:40px}body:not(.expert) #intent:has(#recordVoice.recording) #voiceReview{display:none!important}
+
+.user-error{color:#ffd18a;background:#2a2115;border:1px solid #665027;border-radius:9px;padding:10px 12px;font-size:13px;line-height:1.45;margin:12px 0}.user-error[hidden],#fallbackDemo[hidden]{display:none!important}#fallbackDemo{margin-top:6px;min-height:42px}
