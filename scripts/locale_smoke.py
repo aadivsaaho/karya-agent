@@ -44,6 +44,9 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     expect(page.locator('#execute')).to_have_text(needle);page.locator('#execute').click()
                     expect(page.locator('#outcome')).to_be_visible();expect(page.locator('#outcome h2')).to_have_text(needle)
                     expect(page.locator('#newTask')).not_to_have_text('Start another task')
+                    page.locator('#coachBlocker').select_option('information')
+                    expect(page.locator('#coachRecovery')).to_be_visible();expect(page.locator('#coachRecovery')).to_have_text(needle)
+                    expect(page.locator('#coachRecovery')).not_to_contain_text('Identify one missing fact')
                     page.locator('#newTask').click()
                     expect(page.locator('#typeTask')).to_have_text(needle)
                     page.locator('#introLang').select_option('en');expect(page.locator('#typeTask')).to_have_text('Type your task')
@@ -73,6 +76,18 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'table created page overflow'
                     page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible()
                     expect(page.locator('.final-document table')).to_be_visible()
+                    actual_action=base_row['content'].rsplit('First action: ',1)[1]
+                    for blocker in ('time','information','overwhelm','resources','other'):
+                        page.locator('#coachBlocker').select_option(blocker)
+                        original=page.locator('#coachRecovery').inner_text()
+                        assert actual_action in original
+                        for lang,script,needle in [('te','native',re.compile('[\u0c00-\u0c7f]')),('hi','native',re.compile('[\u0900-\u097f]')),('te','roman',re.compile('^[^\u0c00-\u0c7f\u0900-\u097f]+$')),('hi','roman',re.compile('^[^\u0c00-\u0c7f\u0900-\u097f]+$'))]:
+                            page.locator('#introLang').select_option(lang);page.locator('#introScript').select_option(script)
+                            expect(page.locator('#coachRecovery')).to_have_text(needle)
+                            expect(page.locator('#coachRecovery')).not_to_have_text(original)
+                            expect(page.locator('#coachRecovery')).to_contain_text(actual_action)
+                        page.locator('#introLang').select_option('en');expect(page.locator('#coachRecovery')).to_have_text(original)
+                    print(f'PASS {width} five blocker templates in all four locale/script choices; quoted action remains unchanged',flush=True)
                     with page.expect_download() as text_download:page.get_by_role('link',name='Download text ↓').click()
                     assert Path(text_download.value.path()).read_bytes()==row1['content'].encode()
                     with page.expect_download() as styled:page.get_by_role('button',name='Download formatted document').click()
