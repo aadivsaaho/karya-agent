@@ -200,3 +200,12 @@ body:not(.expert) .public-notice{display:none!important}
 @media screen{#actionCoach{background:#151310;border-color:#4b4030}#coachExcerpt{font-size:1rem;line-height:1.5;color:var(--fg);padding:12px;border-left:2px solid #dbbd72;background:#191610}#coachRecovery{line-height:1.5}#coachRoute{display:none}body.expert #coachRoute{display:block}}
 
 .smart-context{margin:10px 0 12px;padding:9px 12px;border-left:2px solid #776741;background:#151310;font-size:13px}.smart-context p{margin:3px 0;color:var(--muted)}.smart-context ul{margin:5px 0;padding-left:19px;line-height:1.45}.smart-context[hidden]{display:none!important}
+
+/* Use the same safe document semantics in preview, result and print. */
+.document-table-wrap{max-width:100%;overflow-x:auto;margin:14px 0;border-radius:6px}
+.document-table{width:100%;border-collapse:collapse;table-layout:auto;font-size:.93em}
+.document-table th,.document-table td{border:1px solid #cbbda1;text-align:start;vertical-align:top;padding:8px;min-width:88px;overflow-wrap:anywhere}
+.document-table th{background:#dfd1b8;color:#392f20;font-weight:750}
+.document-table tbody tr:nth-child(even){background:#f3ede2}
+.document-preview ol{margin:8px 0;padding-inline-start:24px}
+@media print{.document-table-wrap{overflow:visible;border-radius:0}.document-table{font-size:10pt}.document-table th,.document-table td{min-width:0;padding:5px}.document-table tr{break-inside:avoid}}
