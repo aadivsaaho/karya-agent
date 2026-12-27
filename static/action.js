@@ -44,10 +44,10 @@ function report(state){
    started_self_report:state.startedAt!==null,goal_completion_self_report:state.outcome,
    blocker_category:state.blocker,artifact_verification_receipt_exists:true};
 }
-function firstItem(option){
+function rawFirstItem(option){
  if(!option||typeof option.content!=='string')return '';
  // Read a bounded, complete line from the approved artifact, never launch actions.
- const labels=/^(?:first action|next step|start now|first step|మొదటి అడుగు|మొదటి చర్య|తదుపరి అడుగు|पहला कदम|अगला कदम|पहली कार्रवाई)\s*[:：–—-]\s*(.+)$/iu;
+ const labels=/^(?:first action|next step|start now|first step|modati adugu|modati charyaa?|tadupari adugu|taruvati adugu|pehla kadam|pahla kadam|agla kadam|మొదటి అడుగు|మొదటి చర్య|తదుపరి అడుగు|पहला कदम|अगला कदम|पहली कार्रवाई)\s*[:：–—-]\s*(.+)$/iu;
  const clean=v=>v.trim().replace(/^\*\*|\*\*$/g,'').trim();
  const usable=v=>v && Array.from(v).length<=180 && !/^https?:|^\[|^\.{3}|^<|^\{/.test(v);
  if(option.tool!=='draft_email'){
@@ -63,7 +63,18 @@ function firstItem(option){
  }
  return '';
 }
+function requiresUnconfirmedContact(option,item){
+ if(!option||!item)return false;
+ const placeholder=/(?:\b(?:supplier|vendor)\s*[ab12]\b|(?:సప్లయర్|సరఫరాదార|విక్రేత|सप्लायर|आपूर्तिकर्ता|विक्रेता)\s*[ab12]\b)/iu;
+ const contact=/(?:\b(?:call|phone|email|contact|message)\b|ఫోన్|కాల్|మెయిల్|సంప్రదించ|कॉल|फ़ोन|फोन|ईमेल|संपर्क)/iu;
+ const evidence=(option.caveat||'')+'\n'+(option.content||'');
+ const missingIdentity=/(?:\b(?:supplier|vendor)\s+(?:names?|contacts?)\b[^.\n]{0,80}\b(?:unknown|unconfirmed|not confirmed)\b|(?:సరఫరాదార|సప్లయర్|విక్రేత)[^.\n]{0,40}పేర[^.\n]{0,80}(?:తెలియ|నిర్ధార)|(?:सप्लायर|आपूर्तिकर्ता|विक्रेता)[^.\n]{0,40}(?:नाम|संपर्क)[^.\n]{0,80}(?:पता नहीं|अज्ञात|अपुष्ट))/iu;
+ return placeholder.test(item)&&contact.test(item)&&missingIdentity.test(evidence);
+}
+function firstItem(option){const item=rawFirstItem(option);return requiresUnconfirmedContact(option,item)?'':item}
 function nextStep(option){
+ const raw=rawFirstItem(option);
+ if(requiresUnconfirmedContact(option,raw))return 'Find one real supplier contact first. Then use the approved quote checklist; stop after two minutes if needed.';
  const item=firstItem(option);
  if(item)return 'Start with this one action from your approved file. Take two minutes; you can stop after that.';
  if(!option)return 'Open the verified artifact and review its first item for two minutes.';

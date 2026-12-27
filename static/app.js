@@ -269,8 +269,8 @@ function renderDocument(root,content){
    else{const a=node('a','',m[0]);a.href=m[0];a.target='_blank';a.rel='noopener noreferrer';el.append(a)}at=m.index+m[0].length}
   el.append(document.createTextNode(t.slice(at)));return el};
  const make=(tag,t)=>inline(node(tag),t);
- const cells=line=>{const t=line.trim();if(!t.startsWith('|')||!t.endsWith('|'))return null;
-  const split=[];let value='';for(let i=1;i<t.length-1;i++){const c=t[i];if(c==='\\'&&t[i+1]==='|'){value+='|';i++}else if(c==='|'){split.push(value.trim());value=''}else value+=c}split.push(value.trim());return split.length>=2?split:null};
+ const cells=line=>{let t=line.trim();if(!t.includes('|'))return null;if(t.startsWith('|'))t=t.slice(1);if(t.endsWith('|')&&!t.endsWith('\\|'))t=t.slice(0,-1);
+  const split=[];let value='';for(let i=0;i<t.length;i++){const c=t[i];if(c==='\\'&&t[i+1]==='|'){value+='|';i++}else if(c==='|'){split.push(value.trim());value=''}else value+=c}split.push(value.trim());return split.length>=2?split:null};
  const lines=String(content).split('\n');for(let i=0;i<lines.length;i++){const t=lines[i].trim();
   if(!t){list=null;listKind=null;continue}
   const header=cells(t),divider=i+1<lines.length?cells(lines[i+1]):null;

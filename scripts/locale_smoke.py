@@ -115,6 +115,9 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     page.locator('#cards .is-recommended').click()
                     expect(page.locator('#preview table')).to_be_visible()
                     expect(page.locator('#preview table thead th')).to_have_count(3)
+                    # Standard Markdown without outer pipes must render as the actual table.
+                    parsed=page.evaluate("""()=>{const root=document.createElement('article');renderDocument(root,'Item | Quote\\n--- | ---\\nChair | Unknown');const t=root.querySelector('table');return [t?.rows.length,t?.rows[1].cells.length,t?.rows[1].cells[1].textContent]}""")
+                    assert parsed==[2,2,'Unknown'], parsed
                     expect(page.locator('#preview table tbody tr')).to_have_count(8)
                     expect(page.locator('#preview strong').first).to_have_text('Context:')
                     expect(page.locator('#preview')).to_contain_text('<img src=x onerror=alert(1)>')
