@@ -49,5 +49,51 @@ with tempfile.TemporaryDirectory() as root:
                 page=browser.new_page(viewport={'width':390,'height':844});page.goto(base);page.locator('.hero-cta').click();expect(page.locator('#voiceTask')).to_be_enabled();page.locator('#voiceTask').click();expect(page.locator('#recordIndicator')).to_be_visible();page.wait_for_timeout(850);page.locator('#recordVoice').click();expect(page.locator('#goal')).to_have_value('कल के प्रोजेक्ट के लिए एक योजना बनाएं');expect(page.locator('#scriptSwitch')).to_be_enabled();assert translit.call_count==0;expect(page.locator('#romanGoal')).to_be_hidden();page.locator('#scriptSwitch').click();expect(page.locator('#romanGoal')).to_be_visible();expect(page.locator('#romanGoal')).to_have_value('kal ke projekt ke lie ek yojanaa banaaen');expect(page.locator('#scriptSwitch')).to_contain_text('Hindi script');page.locator('#scriptSwitch').click();expect(page.locator('#goal')).to_have_value('कल के प्रोजेक्ट के लिए एक योजना बनाएं');expect(page.locator('#romanGoal')).to_be_hidden();assert stt.call_count==2 and translit.call_count==0;page.close()
                 stt.return_value={'transcript':'Prepare a study plan for tomorrow','language':'en-IN','reply_language':'en-IN','words':[]}
                 page=browser.new_page(viewport={'width':390,'height':844});page.goto(base);page.locator('.hero-cta').click();expect(page.locator('#voiceTask')).to_be_enabled();page.locator('#voiceTask').click();expect(page.locator('#recordIndicator')).to_be_visible();page.wait_for_timeout(850);page.locator('#recordVoice').click();expect(page.locator('#goal')).to_have_value('Prepare a study plan for tomorrow');expect(page.locator('#scriptControl')).to_be_hidden();assert stt.call_count==3 and translit.call_count==0;expect(page.locator('[data-voice-retry="te-IN"]')).to_be_hidden();page.locator('#wrongLanguage summary').click();expect(page.locator('[data-voice-retry="te-IN"]')).to_be_visible();stt.return_value={'transcript':'Repati chaduvu kosam oka pranalika tayaru cheyandi','language':'te-IN','reply_language':'te-IN','words':[]};translit.return_value={'text':'రేపటి చదువు కోసం ఒక ప్రణాళిక తయారు చేయండి'};page.on('dialog',lambda d:d.accept());page.locator('[data-voice-retry="te-IN"]').click();expect(page.locator('#recordIndicator')).to_be_visible();page.wait_for_timeout(850);page.locator('#recordVoice').click();expect(page.locator('#romanGoal')).to_have_value('Repati chaduvu kosam oka pranalika tayaru cheyandi');expect(page.locator('#romanGoal')).to_be_visible();expect(page.locator('#goal')).to_be_hidden();expect(page.locator('#scriptSwitch')).to_be_enabled();expect(page.locator('#syncNote')).to_contain_text('returned English letters');assert stt.call_count==4 and stt.call_args.args[0]['language']=='te-IN' and translit.call_count==0;expect(page.locator('[data-voice-retry="te-IN"]')).to_be_hidden();page.locator('#scriptSwitch').click();expect(page.locator('#goal')).to_be_visible();expect(page.locator('#goal')).to_have_value('రేపటి చదువు కోసం ఒక ప్రణాళిక తయారు చేయండి');assert translit.call_count==1 and translit.call_args.args[0]['source']=='en-IN' and translit.call_args.args[0]['target']=='te-IN';page.close()
+
+            # No-credit failure-path audit of the guided hosted experience.
+            page=browser.new_page(viewport={'width':390,'height':844},accept_downloads=True)
+            failures=[];page.on('pageerror',lambda e:failures.append(str(e)))
+            def hosted_html(route):
+                resp=route.fetch()
+                route.fulfill(response=resp,body=resp.text().replace('<option value="prism">','<option selected value="prism">'))
+            page.route(base+"/",hosted_html)
+            page.route(base+"/api/status",lambda route:route.fulfill(json={'public_demo':True,'limited_live':True,'live_available':True,'voice_available':False,'transliteration_available':False,'remaining':{'saaras':2,'105b':2,'prism':2,'bulbul':2,'translit':2,'research':2},'max_options':4}))
+            plan_modes=[];execute_attempts=[]
+            def plan_fault(route):
+                mode=route.request.post_data_json['mode'];plan_modes.append(mode)
+                if mode=='prism':
+                    route.fulfill(status=502,json={'error':'Sarvam planning candidates failed local schema validation. No action executed.','diagnostics':{'category':'invalid_schema','completion_id':'synthetic-internal-id','shape_issues':[{'path':'candidates[0].content','code':'text_too_long'}]}})
+                else:route.continue_()
+            def execute_fault(route):
+                execute_attempts.append(1)
+                if len(execute_attempts)==1:route.fulfill(status=500,json={'error':'Local operation failed; verify available storage'})
+                else:route.continue_()
+            page.route(base+"/api/plan",plan_fault)
+            page.route(base+"/api/execute",execute_fault)
+            page.goto(base)
+            page.locator('#introLang').select_option('hi');expect(page.locator('#introScript')).to_be_enabled();expect(page.locator('#introScript')).to_have_value('roman')
+            page.locator('#introScript').select_option('native');expect(page.locator('#aboutKaryaTitle')).to_contain_text('कार्य')
+            page.locator('#introLang').select_option('en');expect(page.locator('#introScript')).to_be_disabled()
+            page.locator('.hero-cta').click()
+            page.locator('#plan').click();expect(page.locator('#error')).to_contain_text('Describe your goal first');assert not plan_modes
+            page.locator('#goal').fill('Prepare a project');page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('One quick question');assert not plan_modes
+            page.locator('#goal').fill('Hello I am under the water please help');page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('not emergency assistance');assert not plan_modes
+            goal='Prepare a short email to my teacher about an assignment extension.'
+            page.locator('#goal').fill(goal);page.locator('#researchDetails summary').click();page.locator('#researchQuery').fill('Srinivasa Ramanujan');page.locator('#plan').click();expect(page.locator('#error')).to_contain_text('Confirm the public topic lookup');assert not plan_modes
+            page.locator('#researchQuery').fill('');page.locator('#plan').click();expect(page.locator('#error')).to_contain_text('could not prepare a reliable result');expect(page.locator('#error')).not_to_contain_text('synthetic-internal-id');expect(page.locator('#goal')).to_have_value(goal);expect(page.locator('#fallbackDemo')).to_be_visible();expect(page.locator('#plan')).to_be_enabled()
+            assert plan_modes==['prism']
+            page.locator('#fallbackDemo').click();expect(page.locator('#strategy')).to_be_visible();expect(page.locator('#strategyReason')).to_contain_text('Sample draft (not AI-generated)');assert plan_modes==['prism','demo']
+            page.locator('#cards .is-recommended').click();expect(page.locator('#approval')).to_be_visible();page.locator('#execute').click();expect(page.locator('#reviewError')).to_be_visible();expect(page.locator('#reviewError')).to_contain_text('could not complete this step');expect(page.locator('#preview')).to_be_visible();expect(page.locator('#execute')).to_be_enabled()
+            page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible();expect(page.locator('#receipt')).to_contain_text('Your draft is saved');assert len(execute_attempts)==2
+            page.context.grant_permissions(['clipboard-read','clipboard-write'])
+            page.get_by_role('button',name='Copy text',exact=True).click();expect(page.get_by_role('button',name='Copied',exact=True)).to_be_visible()
+            page.evaluate("window.print=()=>{window.__printed=true}")
+            page.get_by_role('button',name='Save as PDF',exact=True).click();assert page.evaluate('window.__printed===true')
+            with page.expect_download() as d: page.get_by_text('Download formatted document').click()
+            assert d.value.path().stat().st_size>0
+            page.locator('#newTask').click();expect(page.locator('#goalCount')).to_have_text('0 / 2000');expect(page.locator('#mode')).to_have_value('prism')
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1');assert not failures, failures
+            page.close()
+            print('PASS: guided empty/vague/emergency, consent checks, no-credit fallback, visible save error, copy, print, download, reset',flush=True)
             browser.close()
     finally:server.shutdown();server.server_close();t.join()
