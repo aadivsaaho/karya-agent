@@ -16,7 +16,7 @@ from server import Handler, STATIC
 from voice import decode_recording
 
 END = datetime(2026,12,29,18,30,tzinfo=timezone.utc).timestamp()
-RESERVE = {'saaras':1000,'105b':1000,'prism':1000,'bulbul':1500,'translit':3000}
+RESERVE = {'saaras':1000,'105b':1000,'prism':1000,'bulbul':1500,'translit':3000,'research':0}
 MAX_PER_SESSION = 2
 MAX_PER_MODEL = 20
 MAX_RESERVED_MILLI = 90_000
@@ -47,6 +47,7 @@ class Quota:
 class MeteredStore:
     def __init__(self,store,quota,session,route):self.store,self.quota,self.session,self.route,self.index=store,quota,session,route,0
     def __getattr__(self,k):return getattr(self.store,k)
+    def reserve_research(self):self.quota.reserve(self.session,"research")
     def reserve_call(self,*args):
         models={'/api/voice/transcribe':['saaras'],'/api/voice/speak':['bulbul'],'/api/voice/transliterate':['translit'],'/api/plan':['105b','prism']}.get(self.route,[])
         if self.index>=len(models):raise ValueError('Unexpected provider call blocked')

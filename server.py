@@ -6,7 +6,8 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 from engine import Action, append_event, verify_chain, digest, rank, demo_candidates, string, apply_critique
-import sarvam, voice
+import sarvam, voice, research
+from dataclasses import replace
 
 ROOT=Path(__file__).resolve().parent
 STATIC=ROOT/"static"
@@ -48,7 +49,7 @@ class Store:
         return self.public(data)
     def record(self,c,tool,ok):
         c.execute("INSERT INTO outcomes VALUES(?,?,?) ON CONFLICT(tool) DO UPDATE SET success=success+excluded.success,failure=failure+excluded.failure",(tool,int(ok),int(not ok)))
-    def create(self,goal,mode,actions,critique=None,warning=None,intent_source="text",critical_review=None,workshop_review=None,output_language="auto"):
+    def create(self,goal,mode,actions,critique=None,warning=None,intent_source="text",critical_review=None,workshop_review=None,output_language="auto",research_sources=None,research_topic=None):
         rid=secrets.token_hex(16)
         data={"id":rid,"goal":goal,"mode":mode,"options":rank(actions,self.memory()),"events":[],"attempted":[],"receipt":None,"critique":critique,"warning":warning}
         if critique:
@@ -57,6 +58,8 @@ class Store:
         if intent_source=="voice":meta["critical_review"]=validate_critical_review(critical_review)
         if workshop_review is not None:meta["workshop_review"]=workshop_review
         if output_language!="auto":meta["output_language"]=output_language
+        if research_sources:meta["research_sources"]=research_sources;data["research_sources"]=research_sources
+        if research_topic:meta["research_topic"]=research_topic
         self.event(data,"planned",meta)
         with self.connect() as c:
             c.execute("INSERT INTO runs VALUES(?,?)",(rid,json.dumps(data,ensure_ascii=False)))
@@ -192,6 +195,7 @@ class Handler(BaseHTTPRequestHandler):
                 mode=b.get("mode","demo")
                 output_language=b.get("output_language","auto")
                 if output_language not in ("auto","en-IN","te-IN","hi-IN"):raise ValueError("Unsupported output language")
+                if mode=="demo" and b.get("research_query"):raise ValueError("Choose live Sarvam AI to use public research sources.")
                 if mode=="demo" and output_language!="auto":raise ValueError("Select live AI to generate a draft in a chosen language; local demo uses fixed templates.")
                 goal=string(b.get("goal"),2000)
                 intent_source=b.get("intent_source","text")
@@ -201,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
                     if b.get("transcript_reviewed") is not True:raise ValueError("Confirm the voice transcript and critical details before planning")
                     critical_review=validate_critical_review(b.get("critical_review"))
                 judgments=None;warning=None
-                workshop_review=None
+                workshop_review=None;research_sources=None;research_topic=None
                 if "workshop_review" in b:
                     from scripts.structured_workshop import UserReviewedWorkshop,request_workshop,demo_workshop
                     workshop_review=UserReviewedWorkshop.from_request(b["workshop_review"])
@@ -213,9 +217,21 @@ class Handler(BaseHTTPRequestHandler):
                     key=os.getenv("SARVAM_API_KEY")
                     if not key: raise sarvam.SarvamError("Missing key. No API call made.")
                     cap=max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10"))))
+                    if b.get("research_query"):
+                        if b.get("research_consent") is not True or workshop_review is not None:raise ValueError("Confirm public topic lookup for general planning only")
+                        query=research.validate_query(b.get("research_query"),b.get("research_kind"))
+                        if hasattr(self.server.store,"reserve_research"):self.server.store.reserve_research()
+                        research_sources=research.lookup(query,b.get("research_kind"));research_topic={"query":query,"kind":b.get("research_kind")}
                     self.server.store.reserve_call(cap)
                     if workshop_review is not None:actions,_=request_workshop(workshop_review,key,goal=goal)
-                    else:actions=sarvam.plan(goal,key,output_language=output_language) if output_language!="auto" else sarvam.plan(goal,key)
+                    else:
+                        kwargs={}
+                        if output_language!="auto":kwargs["output_language"]=output_language
+                        if research_sources:kwargs["sources"]=research_sources
+                        actions=sarvam.plan(goal,key,**kwargs)
+                    if research_sources:
+                        refs="\n\n## Retrieved public sources (review before relying on them)\n"+"\n".join("- "+x["title"]+" — "+x["url"] for x in research_sources)
+                        actions=[replace(a,content=a.content+refs) for a in actions]
                     if mode=="prism":
                         try:
                             self.server.store.reserve_call(cap)
@@ -227,7 +243,7 @@ class Handler(BaseHTTPRequestHandler):
                     if workshop_review is not None:actions,_=demo_workshop(workshop_review)
                     else:actions=demo_candidates(goal)
                 else: raise ValueError("Unknown mode")
-                return self.json(200,self.server.store.create(goal,mode,actions,judgments,warning,intent_source,critical_review,vars(workshop_review) if workshop_review else None,output_language))
+                return self.json(200,self.server.store.create(goal,mode,actions,judgments,warning,intent_source,critical_review,vars(workshop_review) if workshop_review else None,output_language,research_sources,research_topic))
             if self.path=="/api/execute":
                 return self.json(200,self.server.store.execute(string(b.get("run"),64),string(b.get("action"),8),b.get("approve"),b.get("fail_demo") is True))
             self.json(404,{"error":"Not found"})

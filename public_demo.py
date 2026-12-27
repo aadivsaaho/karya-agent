@@ -106,7 +106,7 @@ class DemoHandler(Handler):
                 html=html.replace('<body>','<body class="public-demo">',1)
                 html=html.replace('<option value="live">','<option value="live" disabled>').replace('<option value="prism">','<option value="prism" disabled>')
                 html=html.replace('<main>','<main><aside class="public-notice" role="note"><strong>PUBLIC INTERACTIVE DEMO · NO API CREDITS</strong><p>Try the real approval and file-verification workflow using sample goals, not private information. Planning is deterministic here; live Sarvam and microphone are disabled. Download files before leaving; sessions expire within an hour and may reset on restart.</p><a href="https://github.com/aadivsaaho/karya-agent/pull/3" rel="noreferrer">Live Sarvam verification evidence ↗</a></aside>',1)
-                html=html.replace('Local demo · No key needed','Public demo · No key or microphone').replace('POWERED BY SARVAM 105B + PRISM','SARVAM INTEGRATION VERIFIED SEPARATELY')
+                html=html.replace('Local demo · No key needed','Public demo · No key or microphone').replace('<span>Powered by</span> <strong>Sarvam India</strong>','<span>Sarvam AI integration</span> <strong>Offline preview</strong>')
                 return self.send(200,html.encode(),"text/html; charset=utf-8",headers)
             if path in STATIC_FILES:
                 name,ctype=STATIC_FILES[path];return self.send(200,(STATIC/name).read_bytes(),ctype)
