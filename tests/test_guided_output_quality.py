@@ -17,3 +17,16 @@ class GuidedOutputQuality(unittest.TestCase):
         self.assertEqual(plan_shape_issues(example),[])
         example["candidates"][0]["content"]="అ"*2401
         self.assertIn({"path":"candidates[0].content","code":"text_too_long"},plan_shape_issues(example))
+
+    def test_specialist_prompt_requires_two_complete_standalone_artifacts(self):
+        from unittest.mock import patch
+        from sarvam import plan
+        for language,label in (("en-IN","First action:"),("te-IN","మొదటి చర్య:"),("hi-IN","पहला कदम:")):
+            with patch("sarvam.structured_request") as request:
+                plan("Synthetic composite task","not-a-real-key",output_language=language)
+                prompt=request.call_args.args[2]
+                self.assertIn("BOTH options MUST use tool markdown",prompt)
+                self.assertIn("ALL user-supplied material facts",prompt)
+                self.assertIn("independently draft option 2",prompt)
+                self.assertIn(label,prompt)
+                self.assertNotIn("(Telugu: మొదటి చర్య:; Hindi:",prompt)

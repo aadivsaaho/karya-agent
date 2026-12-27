@@ -14,7 +14,7 @@ CASES = [
     ("en-IN", "I keep postponing a purchase preparation task. Make a professional procurement comparison table and an actionable supplier-call checklist for buying 12 folding chairs for a community class. Total budget INR 18000, decision by 29 December. Supplier, delivery cost and warranty are unknown. Do not invent prices or suppliers. Both comparison and checklist must be usable.", [
         ("12 chairs", r"\b12\b", r"chairs?"),
         ("budget 18000", r"18[\s,]?000"),
-        ("deadline", r"29\s*(?:december|dec)"),
+        ("deadline", r"(?:29\s*(?:december|dec)|(?:december|dec)\s*29)"),
         ("comparison", r"compar|table|\|"),
         ("supplier-call checklist", r"checklist|\[ \]", r"call|contact|supplier"),
         ("delivery", r"deliver"), ("warranty", r"warrant")]),
@@ -25,7 +25,7 @@ CASES = [
         ("4 members", r"4|నలుగురు|నాలుగు", r"సభ్య|గ్రూపు|బృంద"),
         ("zero budget", r"0\s*రూపాయ|₹\s*0|సున్నా|బడ్జెట్[^\n]{0,20}0"),
         ("slides", r"6|ఆరు", r"స్లైడ్|slides"),
-        ("responsibilities", r"బాధ్యత|పాత్ర|పని విభజన"),
+        ("responsibilities", r"బాధ్యత|పాత్ర|పని విభజన|సభ్యుడు\s*[1-4]"),
         ("checklist", r"చెక్.?లిస్ట్|తనిఖీ|\[ \]"),
         ("topic unknown", r"అంశ|టాపిక్", r"నిర్ణయ|తెలియ|ఖరారు|ఎంచు")]),
     ("hi-IN", "मैं टालता आ रहा हूँ: परिवार के 5 लोगों के लिए 29 दिसंबर को हैदराबाद से मंदिर यात्रा की तैयारी करनी है। कुल बजट ₹4000, मंदिर अभी तय नहीं। एक यात्रा-तैयारी योजना और सामान की चेकलिस्ट चाहिए। वास्तविक समय, किराया और दर्शन स्लॉट सत्यापित नहीं हैं; कोई काल्पनिक जानकारी न दें। हिंदी में लिखें।", [
@@ -43,6 +43,10 @@ def check(language, goal, requirements, actions):
     errors = []
     for idx,a in enumerate(actions):
         content = a.content.casefold()
+        if a.tool != "markdown":
+            errors.append(f"candidate {idx+1}: composite artifact must be standalone markdown")
+        if language == "en-IN" and re.search(r"[\u0900-\u097f\u0c00-\u0c7f]",content):
+            errors.append(f"candidate {idx+1}: extraneous non-English script")
         for label,*patterns in requirements:
             if any(not re.search(p,content,re.I) for p in patterns):
                 errors.append(f"candidate {idx+1}: {label}")
