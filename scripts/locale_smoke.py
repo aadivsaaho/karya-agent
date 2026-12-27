@@ -1,5 +1,7 @@
 """No-credit UI-language continuity through the user's complete guided workflow."""
-import os, tempfile, threading, re
+import os, tempfile, threading, re, json
+from pathlib import Path
+from engine import validate_candidates
 from playwright.sync_api import sync_playwright, expect
 from server import make_server
 from unittest.mock import patch
@@ -30,8 +32,13 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     expect(page.locator('.route-label').first).not_to_contain_text('RECOMMENDED DRAFT')
                     page.locator('#cards .is-recommended').click()
                     expect(page.locator('#approval')).to_be_visible();expect(page.locator('#execute')).to_have_text(needle)
+                    expect(page.locator('#caveat')).not_to_contain_text('This creates a local file only.')
+                    expect(page.locator('.guided-nav')).not_to_have_attribute('aria-label','Your progress')
+                    expect(page.locator('#goal')).not_to_have_attribute('placeholder','I keep putting off… I need…')
                     before=page.locator('#preview').inner_text()
                     page.locator('#introLang').select_option('en');expect(page.locator('#execute')).to_contain_text('Approve & save result')
+                    expect(page.locator('#caveat')).to_contain_text('This creates a local file only.')
+                    expect(page.locator('.guided-nav')).to_have_attribute('aria-label','Your progress')
                     expect(page.locator('#goal')).to_have_value(goal);assert page.locator('#preview').inner_text()==before
                     page.locator('#introLang').select_option(lang);page.locator('#introScript').select_option(script)
                     expect(page.locator('#execute')).to_have_text(needle);page.locator('#execute').click()
@@ -44,5 +51,36 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     print(f'PASS {width} {lang}/{script}: intro, task, choose, review, result and English restore; content preserved',flush=True)
                 page.locator('#introLang').select_option('te');page.locator('#introScript').select_option('native');page.reload();expect(page.locator('#introLang')).to_have_value('te');expect(page.locator('#introScript')).to_have_value('native')
                 page.close()
+                # Replay genuine synthetic English specialist output through
+                # the actual review/save/download UI with no provider requests.
+                fixture=json.loads((Path(__file__).parent.parent/'tests/fixtures/specialist_en_dec27.json').read_text())
+                base_row=fixture['outputs'][0]
+                danger="\n\n**Safe markup**: <img src=x onerror=alert(1)> https://evil.example/unsafe"
+                row1={**base_row,'content':base_row['content']+danger,'p':.9,'benefit':.9,'minutes':2,'risk':.1}
+                row2={**fixture['outputs'][1],'p':.5,'benefit':.5,'minutes':5,'risk':.2}
+                with patch('server.demo_candidates',return_value=validate_candidates({'candidates':[row1,row2]})):
+                    page=browser.new_page(viewport={'width':width,'height':height},accept_downloads=True)
+                    errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.goto(base);page.locator('.hero-cta').click();page.locator('#goal').fill(fixture['goal']);page.locator('#plan').click()
+                    page.locator('#cards .is-recommended').click()
+                    expect(page.locator('#preview table')).to_be_visible()
+                    expect(page.locator('#preview table thead th')).to_have_count(3)
+                    expect(page.locator('#preview table tbody tr')).to_have_count(8)
+                    expect(page.locator('#preview strong').first).to_have_text('Context:')
+                    expect(page.locator('#preview')).to_contain_text('<img src=x onerror=alert(1)>')
+                    expect(page.locator('#preview img')).to_have_count(0)
+                    expect(page.locator('#preview a[href*="evil.example"]')).to_have_count(0)
+                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'table created page overflow'
+                    page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible()
+                    expect(page.locator('.final-document table')).to_be_visible()
+                    with page.expect_download() as text_download:page.get_by_role('link',name='Download text ↓').click()
+                    assert Path(text_download.value.path()).read_bytes()==row1['content'].encode()
+                    with page.expect_download() as styled:page.get_by_role('button',name='Download formatted document').click()
+                    html=Path(styled.value.path()).read_text()
+                    assert '<table class="document-table">' in html and '<strong>Context:</strong>' in html
+                    assert '&lt;img src=x onerror=alert(1)&gt;' in html and '<img src=x' not in html
+                    assert not errors,errors
+                    page.close()
+                    print(f'PASS {width} formatted comparison preview, saved bytes, styled export and hostile markup escaping',flush=True)
             browser.close()
     finally:server.shutdown(); server.server_close()
