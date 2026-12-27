@@ -1,6 +1,7 @@
 """Minimal Sarvam V2 adapter. No retry or secret logging."""
 import json
 from copy import deepcopy
+from dataclasses import replace
 import re
 import unicodedata
 from urllib.request import Request, urlopen
@@ -284,6 +285,16 @@ def parse_with_format_contract(data,contract):
         raise SarvamError("An explicitly requested comparison table was omitted from an alternative; no action executed.","format_contract")
     if contract.get("decision_only") and any(unsupported_delivery_deadline(a.content) for a in actions):
         raise SarvamError("An option misrepresents the decision deadline as a delivery constraint; no action executed.","deadline_contract")
+    # The provider once inverted a by-date into "do not commit before DATE"
+    # in its advisory caveat even though the artifact itself was correct.
+    # Correct only that exact unsupported clause *before* user review; keep
+    # the rest of the caveat and the artifact bytes unchanged.
+    date=contract.get("decision_date")
+    if date:
+        pattern=r"\bdo not commit before\s+"+re.escape(date)+r"(?!\w)"
+        actions=[replace(a,caveat=re.sub(pattern,"decide by "+date+" after verifying details",a.caveat,flags=re.I)) for a in actions]
+        if any(len(a.caveat)>_TEXT_BOUNDS["caveat"] for a in actions):
+            raise SarvamError("Corrected advisory caveat exceeds the local bound; no action executed.","deadline_contract")
     return actions
 
 def plan(goal,key,open_fn=urlopen,output_language="auto",sources=None):
@@ -305,6 +316,9 @@ def plan(goal,key,open_fn=urlopen,output_language="auto",sources=None):
     contract=requested_format_contract(goal)
     if decision_without_delivery_deadline(goal):
         contract["decision_only"]=True
+        match=re.search(r"\b(?:decision\s+(?:deadline|by|date|due)|decide\s+by)\s*:?\s*(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December))\b",goal,re.I)
+        if match:
+            contract["decision_date"]=match.group(1)
         prompt+="\nIMPORTANT VERIFIED DEADLINE DISTINCTION: the stated date applies to choosing or deciding, NOT to physical delivery. Delivery deadline has not been provided. In both artifacts record supplier delivery date/lead time as unconfirmed, and ask for it separately. NEVER say delivery must be before, by, or aligned with the decision date; NEVER ask users to verify delivery against the decision date. The decision deadline is only for collecting quotes and selecting an option."
     response_format=PLAN_FORMAT
     parser=parse_plan_response

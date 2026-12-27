@@ -71,3 +71,17 @@ class GuidedOutputQuality(unittest.TestCase):
         with self.assertRaises(SarvamError) as e:
             parse_with_format_contract(envelope,{"markdown":False,"table":False,"decision_only":True})
         self.assertEqual(e.exception.diagnostics["category"],"deadline_contract")
+
+    def test_replay_actual_live_english_artifact_preserves_content_and_corrects_caveat(self):
+        from pathlib import Path
+        from sarvam import parse_with_format_contract, decision_without_delivery_deadline
+        fixture=json.loads((Path(__file__).parent/"fixtures/specialist_en_dec27.json").read_text())
+        self.assertTrue(decision_without_delivery_deadline(fixture["goal"]))
+        outputs=[{**row,"p":.8,"benefit":.7,"minutes":5,"risk":.2} for row in fixture["outputs"]]
+        envelope={"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":outputs})}}]}
+        actions=parse_with_format_contract(envelope,{"markdown":True,"table":True,"decision_only":True,"decision_date":"29 December"})
+        self.assertEqual([a.content for a in actions],[row["content"] for row in outputs])
+        self.assertIn("Delivery lead time and exact unit costs are unconfirmed",actions[0].caveat)
+        self.assertIn("decide by 29 December",actions[0].caveat)
+        self.assertNotIn("do not commit before",actions[0].caveat)
+        self.assertEqual(actions[1].caveat,outputs[1]["caveat"])
