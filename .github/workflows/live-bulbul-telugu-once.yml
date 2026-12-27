@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Install the local audio conversion tool (no API calls)
+        run: sudo apt-get install -y ffmpeg
       - name: Check Telugu Bulbul to Saaras with auto detection and one explicit script conversion
         env:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
