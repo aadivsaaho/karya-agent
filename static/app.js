@@ -48,7 +48,7 @@ function renderModeBadge(){
  const badge=$('#modeBadge');text(badge,label);badge.setAttribute('aria-label','Displayed result: '+label);
 }
 mode.onchange=()=>{formChanged=true};
-$('#goal').oninput=()=>{resetWorkshopConfirmation();formChanged=true;goalRevision++;if(voicePending){resetCriticalReview();updateVoiceNumbers();if(scriptLang){scriptDirty=true;refreshScriptView();text($('#syncNote'),'Text edited. Update the other writing style before confirming.')}}};
+$('#goal').oninput=()=>{resetWorkshopConfirmation();formChanged=true;goalRevision++;if(voicePending){resetCriticalReview();updateVoiceNumbers();if(scriptLang){scriptDirty=!!$('#romanGoal').value;refreshScriptView();text($('#syncNote'),scriptDirty?'Text edited. Update the other writing style before confirming.':'')}}};
 $('#outputLang').onchange=()=>{formChanged=true};mode.addEventListener('change',()=>{if(mode.value==='demo'){$('#outputLang').value='auto';$('#outputLang').disabled=true}else $('#outputLang').disabled=false});
 $('#sampleTe').onclick=()=>{clearWorkshop();clearVoiceReview();goalRevision++;formChanged=true;$('#goal').value="Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed.";$('#goal').focus()};
 $('#sample').addEventListener('click',()=>{formChanged=true});
@@ -123,7 +123,6 @@ function displayVoiceReview(d){
 }
 function selectedReplyLanguage(){return voiceLang.value==='unknown'?replyLanguage:voiceLang.value}
 function clearAudio(){voiceAudio.pause();voiceAudio.removeAttribute('src');if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;show(voiceAudio,false)}
-function wantsBothScripts(){return !expert&&translitAvailable&&['te-IN','hi-IN','unknown'].includes(recordingLanguage)}
 voiceLang.onchange=()=>{cachedReply=null;clearAudio();voiceControls()};
 function stopStream(){clearInterval(recordTicker);recordTicker=null;show($('#recordIndicator'),false);recordVoice.classList.remove('recording');if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;clearTimeout(recordingTimer)}
 recordVoice.onclick=async()=>{
@@ -180,9 +179,9 @@ transcribeVoice.onclick=async()=>{
   $('#goal').value=d.transcript;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);
   voiceNote(recordingCapped?'Text ready. Recording reached its limit; check the ending.':'Text ready. Check or edit what you said.');
   document.body.dataset.input='text';$('#goal').focus();navigate($('#goalEditor'));
-  if(translitAvailable&&['te-IN','hi-IN'].includes(d.language||recordingLanguage)){scriptLang=d.language||recordingLanguage;scriptView='native';show($('#romanBox'));refreshScriptView();text($('#syncNote'),wantsBothScripts()?'Creating the Roman-script version using Sarvam…':'Sync to English letters to show the same words using Sarvam.');}
+  if(translitAvailable&&['te-IN','hi-IN'].includes(d.language||recordingLanguage)){scriptLang=d.language||recordingLanguage;scriptView='native';show($('#romanBox'));refreshScriptView();text($('#syncNote'),'');}
  }catch(e){voiceNote(e.message+' You can still type or edit your goal.')}
- finally{speechBusy=false;voiceControls();if(scriptLang&&translitAvailable&&wantsBothScripts()&&!$('#romanGoal').value)syncScript(false)}
+ finally{speechBusy=false;voiceControls();refreshScriptView()}
 };
 async function speakCurrent(){
  if(!run||!voiceAvailable||speechBusy||recorder)return;
@@ -325,7 +324,7 @@ fetch('/api/status').then(r=>r.json()).then(s=>{renderLiveQuota(s);limitedLive=!
 
 const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d){if(!run&&!formChanged){KaryaAction.save(sessionStorage,null);localStorage.removeItem("karya-last-run")}return}if(formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;$('#outputLang').value=d.events?.[0]?.meta?.output_language||'auto';const meta=d.events?.[0]?.meta;if(meta?.research_topic){$('#researchQuery').value=meta.research_topic.query;$('#researchKind').value=meta.research_topic.kind;$('#researchConsent').checked=true}restoreWorkshop(meta?.workshop_review);if(meta?.intent_source==='voice'){displayVoiceReview({language:null});text($('#voiceReviewInfo'),'Restored reviewed voice goal. Original audio and word timings are not stored.');if(meta.critical_review){reviewFields.forEach(el=>{el.value=meta.critical_review[el.dataset.review]||''});refreshReview();$('#voiceConfirmed').checked=resolvedReview()}}renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls()}).catch(()=>{});}
 
-function refreshScriptView(){const visible=!!scriptLang;show($('#scriptControl'),visible&&!expert);$('#goalEditor').dataset.script=scriptView;$('#goalEditor').dataset.scriptState=scriptDirty||!$('#romanGoal').value?'needs-sync':'ready';if(!visible)return;const target=scriptView==='native'?'English letters':scriptLang==='te-IN'?'Telugu script':'Hindi script';text($('#scriptSwitch'),(scriptDirty?'Update & switch to ':'⇄ ')+target);$('#scriptSwitch').disabled=speechBusy||busy}
+function refreshScriptView(){const visible=!!scriptLang;show($('#scriptControl'),visible&&!expert);$('#goalEditor').dataset.script=scriptView;$('#goalEditor').dataset.scriptState=scriptDirty?'needs-sync':$('#romanGoal').value?'ready':'unconverted';if(!visible)return;const target=scriptView==='native'?'English letters':scriptLang==='te-IN'?'Telugu script':'Hindi script';const needsConversion=scriptDirty||(scriptView==='native'&&!$('#romanGoal').value);text($('#scriptSwitch'),needsConversion?(scriptDirty?'Update & switch: ':'Show: ')+target+' (Sarvam)':'⇄ '+target);$('#scriptSwitch').disabled=speechBusy||busy}
 $('#scriptSwitch').onclick=async()=>{if(!scriptLang||busy||speechBusy)return;const toNative=scriptView==='roman';if(scriptDirty||(!toNative&&!$('#romanGoal').value)){await syncScript(toNative);if(scriptDirty||(!toNative&&!$('#romanGoal').value))return}scriptView=toNative?'native':'roman';refreshScriptView();(toNative?$('#goal'):$('#romanGoal')).focus()};
 $('#romanGoal').oninput=()=>{scriptDirty=true;refreshScriptView();$('#voiceConfirmed').checked=false;refreshReview();text($('#syncNote'),'Text edited. Update the other writing style before confirming.')};
 async function syncScript(toNative){if(!scriptLang||!translitAvailable||speechBusy||busy)return;const src=toNative?$('#romanGoal'):$('#goal'),dst=toNative?$('#goal'):$('#romanGoal');const value=src.value.trim(),oldDst=dst.value;if(!value||value.length>1000){text($('#syncNote'),'Use up to 1,000 characters for script sync.');return}speechBusy=true;voiceControls();refreshScriptView();text($('#syncNote'),'Updating writing style…');try{const d=await post('/api/voice/transliterate',{text:value,source:toNative?'en-IN':scriptLang,target:toNative?scriptLang:'en-IN',consent:true});if(src.value.trim()!==value||dst.value!==oldDst){scriptDirty=true;text($('#syncNote'),'A transcript changed during sync; review and sync again.');return}dst.value=d.text;if(toNative){goalRevision++;formChanged=true;resetWorkshopConfirmation();updateVoiceNumbers()}scriptDirty=false;resetCriticalReview();text($('#syncNote'),'Writing style updated. Review your text and confirm important details.')}catch(e){text($('#syncNote'),e.message+' You can continue with your original verified task.');if(!toNative&&!$('#romanGoal').value)scriptDirty=false}finally{speechBusy=false;voiceControls();refreshScriptView()}}
