@@ -2,11 +2,24 @@
 const $=s=>document.querySelector(s);
 let run=null,selected=null,busy=false,formChanged=false,voicePending=false,goalRevision=0;
 const mode=$('#mode'),err=$('#error');
+let view=0,expert=false,translitAvailable=false,scriptLang=null,scriptDirty=false;document.body.dataset.view='0';document.body.dataset.input='text';
+const panels=['#intent','#strategy','#approval','#outcome'];
+function setView(v,scroll=true){view=v;document.body.dataset.view=String(v);show($('#editTask'),v>1);if(scroll&&!expert){window.scrollTo({top:0,behavior:'auto'});if(v>0)window.setTimeout(()=>$(panels[v-1])?.querySelector('h2')?.focus({preventScroll:true}),0)}}
+function openDetail(id){const el=$(id);if(el)el.open=true}
+function expertMode(v){expert=v;document.body.classList.toggle('expert',v);$('#expertView').checked=v;if(v){['.advancedSettings','#reviewDetails','#voiceAdvanced','#failureDetails'].forEach(openDetail);document.querySelectorAll('#strategy details').forEach(el=>el.open=true)}}
+$('#expertView').onchange=()=>expertMode($('#expertView').checked);
+function editTask(){if(busy||speechBusy||recorder)return;show($('#intent'));setView(1);stage(1)}
+$('#editTask').onclick=editTask;$('#backToTask').onclick=editTask;$('#backToOptions').onclick=()=>{show($('#strategy'));setView(2);stage(2)};$('.hero-cta').onclick=e=>{e.preventDefault();editTask()};
+$('#typeTask').onclick=()=>{document.body.dataset.input='text';$('#goal').focus();navigate($('#goal'))};
+$('#voiceTask').onclick=()=>{document.body.dataset.input='voice';navigate($('.voice-console'))};
+const examples={email:'I have kept delaying a polite email to my teacher asking for an extension on my college assignment. Draft it without inventing a reason.',student:'I need to prepare a college project about Srinivasa Ramanujan. Give me an outline, research questions, steps, and a first small task.',travel:'I want to plan a temple trip from Hyderabad. Help me prepare an itinerary outline, a budget template and a packing checklist. Mark current timings and fares as unverified.'};document.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{editTask();clearWorkshop();clearVoiceReview();$('#goal').value=examples[b.dataset.example];goalRevision++;formChanged=true;document.body.dataset.input='text';$('#goal').focus()});
+$('#newTask').onclick=()=>{if(busy||speechBusy)return;run=null;selected=null;$('#goal').value='';clearWorkshop();clearVoiceReview();clearAudio();localStorage.removeItem('karya-last-run');renderModeBadge();panels.slice(1).forEach(x=>show($(x),false));editTask();};
+if(new URLSearchParams(location.search).get('advanced')==='1')expertMode(true);
 function text(n,v){n.textContent=v}
 function show(n,v=true){n.hidden=!v}
 const reducedMotion=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const navigate=n=>n.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'});
-function stage(n){document.querySelectorAll('[data-step]').forEach(el=>{const i=Number(el.dataset.step);if(i===n)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');if(i<n)el.setAttribute('data-done','');else el.removeAttribute('data-done')})}
+const navigate=n=>{if(!expert&&['intent','strategy','approval','outcome'].includes(n?.id)){window.scrollTo({top:0,behavior:'auto'});return}n.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'})};
+function stage(n){setView(n,false);document.querySelectorAll('[data-step]').forEach(el=>{const i=Number(el.dataset.step);if(i===n)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');if(i<n)el.setAttribute('data-done','');else el.removeAttribute('data-done')})}
 function error(msg){text(err,msg);show(err,!!msg)}
 async function post(path,data){
  const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -35,34 +48,36 @@ function renderModeBadge(){
  const badge=$('#modeBadge');text(badge,label);badge.setAttribute('aria-label','Displayed result: '+label);
 }
 mode.onchange=()=>{formChanged=true};
-$('#goal').oninput=()=>{resetWorkshopConfirmation();formChanged=true;goalRevision++;if(voicePending){resetCriticalReview();updateVoiceNumbers()}};
+$('#goal').oninput=()=>{resetWorkshopConfirmation();formChanged=true;goalRevision++;if(voicePending){resetCriticalReview();updateVoiceNumbers();if(scriptLang){scriptDirty=true;text($('#syncNote'),'Original script edited. Sync to update the other version, then confirm.')}}};
+$('#outputLang').onchange=()=>{formChanged=true};mode.addEventListener('change',()=>{if(mode.value==='demo'){$('#outputLang').value='auto';$('#outputLang').disabled=true}else $('#outputLang').disabled=false});
 $('#sampleTe').onclick=()=>{clearWorkshop();clearVoiceReview();goalRevision++;formChanged=true;$('#goal').value="Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed.";$('#goal').focus()};
 $('#sample').addEventListener('click',()=>{formChanged=true});
 renderModeBadge();
 const voiceLang=$('#voiceLang'), voiceStatus=$('#voiceStatus'), recordVoice=$('#recordVoice'), transcribeVoice=$('#transcribeVoice'), speakReply=$('#speakReply'), autoSpeak=$('#autoSpeak'), voiceAudio=$('#voiceAudio');
-let recordingCapped=false;
+let recordingCapped=false,recordTicker=null,recordStarted=0,sendOnStop=false;
 let limitedLive=false, voiceAvailable=false, recorder=null, mediaStream=null, recorded=null, recordingTimer=null, recordingLanguage='unknown', speechBusy=false, replyLanguage='en-IN', audioUrl=null, cachedReply=null;
 function voiceControls(){
  const active=!!recorder;
  recordVoice.disabled=!voiceAvailable||speechBusy||busy||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder;
  transcribeVoice.disabled=!voiceAvailable||speechBusy||busy||active||!recorded;
- autoSpeak.disabled=!voiceAvailable;
+ autoSpeak.disabled=!voiceAvailable;$('#voiceTask').disabled=!voiceAvailable;
  speakReply.disabled=!voiceAvailable||speechBusy||active||!run;
 }
 function voiceNote(msg){text(voiceStatus,msg)}
 const reviewFields=[...document.querySelectorAll('[data-review]')];
 const reviewStates=()=>Object.fromEntries(reviewFields.map(el=>[el.dataset.review,el.value]));
 const resolvedReview=()=>reviewFields.every(el=>['verified','not_applicable'].includes(el.value));
-const voiceReviewReady=()=>!voicePending||(resolvedReview()&&$('#voiceConfirmed').checked);
+const voiceReviewReady=()=>!voicePending||(!scriptDirty&&resolvedReview()&&$('#voiceConfirmed').checked);
+$('#quickReview').onclick=()=>{if(speechBusy||busy)return;if(scriptDirty){text($('#syncNote'),'Sync the edited transcript first.');return}reviewFields.forEach(el=>{el.value='verified'});refreshReview();$('#voiceConfirmed').checked=true;$('#voiceConfirmed').focus();text($('#criticalProgress'),'You confirmed all five relevant detail categories.');navigate($('#plan'))};
 function refreshReview(){
  const count=reviewFields.filter(el=>['verified','not_applicable'].includes(el.value)).length;
  text($('#criticalProgress'),count+' of '+reviewFields.length+' categories reviewed. '+(count===reviewFields.length?'Confirm the goal below.':'Correct or review unresolved details before planning.'));
- $('#voiceConfirmed').disabled=!resolvedReview();
+ $('#voiceConfirmed').disabled=!resolvedReview()||scriptDirty;
  if(!resolvedReview())$('#voiceConfirmed').checked=false;
 }
 function resetCriticalReview(){reviewFields.forEach(el=>{el.value=''});$('#voiceConfirmed').checked=false;refreshReview()}
 reviewFields.forEach(el=>el.addEventListener('change',()=>{$('#voiceConfirmed').checked=false;refreshReview()}));
-function clearVoiceReview(){voicePending=false;resetCriticalReview();show($('#voiceReview'),false);show($('#voiceTiming'),false);text($('#voiceWords'),'')}
+function clearVoiceReview(){voicePending=false;scriptLang=null;scriptDirty=false;show($('#romanBox'),false);$('#romanGoal').value='';resetCriticalReview();show($('#voiceReview'),false);show($('#voiceTiming'),false);text($('#voiceWords'),'')}
 const workshopUse=$('#workshopUse'), workshopFields=$('#workshopFields');
 const workshopInputs=['#workshopDay','#workshopCount','#workshopMinutes','#workshopLang','#workshopFree','#workshopUnknown'];
 function resetWorkshopConfirmation(){ $('#workshopConfirmed').checked=false; }
@@ -87,7 +102,7 @@ function restoreWorkshop(v){
  $('#workshopDay').value=v.day;$('#workshopCount').value=v.headcount;$('#workshopMinutes').value=v.duration;$('#workshopLang').value=v.language;$('#workshopFree').checked=v.free_budget;$('#workshopUnknown').checked=v.unknown_venue;$('#workshopConfirmed').checked=v.confirmed;
 }
 function reviewMatchesPlan(){
- if(!workshopMatchesPlan())return false;
+ if(!workshopMatchesPlan()||($('#outputLang').value!==(run?.events?.[0]?.meta?.output_language||'auto')))return false;
  if(!voicePending)return true;
  const planned=run?.events?.[0]?.meta?.critical_review;
  return voiceReviewReady()&&!!planned&&reviewFields.every(el=>planned[el.dataset.review]===el.value);
@@ -108,11 +123,11 @@ function displayVoiceReview(d){
 function selectedReplyLanguage(){return voiceLang.value==='unknown'?replyLanguage:voiceLang.value}
 function clearAudio(){voiceAudio.pause();voiceAudio.removeAttribute('src');if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;show(voiceAudio,false)}
 voiceLang.onchange=()=>{cachedReply=null;clearAudio();voiceControls()};
-function stopStream(){if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;clearTimeout(recordingTimer)}
+function stopStream(){clearInterval(recordTicker);recordTicker=null;show($('#recordIndicator'),false);recordVoice.classList.remove('recording');if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;clearTimeout(recordingTimer)}
 recordVoice.onclick=async()=>{
  if(!voiceAvailable||speechBusy||busy)return;
- if(recorder){if(recorder.state==='recording')recorder.stop();return}
- clearAudio();recorded=null;recordingCapped=false;recordingLanguage=voiceLang.value;voiceControls();recordVoice.disabled=true;
+ if(recorder){if(recorder.state==='recording'){sendOnStop=!expert;recorder.stop()}return}
+ clearAudio();recorded=null;recordingCapped=false;sendOnStop=false;recordingLanguage=voiceLang.value;voiceControls();recordVoice.disabled=true;
  try{
   mediaStream=await navigator.mediaDevices.getUserMedia({audio:true});
   const formats=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm'];
@@ -127,9 +142,9 @@ recordVoice.onclick=async()=>{
    stopStream();recorder=null;
    const blob=new Blob(chunks,{type:actualType});
    recorded=blob.size>0&&blob.size<=400000?blob:null;
-   text(recordVoice,'Record voice');voiceNote(recorded?(recordingCapped?'Recording reached the time limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Select Transcribe to send it to Sarvam (one call).'):'Recording empty or too large. Try a shorter clip.');voiceControls();
+   text(recordVoice,'Record voice');voiceNote(recorded?(recordingCapped?'Recording reached the time limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Select Transcribe to send it to Sarvam (one call).'):'Recording empty or too large. Try a shorter clip.');voiceControls();if(sendOnStop&&recorded){sendOnStop=false;transcribeVoice.click()}
   };
-  recorder.start();text(recordVoice,'Stop recording');voiceNote(limitedLive?'Recording… maximum 12 seconds.':'Recording… maximum 20 seconds.');voiceControls();
+  recorder.start();recordStarted=Date.now();recordVoice.classList.add('recording');show($('#recordIndicator'));const tick=()=>{const n=Math.floor((Date.now()-recordStarted)/1000);text($('#recordElapsed'),Math.floor(n/60)+':'+String(n%60).padStart(2,'0'));};tick();recordTicker=setInterval(tick,250);text(recordVoice,expert?'Stop recording':'Stop & transcribe');voiceNote(limitedLive?'Recording… maximum 12 seconds.':'Recording… maximum 20 seconds.');voiceControls();
   recordingTimer=setTimeout(()=>{if(recorder?.state==='recording'){recordingCapped=true;recorder.stop()}},limitedLive?12000:20000);
  }catch(e){stopStream();recorder=null;text(recordVoice,'Record voice');voiceNote('Microphone unavailable. Allow microphone permission or type your goal.');voiceControls()}
 };
@@ -162,9 +177,10 @@ transcribeVoice.onclick=async()=>{
   if(revision!==goalRevision){voiceNote('Your goal changed during transcription. Choose whether to use the new transcript.');const accepted=window.confirm('Replace your edited goal with this transcript?\n\n'+d.transcript);if(!accepted)return}
   $('#goal').value=d.transcript;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);
   voiceNote(recordingCapped?'Transcript ready. Recording reached its limit; check the ending for missing details.':'Transcript ready. Review or edit it before exploring strategies.');
-  $('#goal').focus();
+  document.body.dataset.input='text';$('#goal').focus();navigate($('#goalEditor'));
+  if(translitAvailable&&['te-IN','hi-IN'].includes(d.language||recordingLanguage)){scriptLang=d.language||recordingLanguage;show($('#romanBox'));text($('#syncNote'),'Use Sync edit to English letters to show the same words in Roman script (one Sarvam call).');}
  }catch(e){voiceNote(e.message+' You can still type or edit your goal.')}
- finally{speechBusy=false;voiceControls()}
+ finally{speechBusy=false;voiceControls();if(scriptLang&&translitAvailable&&!expert&&!$('#romanGoal').value)syncScript(false)}
 };
 async function speakCurrent(){
  if(!run||!voiceAvailable||speechBusy||recorder)return;
@@ -186,9 +202,9 @@ function voiceResultChanged(){cachedReply=null;clearAudio();voiceControls();if(a
 voiceControls();
 $('#plan').onclick=async()=>{
  if(busy||speechBusy||recorder)return;error('');if(!voiceReviewReady()){error('Confirm every critical-detail category and the voice goal before planning.');(reviewFields.find(el=>!['verified','not_applicable'].includes(el.value))||$('#voiceConfirmed')).focus();return}const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}if(!workshopReady()){error('Complete and confirm the reviewed workshop details first.');$('#workshopConfirmed').focus();return}
- const btn=$('#plan');formChanged=true;busy=true;voiceControls();btn.disabled=true;$('#execute').disabled=true;text(btn,'Exploring alternatives…');
- try{run=await post('/api/plan',{goal,mode:mode.value,intent_source:voicePending?'voice':'text',transcript_reviewed:voicePending&&voiceReviewReady(),critical_review:voicePending?reviewStates():undefined,workshop_review:workshopRecord()});selected=null;coachState=null;coachRun=null;coachStarted=false;coachBlocker='';show($('#actionCoach'),false);KaryaAction.save(sessionStorage,null);renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
- catch(e){error(e.message+(run?' Previous result remains displayed; no new plan was accepted.':''))}finally{busy=false;voiceControls();btn.disabled=false;$('#execute').disabled=false;text(btn,'Explore strategies →')}
+ if(/(?:under (?:the )?water.*help|cannot breathe|can.t breathe|drowning|medical emergency)/i.test(goal)){text($('#clarifyHint'),'KARYA is for digital drafts and planning, not emergency assistance. If someone is in danger, contact local emergency services now. To try KARYA, describe a digital task.');return}if(goal.length<16||/^(?:please\s+)?(?:help me\s+)?(?:prepare|make|create|plan|do)\s+(?:a\s+|my\s+|the\s+)?(?:project|assignment|plan|report|email|presentation)(?:\s+(?:today|tomorrow|please|for me))?[.!?]*$/i.test(goal)){text($('#clarifyHint'),'One quick question: what is the topic or recipient, and what should the finished draft contain? Add that here and continue.');$('#goal').focus();return}text($('#clarifyHint'),'');const btn=$('#plan');formChanged=true;busy=true;voiceControls();btn.disabled=true;$('#execute').disabled=true;text(btn,'Exploring alternatives…');
+ try{run=await post('/api/plan',{goal,mode:mode.value,intent_source:voicePending?'voice':'text',transcript_reviewed:voicePending&&voiceReviewReady(),critical_review:voicePending?reviewStates():undefined,workshop_review:workshopRecord(),output_language:$('#outputLang').value});selected=null;coachState=null;coachRun=null;coachStarted=false;coachBlocker='';show($('#actionCoach'),false);KaryaAction.save(sessionStorage,null);renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
+ catch(e){error(e.message+(run?' Previous result remains displayed; no new plan was accepted.':''))}finally{busy=false;voiceControls();btn.disabled=false;$('#execute').disabled=false;text(btn,'Continue — create my result →')}
 };
 function recommendation(){
  if(run.receipt)return null;
@@ -199,13 +215,13 @@ function recommendation(){
 function renderOptions(){
  const root=$('#cards');root.replaceChildren();text($('#reviewWarning'),run.warning||'');show($('#reviewWarning'),!!run.warning);
  const recommended=recommendation();
- text($('#strategyReason'),run.receipt?'Run finished. Start a new plan for additional work.':recommended?(run.attempted.length?'The execution ledger recommends a remaining route. Review it as a separate deliverable; it may only partly address your goal.':'The recommended route has the highest ranked two-step utility, which weighs estimated benefit, time, risk and possible recovery. Review the actual deliverable before approving.'):'No routes remain. Start a new plan.');
+ text($('#strategyReason'),run.receipt?'Run finished. Start a new plan for additional work.':recommended?(run.attempted.length?'The execution ledger recommends a remaining route. Review it as a separate deliverable; it may only partly address your goal.':'Start with the recommended result, or choose a different version. You can review it before saving.'):'No routes remain. Start a new plan.');
  run.options.forEach((o,i)=>{
   const attempted=run.attempted.includes(o.id),verified=!!run.receipt&&run.events.some(e=>e.kind==='verified'&&e.meta.action===o.id);
   const current=recommended?.id===o.id;
   const card=node('button','option'+(current?' is-recommended':''));card.type='button';card.setAttribute('aria-pressed',selected===o.id?'true':'false');card.disabled=attempted||!!run.receipt;
   const label=verified?'VERIFIED ROUTE':attempted?'ATTEMPTED ROUTE':run.receipt?'RUN COMPLETE':current?(run.attempted.length?'RECOMMENDED RECOVERY':'RECOMMENDED ROUTE'):'ALTERNATE ROUTE';
-  const route=node('div','route-label',String(i+1).padStart(2,'0')+' / '+label);card.append(route);const top=node('div','option-top');top.append(node('span','',o.title),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);
+  const route=node('div','route-label',String(i+1).padStart(2,'0')+' / '+label);card.append(route);const top=node('div','option-top');top.append(node('span','',o.title),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);card.append(node('p','option-intro',o.content.split('\n').filter(x=>x.trim()).slice(0,2).join(' ').slice(0,180)));
   const metrics=node('div','metrics');[['Estimated usefulness',Math.round(o.probability*100)+'%'],['Review/prep',o.minutes+' min'],['Risk score',Math.round(o.risk*100)+'/100']].forEach(([k,v])=>{const m=node('div');m.append(node('strong','',v),node('span','',k));metrics.append(m)});card.append(metrics);
   const bar=node('div','bar');const fill=node('span');fill.style.width=Math.round(o.probability*100)+'%';bar.append(fill);card.append(bar);
   const fallback=!card.disabled&&run.options.find(x=>x.id===o.fallback_id&&!run.attempted.includes(x.id));
@@ -216,13 +232,14 @@ function renderOptions(){
   card.onclick=()=>choose(o);root.append(card);
  });
 }
-function choose(o){if(run?.receipt||run?.attempted.includes(o.id))return;if(busy||speechBusy||!reviewMatchesPlan()||$('#goal').value.trim()!==run?.goal){error('Review the current goal and explore strategies before approving a route.');return}selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
+function choose(o){if(run?.receipt||run?.attempted.includes(o.id))return;if(busy||speechBusy||!reviewMatchesPlan()||$('#goal').value.trim()!==run?.goal){error('Review the current goal and explore strategies before approving a route.');return}selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));renderDocument($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
 $('#execute').onclick=async()=>{
  if(busy||speechBusy||recorder||selected===null||!run)return;if(!reviewMatchesPlan()||$('#goal').value.trim()!==run.goal){error('The current goal changed. Review it and explore strategies again.');return}const b=$('#execute');busy=true;voiceControls();$('#plan').disabled=true;error('');b.disabled=true;text(b,'Executing…');
- try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();stage(run.receipt?4:2);navigate($('#outcome'));voiceResultChanged()}
+ try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();stage(run.receipt?4:2);if(!run.receipt){text($('#strategyReason'),'The first attempt failed. Review the recommended alternative.');navigate($('#strategy'))}else navigate($('#outcome'));voiceResultChanged()}
  catch(e){error(e.message);navigate($('#error'))}
- finally{busy=false;voiceControls();$('#plan').disabled=false;b.disabled=false;text(b,'Approve & create local artifact →')}
+ finally{busy=false;voiceControls();$('#plan').disabled=false;b.disabled=false;text(b,'Approve & save result →')}
 };
+function renderDocument(root,content){root.replaceChildren();let list=null;for(const line of content.split('\n')){const t=line.trim();if(!t){list=null;continue}if(/^#{1,6}\s/.test(t)){list=null;root.append(node('h3','',t.replace(/^#{1,6}\s+/,'')))}else if(/^[-*]\s|^\d+[.)]\s/.test(t)){if(!list){list=node('ul');root.append(list)}list.append(node('li','',t.replace(/^(?:[-*]|\d+[.)])\s+/,'')))}else{list=null;root.append(node('p','',t))}}}
 function eventDescription(e){const m=e.meta||{};const option=id=>run.options.find(x=>x.id===id)?.title||"Selected route";switch(e.kind){case "planned":return m.candidates+" candidate strategies · "+(m.critical_review?"Five critical categories reviewed · ":m.transcript_reviewed?"Voice transcript reviewed · ":"")+(m.workshop_review?"Reviewed workshop details · ":"")+(m.mode==="demo"?"local demo":m.mode==="prism"?(m.prism_reviewed?"Sarvam planning + Prism review":"Sarvam planning · Prism unavailable"):"Sarvam planning");case "approved": return option(m.action)+" · approval recorded";case "failed":return (m.simulated?"Simulated tool failure":"Tool failed")+" · no verified outcome";case "replanned":return "Alternative: "+option(m.recommended)+" · approval required";case "verified":return m.size+" bytes · artifact hash matched";default:return e.kind}}
 // The coach is local-only. Never add its self-reports to the execution ledger.
 let coachRun=null,coachState=null,coachStarted=false,coachBlocker='',coachStorage=true;
@@ -293,14 +310,27 @@ $('#coachClear').onclick=()=>coachEvent(()=>{
 function renderTrace(){
  show($('#outcome'));text($('#integrity'),run.valid_chain?'CHAIN VERIFIED':'CHECK FAILED');text($('#head'),run.head);$('#auditDownload').href='/api/audit/'+run.id;
  const receipt=$('#receipt');receipt.replaceChildren();
- if(run.receipt){const d=node('div','success');d.append(node('strong','','Verified local artifact'),node('p','',run.receipt.verification+' · '+run.receipt.bytes+' bytes'));const a=node('a','','Download artifact ↓');a.href=run.receipt.download;d.append(a,node('p','tiny','SHA-256: '+run.receipt.sha256));if(run.events.some(e=>e.kind==='failed'))d.append(node('p','muted','Recovery artifact only. The failed route produced no verified result; check whether this file meets the original goal.'));receipt.append(d)}
+ if(run.receipt){const d=node('div','success');d.append(node('strong','','Verified local artifact'),node('p','',run.receipt.verification+' · '+run.receipt.bytes+' bytes'));const a=node('a','','Download artifact ↓');a.href=run.receipt.download;d.append(a,node('p','tiny','SHA-256: '+run.receipt.sha256));if(run.events.some(e=>e.kind==='failed'))d.append(node('p','muted','Recovery artifact only. The failed route produced no verified result; check whether this file meets the original goal.'));const v=run.events.find(x=>x.kind==='verified');const o=run.options.find(x=>x.id===v?.meta.action);if(o){const article=node('article','document-preview final-document');renderDocument(article,o.content);receipt.append(article);const copy=node('button','text-button','Copy text');copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(o.content);text(copy,'Copied')}catch(e){text(copy,'Copy unavailable — use download')}};const print=node('button','text-button','Print / save PDF');print.type='button';print.onclick=()=>window.print();d.append(copy,print)}receipt.prepend(d)}
  else {const last=run.events.at(-1),rec=last.kind==='replanned'?run.options.find(o=>o.id===last.meta.recommended):null;receipt.append(node('p','warning',rec?'Action failed. Recommended recovery: '+rec.title+'. Review and approve a remaining route.':'No verified artifact produced.'))}
  coachRender();
  const trace=$('#trace');trace.replaceChildren();
  run.events.forEach(e=>{const li=node('li','event');li.append(node('b','',String(e.seq).padStart(2,'0')+' · '+e.kind.toUpperCase()),node('span','',eventDescription(e)));trace.append(li)});
 }
-function renderLiveQuota(s){const q=$('#limitedQuota');if(!q||!s.remaining)return;const r=s.remaining;text(q,`Remaining in this session: Saaras ${r.saaras} · 105B ${r['105b']} · Prism ${r.prism} · Bulbul ${r.bulbul}. Shared budget also applies.`)}
+function renderLiveQuota(s){const q=$('#limitedQuota');if(!q||!s.remaining)return;const r=s.remaining;text(q,`Remaining in this session: Saaras ${r.saaras} · 105B ${r['105b']} · Prism ${r.prism} · Bulbul ${r.bulbul}${r.translit!==undefined?' · Script sync '+r.translit:''}. Shared budget also applies.`)}
 function refreshLiveQuota(){fetch('/api/status').then(r=>r.json()).then(renderLiveQuota).catch(()=>{})}
-fetch('/api/status').then(r=>r.json()).then(s=>{renderLiveQuota(s);limitedLive=!!s.limited_live;voiceAvailable=!!s.voice_available;text($('#voiceBadge'),voiceAvailable?'OPTIONAL / LIVE':s.public_demo?'PUBLIC DEMO · OFF':'KEY REQUIRED');voiceControls();if(!s.live_available){mode.options[1].textContent=s.public_demo?'Sarvam 105B — disabled in public demo':'Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}}).catch(()=>error('Local service unavailable'));
+fetch('/api/status').then(r=>r.json()).then(s=>{renderLiveQuota(s);limitedLive=!!s.limited_live;voiceAvailable=!!s.voice_available;translitAvailable=!!s.transliteration_available;text($('#voiceBadge'),voiceAvailable?'OPTIONAL / LIVE':s.public_demo?'PUBLIC DEMO · OFF':'KEY REQUIRED');voiceControls();if(mode.value==='demo')$('#outputLang').disabled=true;if(!s.live_available){$('#outputLang').value='auto';$('#outputLang').disabled=true;mode.value='demo';mode.options[1].textContent=s.public_demo?'Sarvam 105B — disabled in public demo':'Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}}).catch(()=>error('Local service unavailable'));
 
-const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d){if(!run&&!formChanged){KaryaAction.save(sessionStorage,null);localStorage.removeItem("karya-last-run")}return}if(formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;const meta=d.events?.[0]?.meta;restoreWorkshop(meta?.workshop_review);if(meta?.intent_source==='voice'){displayVoiceReview({language:null});text($('#voiceReviewInfo'),'Restored reviewed voice goal. Original audio and word timings are not stored.');if(meta.critical_review){reviewFields.forEach(el=>{el.value=meta.critical_review[el.dataset.review]||''});refreshReview();$('#voiceConfirmed').checked=resolvedReview()}}renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls()}).catch(()=>{});}
+const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d){if(!run&&!formChanged){KaryaAction.save(sessionStorage,null);localStorage.removeItem("karya-last-run")}return}if(formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;$('#outputLang').value=d.events?.[0]?.meta?.output_language||'auto';const meta=d.events?.[0]?.meta;restoreWorkshop(meta?.workshop_review);if(meta?.intent_source==='voice'){displayVoiceReview({language:null});text($('#voiceReviewInfo'),'Restored reviewed voice goal. Original audio and word timings are not stored.');if(meta.critical_review){reviewFields.forEach(el=>{el.value=meta.critical_review[el.dataset.review]||''});refreshReview();$('#voiceConfirmed').checked=resolvedReview()}}renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls()}).catch(()=>{});}
+
+$('#romanGoal').oninput=()=>{scriptDirty=true;$('#voiceConfirmed').checked=false;refreshReview();text($('#syncNote'),'English letters edited. Sync changes before confirming.')};
+async function syncScript(toNative){if(!scriptLang||!translitAvailable||speechBusy||busy)return;const src=toNative?$('#romanGoal'):$('#goal'),dst=toNative?$('#goal'):$('#romanGoal');const value=src.value.trim(),oldDst=dst.value;if(!value||value.length>1000){text($('#syncNote'),'Use up to 1,000 characters for script sync.');return}speechBusy=true;voiceControls();text($('#syncNote'),'Syncing with Sarvam…');try{const d=await post('/api/voice/transliterate',{text:value,source:toNative?'en-IN':scriptLang,target:toNative?scriptLang:'en-IN',consent:true});if(src.value.trim()!==value||dst.value!==oldDst){scriptDirty=true;text($('#syncNote'),'A transcript changed during sync; review and sync again.');return}dst.value=d.text;if(toNative){goalRevision++;formChanged=true;resetWorkshopConfirmation();updateVoiceNumbers()}scriptDirty=false;resetCriticalReview();text($('#syncNote'),'Script synced. Review both versions and confirm important details.')}catch(e){text($('#syncNote'),e.message+' You can continue with your original verified task.');if(!toNative&&!$('#romanGoal').value)scriptDirty=false}finally{speechBusy=false;voiceControls()}}
+$('#syncNative').onclick=()=>syncScript(true);$('#syncRoman').onclick=()=>syncScript(false);
+
+$("#discardRoman").onclick=()=>{if(speechBusy||busy)return;scriptDirty=false;scriptLang=null;$("#romanGoal").value="";show($("#romanBox"),false);resetCriticalReview()};
+
+// Hand-written Roman-script introductions are local: no provider calls.
+const introTranslations={
+ en:{copy:"Put off a digital task? Tell KARYA what you need. Get a useful first draft, a clear plan or a checklist you can act on today.",start:"Let’s get started",examples:[["Email or letter","Draft a follow-up to my teacher.","Get a ready-to-edit message."],["College project","Prepare a Ramanujan project.","Get a structured outline and next steps."],["Travel preparation","Help me plan a temple trip.","Get a preparation plan and packing checklist."]]},
+ te:{copy:"Digital pani vadida vestunnara? Meeku em kavalo KARYA ki cheppandi. Ippude modalu pettadaniki oka draft, spashtamaina plan leda checklist pondandi.",start:"Modaledadam",examples:[["Email leda letter","Maa teacher ki follow-up email rayandi.","Edit chesukogaligina email draft vastundi."],["College project","Ramanujan gurinchi project plan cheyandi.","Project outline, next steps vastayi."],["Trip preparation","Oka gudiki trip plan cheyandi.","Travel tayari plan, packing checklist vastayi."]]},
+ hi:{copy:"Koi digital kaam taal rahe hain? KARYA ko batayein ki aapko kya chahiye. Aaj shuru karne ke liye ek draft, saaf plan ya checklist paayein.",start:"Chaliye shuru karein",examples:[["Email ya letter","Teacher ko follow-up email likhein.","Edit karne layak email draft milega."],["College project","Ramanujan par project plan banayein.","Project outline aur agle kadam milenge."],["Yatra ki taiyari","Mandir ki yatra ka plan banayein.","Taiyari ka plan aur packing checklist milegi."]]}};
+$('#introLang').onchange=()=>{const d=introTranslations[$('#introLang').value]||introTranslations.en;text($('#introCopy'),d.copy);const a=$('.hero-cta');a.firstChild.textContent=d.start+' ';document.querySelectorAll('.example').forEach((b,i)=>{text(b.querySelector('strong'),d.examples[i][0]);text(b.querySelector('span'),d.examples[i][1]);text(b.querySelector('small'),d.examples[i][2])})};

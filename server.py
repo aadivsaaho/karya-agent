@@ -48,7 +48,7 @@ class Store:
         return self.public(data)
     def record(self,c,tool,ok):
         c.execute("INSERT INTO outcomes VALUES(?,?,?) ON CONFLICT(tool) DO UPDATE SET success=success+excluded.success,failure=failure+excluded.failure",(tool,int(ok),int(not ok)))
-    def create(self,goal,mode,actions,critique=None,warning=None,intent_source="text",critical_review=None,workshop_review=None):
+    def create(self,goal,mode,actions,critique=None,warning=None,intent_source="text",critical_review=None,workshop_review=None,output_language="auto"):
         rid=secrets.token_hex(16)
         data={"id":rid,"goal":goal,"mode":mode,"options":rank(actions,self.memory()),"events":[],"attempted":[],"receipt":None,"critique":critique,"warning":warning}
         if critique:
@@ -56,6 +56,7 @@ class Store:
         meta={"candidates":len(actions),"mode":mode,"prism_reviewed":bool(critique),"intent_source":intent_source,"transcript_reviewed":intent_source=="voice"}
         if intent_source=="voice":meta["critical_review"]=validate_critical_review(critical_review)
         if workshop_review is not None:meta["workshop_review"]=workshop_review
+        if output_language!="auto":meta["output_language"]=output_language
         self.event(data,"planned",meta)
         with self.connect() as c:
             c.execute("INSERT INTO runs VALUES(?,?)",(rid,json.dumps(data,ensure_ascii=False)))
@@ -151,7 +152,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path in files:
                 file,ctype=files[path];return self.send(200,(STATIC/file).read_bytes(),ctype)
-            if path=="/api/status":return self.json(200,{"live_available":bool(os.getenv("SARVAM_API_KEY")),"voice_available":bool(os.getenv("SARVAM_API_KEY")),"max_options":4})
+            if path=="/api/status":return self.json(200,{"live_available":bool(os.getenv("SARVAM_API_KEY")),"voice_available":bool(os.getenv("SARVAM_API_KEY")),"transliteration_available":bool(os.getenv("SARVAM_API_KEY")),"max_options":4})
             if path.startswith("/api/audit/"):
                 return self.send(200,json.dumps(self.server.store.audit(path.rsplit("/",1)[-1]),indent=2).encode(),"application/json",{"Content-Disposition":'attachment; filename="karya-audit.json"'})
             if path.startswith("/api/run/"):
@@ -165,6 +166,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():return self.json(403,{"error":"Invalid local origin"})
         try:
             b=self.body(550000 if self.path=="/api/voice/transcribe" else 18000)
+            if self.path=="/api/voice/transliterate":
+                key=os.getenv("SARVAM_API_KEY")
+                if not key:raise sarvam.SarvamError("Missing key. No script conversion made.")
+                value=string(b.get("text"),1000)
+                if not value.strip() or (b.get("source"),b.get("target")) not in {("te-IN","en-IN"),("hi-IN","en-IN"),("en-IN","te-IN"),("en-IN","hi-IN")} or b.get("consent") is not True:raise ValueError("Review script conversion input and consent")
+                self.server.store.reserve_call(max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10")))))
+                return self.json(200,voice.transliterate(b,key))
             if self.path in {"/api/voice/transcribe","/api/voice/speak"}:
                 key=os.getenv("SARVAM_API_KEY")
                 if not key:raise sarvam.SarvamError("Missing key. No speech API call made.")
@@ -182,6 +190,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200,voice.speak(run,lang,key))
             if self.path=="/api/plan":
                 mode=b.get("mode","demo")
+                output_language=b.get("output_language","auto")
+                if output_language not in ("auto","en-IN","te-IN","hi-IN"):raise ValueError("Unsupported output language")
+                if mode=="demo" and output_language!="auto":raise ValueError("Select live AI to generate a draft in a chosen language; local demo uses fixed templates.")
                 goal=string(b.get("goal"),2000)
                 intent_source=b.get("intent_source","text")
                 if intent_source not in ("text","voice"):raise ValueError("Unknown intent source")
@@ -194,6 +205,7 @@ class Handler(BaseHTTPRequestHandler):
                 if "workshop_review" in b:
                     from scripts.structured_workshop import UserReviewedWorkshop,request_workshop,demo_workshop
                     workshop_review=UserReviewedWorkshop.from_request(b["workshop_review"])
+                    if output_language!="auto" and output_language!=workshop_review.language:raise ValueError("Choose the same language in workshop details and result language")
                     if workshop_review.goal_conflicts(goal):raise ValueError("Goal contradicts the reviewed workshop details; edit and reconfirm")
                     if intent_source=="voice" and any(v!="verified" for v in critical_review.values()):
                         raise ValueError("All five workshop details must be reviewed and accurate")
@@ -203,7 +215,7 @@ class Handler(BaseHTTPRequestHandler):
                     cap=max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10"))))
                     self.server.store.reserve_call(cap)
                     if workshop_review is not None:actions,_=request_workshop(workshop_review,key,goal=goal)
-                    else:actions=sarvam.plan(goal,key)
+                    else:actions=sarvam.plan(goal,key,output_language=output_language) if output_language!="auto" else sarvam.plan(goal,key)
                     if mode=="prism":
                         try:
                             self.server.store.reserve_call(cap)
@@ -215,7 +227,7 @@ class Handler(BaseHTTPRequestHandler):
                     if workshop_review is not None:actions,_=demo_workshop(workshop_review)
                     else:actions=demo_candidates(goal)
                 else: raise ValueError("Unknown mode")
-                return self.json(200,self.server.store.create(goal,mode,actions,judgments,warning,intent_source,critical_review,vars(workshop_review) if workshop_review else None))
+                return self.json(200,self.server.store.create(goal,mode,actions,judgments,warning,intent_source,critical_review,vars(workshop_review) if workshop_review else None,output_language))
             if self.path=="/api/execute":
                 return self.json(200,self.server.store.execute(string(b.get("run"),64),string(b.get("action"),8),b.get("approve"),b.get("fail_demo") is True))
             self.json(404,{"error":"Not found"})

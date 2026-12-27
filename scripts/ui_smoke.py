@@ -8,7 +8,7 @@ from sarvam import SarvamError
 from unittest.mock import patch
 
 def check_mobile(page):
-    page.goto(base)
+    page.goto(base+"/?advanced=1")
     expect(page.locator("h1")).to_contain_text("Act with proof")
     expect(page.locator('.native-phrase')).to_be_visible()
     expect(page.locator('[data-step="1"]')).to_have_attribute('aria-current','step')
@@ -66,7 +66,7 @@ def check_mode_labels(page):
     actions=demo_candidates("synthetic browser fixture")
     judgments={a.id:{"goal_fit":.7,"needs_context":.1} for a in actions}
     with patch.dict("os.environ",{"SARVAM_API_KEY":"fake-browser-fixture"}), patch("server.sarvam.plan",side_effect=SarvamError("Synthetic insufficient credits")) as plan, patch("server.sarvam.critique",side_effect=SarvamError("Synthetic Prism unavailable")) as critique:
-        page.goto(base)
+        page.goto(base+"/?advanced=1")
         expect(page.locator("#modeBadge")).to_have_text("NO RESULT")
         expect(page.locator("#mode option[value=live]")).to_be_enabled()
         page.locator("#sampleTe").click()
@@ -127,7 +127,7 @@ def check_voice_controls(page):
     from unittest.mock import patch
     fake_audio=base64.b64encode(b"ID3"+b"\x00"*32).decode()
     with patch.dict("os.environ",{"SARVAM_API_KEY":"fake","KARYA_MAX_CALLS_PER_DAY":"20","KARYA_MAX_VOICE_CALLS_PER_DAY":"6"}), patch("server.voice.transcribe",return_value={"transcript":"Plan 8 workshop sessions tomorrow","language":"en-IN","reply_language":"en-IN","language_probability":.81,"words":[{"text":"Plan","start":0.1,"end":0.5}]}) as stt, patch("server.voice.speak",return_value={"audio":fake_audio,"mime":"audio/mpeg","text":"Mock reply"}) as tts:
-        page.goto(base)
+        page.goto(base+"/?advanced=1")
         expect(page.locator("#recordVoice")).to_be_enabled()
         expect(page.locator("#transcribeVoice")).to_be_disabled()
         page.locator("#recordVoice").click()
@@ -196,7 +196,7 @@ def check_voice_controls(page):
 def check_reviewed_workshop(page):
     from scripts.structured_workshop import demo_workshop
     # Local demo test uses dynamic reviewed facts, not the old fixed 15/45 fixture.
-    page.goto(base)
+    page.goto(base+"/?advanced=1")
     page.locator("#goal").fill("Tuesday free workshop agenda for 24 people, 60 minutes. Venue not confirmed.")
     page.locator("#workshopUse").check()
     page.locator("#workshopDay").select_option("Tuesday")

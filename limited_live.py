@@ -16,7 +16,7 @@ from server import Handler, STATIC
 from voice import decode_recording
 
 END = datetime(2026,12,29,18,30,tzinfo=timezone.utc).timestamp()
-RESERVE = {'saaras':1000,'105b':1000,'prism':1000,'bulbul':1500}
+RESERVE = {'saaras':1000,'105b':1000,'prism':1000,'bulbul':1500,'translit':3000}
 MAX_PER_SESSION = 2
 MAX_PER_MODEL = 20
 MAX_RESERVED_MILLI = 90_000
@@ -48,7 +48,7 @@ class MeteredStore:
     def __init__(self,store,quota,session,route):self.store,self.quota,self.session,self.route,self.index=store,quota,session,route,0
     def __getattr__(self,k):return getattr(self.store,k)
     def reserve_call(self,*args):
-        models={'/api/voice/transcribe':['saaras'],'/api/voice/speak':['bulbul'],'/api/plan':['105b','prism']}.get(self.route,[])
+        models={'/api/voice/transcribe':['saaras'],'/api/voice/speak':['bulbul'],'/api/voice/transliterate':['translit'],'/api/plan':['105b','prism']}.get(self.route,[])
         if self.index>=len(models):raise ValueError('Unexpected provider call blocked')
         self.quota.reserve(self.session,models[self.index]);self.index+=1
 
@@ -80,7 +80,7 @@ class LimitedHandler(DemoHandler):
         extra={'Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self), camera=(), geolocation=()','X-Robots-Tag':'noindex, nofollow','X-Frame-Options':'DENY','Strict-Transport-Security':'max-age=86400'}
         if ctype.startswith('text/html') and b'<main>' in data:
             if self.active():
-                notice='<aside class="public-notice" role="note"><strong> LIMITED LIVE SARVAM EVALUATION</strong><p>Try each Sarvam model up to twice per browser session while the shared test budget lasts. Do not enter private data. Voice clips are limited to 12 seconds and sent only after explicit consent. Local demo is free and remains available.</p><p id="limitedQuota" role="status">Checking live test availability…</p>'+EVIDENCE+'</aside>'
+                notice='<aside class="public-notice" role="note"><strong> LIMITED LIVE SARVAM EVALUATION</strong><p>Limited live AI: two attempts per model or script-conversion tool in this browser, while the shared budget lasts. Do not enter private data. Voice clips are limited to 12 seconds and sent only after explicit consent. Local demo is free and remains available.</p><p id="limitedQuota" role="status">Checking live test availability…</p>'+EVIDENCE+'</aside>'
                 data=data.replace(b'<main>',b'<main>'+notice.encode(),1).replace(b'Local demo \xc2\xb7 No key needed',b'Limited live evaluation')
                 data=data.replace(b'<option value="prism">',b'<option value="prism" selected>')
                 data=data.replace(b'<option value="live">',b'<option value="live" disabled>')
@@ -94,7 +94,7 @@ class LimitedHandler(DemoHandler):
         if not self.allowed():return self.json(403,{'error':'Invalid demo origin'})
         if path=='/api/status' and self.active():
             remaining=self.server.quota.remaining(self.cookie_key()) if self.cookie_key() else {m:0 for m in RESERVE}
-            return self.json(200,{'public_demo':True,'limited_live':True,'live_available':True,'voice_available':True,'remaining':remaining,'max_options':4})
+            return self.json(200,{'public_demo':True,'limited_live':True,'live_available':True,'voice_available':True,'transliteration_available':True,'remaining':remaining,'max_options':4})
         if path=='/' and self.active():
             try:
                 k,new=self.server.sessions.session(self.cookie_key()); headers={}
@@ -106,7 +106,7 @@ class LimitedHandler(DemoHandler):
     def do_POST(self):
         if not self.active():return super().do_POST()
         if not self.allowed(post=True):return self.json(403,{'error':'Invalid demo origin'})
-        if self.path not in {'/api/plan','/api/execute','/api/voice/transcribe','/api/voice/speak'}:return self.json(403,{'error':'Unsupported endpoint'})
+        if self.path not in {'/api/plan','/api/execute','/api/voice/transcribe','/api/voice/speak','/api/voice/transliterate'}:return self.json(403,{'error':'Unsupported endpoint'})
         try:
             b=Handler.body(self,550000 if self.path=='/api/voice/transcribe' else 18000)
             if self.path=='/api/voice/transcribe':strict_pcm(b)

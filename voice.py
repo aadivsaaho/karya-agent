@@ -141,3 +141,15 @@ def speak(run,lang,key,open_fn=urlopen):
             raise ValueError("Invalid MP3")
         return {"audio":audio,"mime":"audio/mpeg","text":text}
     except (ValueError,KeyError,IndexError,TypeError,binascii.Error):raise SarvamError("Speech audio was missing or invalid.") from None
+
+
+def transliterate(payload,key,open_fn=urlopen):
+    """Bounded Sarvam script conversion; source and target never inferred."""
+    value=string(payload.get("text"),1000)
+    source,target=payload.get("source"),payload.get("target")
+    if (source,target) not in {("te-IN","en-IN"),("hi-IN","en-IN"),("en-IN","te-IN"),("en-IN","hi-IN")}:raise ValueError("Choose supported script directions")
+    if payload.get("consent") is not True:raise ValueError("Explicit script conversion consent required")
+    req=Request("https://api.sarvam.ai/transliterate",data=json.dumps({"input":value,"source_language_code":source,"target_language_code":target,"numerals_format":"international","spoken_form":False},ensure_ascii=False).encode(),headers={"api-subscription-key":key,"Content-Type":"application/json"},method="POST")
+    d=_request(req,open_fn,12000,"Transliteration")
+    try:return {"text":string(d.get("transliterated_text"),2000),"source":source,"target":target}
+    except (AttributeError,TypeError,ValueError):raise SarvamError("Invalid script conversion. Review original text.","invalid_envelope") from None

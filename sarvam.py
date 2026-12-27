@@ -238,8 +238,12 @@ def structured_request(goal,key,system_prompt,response_format,parser,open_fn=url
     except (ValueError,KeyError,TypeError,IndexError,RecursionError):
         raise SarvamError("Sarvam planning returned an invalid JSON envelope. No action executed.","invalid_envelope") from None
 
-def plan(goal,key,open_fn=urlopen):
-    return structured_request(goal,key,SCHEMA,PLAN_FORMAT,parse_plan_response,open_fn)
+def plan(goal,key,open_fn=urlopen,output_language="auto"):
+    locales={"en-IN":"English","te-IN":"Telugu","hi-IN":"Hindi"}
+    if output_language not in {"auto",*locales}:raise ValueError("Unsupported output language")
+    prompt=SCHEMA+ ("\nWrite the artifact title, content and caveat in "+locales[output_language]+"; preserve the original facts and proper names." if output_language!="auto" else "")
+    prompt+="\nFor a postponed digital task, give a directly usable first draft and one specific next step. For live fares, timings, papers, current facts or other external information, mark what is unverified; never invent links or claim you searched the web. If essential details are missing, label them as questions or unknowns."
+    return structured_request(goal,key,prompt,PLAN_FORMAT,parse_plan_response,open_fn)
 
 PRISM_ENDPOINT="https://api.sarvam.ai/v2/systemone"
 def critique(goal, actions, key, open_fn=urlopen):

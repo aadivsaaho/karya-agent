@@ -47,6 +47,17 @@ class LiveTests(unittest.TestCase):
             self.assertEqual((stt.call_count,planner.call_count,prism.call_count,tts.call_count),(2,2,2,2))
             other=self.req('/')[1]['Set-Cookie'].split(';')[0];self.assertEqual(self.req('/api/artifact/'+rid+'/0',cookie=other)[0],404)
             self.assertNotIn(b'dummy-not-a-real-key',self.req('/api/status',cookie=self.cookie)[2]);self.assertNotEqual(os.getenv('SARVAM_API_KEY'),'dummy-not-a-real-key')
+    def test_transliteration_is_bounded_and_explicit(self):
+        payload={'text':'నమస్తే','source':'te-IN','target':'en-IN','consent':True}
+        with patch('voice.transliterate',return_value={'text':'namaste'}) as convert:
+            self.assertEqual(self.req('/api/voice/transliterate',{**payload,'consent':False},self.cookie)[0],400)
+            self.assertEqual(self.req('/api/voice/transliterate',payload,self.cookie,origin='https://evil.test')[0],403)
+            convert.assert_not_called()
+            for _ in range(2):self.assertEqual(self.req('/api/voice/transliterate',payload,self.cookie)[0],200)
+            self.assertEqual(self.req('/api/voice/transliterate',payload,self.cookie)[0],400)
+            self.assertEqual(convert.call_count,2)
+            self.assertEqual(json.loads(self.req('/api/status',cookie=self.cookie)[2])['remaining']['translit'],0)
+
     def test_atomic_global_limit_persists(self):
         q=Quota(self.root/'global.sqlite')
         def attempt(i):
