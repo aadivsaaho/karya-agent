@@ -59,7 +59,7 @@ let limitedLive=false, voiceAvailable=false, recorder=null, mediaStream=null, re
 function voiceControls(){
  const active=!!recorder;
  recordVoice.disabled=!voiceAvailable||speechBusy||busy||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder;
- transcribeVoice.disabled=!voiceAvailable||speechBusy||busy||active||!recorded;
+ transcribeVoice.disabled=!voiceAvailable||speechBusy||busy||active||!recorded; text(transcribeVoice,recorded&&wantsBothScripts()?'Transcribe both scripts':'Transcribe (1 call)');
  autoSpeak.disabled=!voiceAvailable;$('#voiceTask').disabled=!voiceAvailable;
  speakReply.disabled=!voiceAvailable||speechBusy||active||!run;
 }
@@ -123,6 +123,7 @@ function displayVoiceReview(d){
 }
 function selectedReplyLanguage(){return voiceLang.value==='unknown'?replyLanguage:voiceLang.value}
 function clearAudio(){voiceAudio.pause();voiceAudio.removeAttribute('src');if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;show(voiceAudio,false)}
+function wantsBothScripts(){return !expert&&translitAvailable&&['te-IN','hi-IN','unknown'].includes(recordingLanguage)}
 voiceLang.onchange=()=>{cachedReply=null;clearAudio();voiceControls()};
 function stopStream(){clearInterval(recordTicker);recordTicker=null;show($('#recordIndicator'),false);recordVoice.classList.remove('recording');if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;clearTimeout(recordingTimer)}
 recordVoice.onclick=async()=>{
@@ -145,7 +146,7 @@ recordVoice.onclick=async()=>{
    recorded=blob.size>0&&blob.size<=400000?blob:null;
    text(recordVoice,'Record voice');voiceNote(recorded?(recordingCapped?'Recording reached the time limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Select Transcribe to send it to Sarvam (one call).'):'Recording empty or too large. Try a shorter clip.');voiceControls();if(sendOnStop&&recorded){sendOnStop=false;transcribeVoice.click()}
   };
-  recorder.start();recordStarted=Date.now();recordVoice.classList.add('recording');show($('#recordIndicator'));const tick=()=>{const n=Math.floor((Date.now()-recordStarted)/1000);text($('#recordElapsed'),Math.floor(n/60)+':'+String(n%60).padStart(2,'0'));};tick();recordTicker=setInterval(tick,250);text(recordVoice,expert?'Stop recording':'Stop & transcribe');voiceNote(limitedLive?'Recording… maximum 30 seconds.':'Recording… maximum 20 seconds.');voiceControls();
+  recorder.start();recordStarted=Date.now();recordVoice.classList.add('recording');show($('#recordIndicator'));const tick=()=>{const n=Math.floor((Date.now()-recordStarted)/1000);text($('#recordElapsed'),Math.floor(n/60)+':'+String(n%60).padStart(2,'0'));};tick();recordTicker=setInterval(tick,250);text(recordVoice,expert?'Stop recording':wantsBothScripts()?'Stop & transcribe both scripts':'Stop & transcribe');voiceNote(limitedLive?'Recording… maximum 30 seconds.':'Recording… maximum 20 seconds.');voiceControls();
   recordingTimer=setTimeout(()=>{if(recorder?.state==='recording'){recordingCapped=true;recorder.stop()}},limitedLive?30000:20000);
  }catch(e){stopStream();recorder=null;text(recordVoice,'Record voice');voiceNote('Microphone unavailable. Allow microphone permission or type your goal.');voiceControls()}
 };
@@ -179,9 +180,9 @@ transcribeVoice.onclick=async()=>{
   $('#goal').value=d.transcript;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);
   voiceNote(recordingCapped?'Transcript ready. Recording reached its limit; check the ending for missing details.':'Transcript ready. Review or edit it before exploring strategies.');
   document.body.dataset.input='text';$('#goal').focus();navigate($('#goalEditor'));
-  if(translitAvailable&&['te-IN','hi-IN'].includes(d.language||recordingLanguage)){scriptLang=d.language||recordingLanguage;show($('#romanBox'));text($('#syncNote'),'Use Sync edit to English letters to show the same words in Roman script (one Sarvam call).');}
+  if(translitAvailable&&['te-IN','hi-IN'].includes(d.language||recordingLanguage)){scriptLang=d.language||recordingLanguage;show($('#romanBox'));text($('#syncNote'),wantsBothScripts()?'Creating the Roman-script version using Sarvam…':'Use Sync edit to English letters to show the same words (one Sarvam call).');}
  }catch(e){voiceNote(e.message+' You can still type or edit your goal.')}
- finally{speechBusy=false;voiceControls();if(scriptLang&&translitAvailable&&!expert&&!$('#romanGoal').value)syncScript(false)}
+ finally{speechBusy=false;voiceControls();if(scriptLang&&translitAvailable&&wantsBothScripts()&&!$('#romanGoal').value)syncScript(false)}
 };
 async function speakCurrent(){
  if(!run||!voiceAvailable||speechBusy||recorder)return;
