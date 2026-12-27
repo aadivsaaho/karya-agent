@@ -72,12 +72,13 @@ const reviewFields=[...document.querySelectorAll('[data-review]')];
 const reviewStates=()=>Object.fromEntries(reviewFields.map(el=>[el.dataset.review,el.value]));
 const resolvedReview=()=>reviewFields.every(el=>['verified','not_applicable'].includes(el.value));
 const voiceReviewReady=()=>!voicePending||(!scriptDirty&&resolvedReview()&&$('#voiceConfirmed').checked);
-$('#quickReview').onclick=()=>{if(speechBusy||busy)return;if(scriptDirty){text($('#syncNote'),'Sync the edited transcript first.');return}reviewFields.forEach(el=>{el.value='verified'});refreshReview();$('#voiceConfirmed').checked=true;$('#voiceConfirmed').focus();text($('#criticalProgress'),'You confirmed all five relevant detail categories.');navigate($('#plan'))};
+$('#quickReview').onclick=()=>{if(speechBusy||busy)return;if(scriptDirty){text($('#syncNote'),'Sync the edited transcript first.');return}reviewFields.forEach(el=>{el.value='verified'});refreshReview();$('#voiceConfirmed').checked=true;refreshReview();if(expert)$('#voiceConfirmed').focus();text($('#criticalProgress'),'You confirmed all five relevant detail categories.');navigate($('#plan'))};
 function refreshReview(){
  const count=reviewFields.filter(el=>['verified','not_applicable'].includes(el.value)).length;
  text($('#criticalProgress'),count+' of '+reviewFields.length+' categories reviewed. '+(count===reviewFields.length?'Confirm the goal below.':'Correct or review unresolved details before planning.'));
  $('#voiceConfirmed').disabled=!resolvedReview()||scriptDirty;
  if(!resolvedReview())$('#voiceConfirmed').checked=false;
+ text($('#quickReview'),$('#voiceConfirmed').checked?'Confirmed ✓':'Confirm task');
 }
 function resetCriticalReview(){reviewFields.forEach(el=>{el.value=''});$('#voiceConfirmed').checked=false;refreshReview()}
 reviewFields.forEach(el=>el.addEventListener('change',()=>{$('#voiceConfirmed').checked=false;refreshReview()}));
