@@ -9,8 +9,8 @@ REQUIREMENTS=[
  ("budget 18000",r"18[\s,]?000"),
  ("decision date",r"29",r"డిసెంబర్|december"),
  ("comparison table",r"పోలిక|తులన|compare|comparison",r"\|"),
- ("supplier-call checklist",r"సరఫరాదార|విక్రేత|supplier|vendor",r"చెక్.?లిస్ట్|తనిఖీ|జాబితా|checklist|\[ \]"),
- ("unconfirmed prices/delivery/warranty",r"ధర|కొటేషన్|quote|price",r"డెలివరీ|రవాణా|delivery",r"వారంటీ|warranty",r"తెలియ|నిర్ధార|పెండింగ్|ఖరారు|unknown|పొంద|అడగ"),
+ ("supplier-call checklist",r"సరఫరాదార|సప్లయర్|విక్రేత|supplier|vendor",r"చెక్.?లిస్ట్|తనిఖీ|జాబితా|checklist|\[ \]"),
+ ("unconfirmed prices/delivery/warranty",r"ధర|కొటేషన్|కోట్|quote|price",r"డెలివరీ|రవాణా|delivery",r"వారంటీ|warranty",r"తెలియ|నిర్ధార|పెండింగ్|ఖరారు|unknown|పొంద|అడగ"),
 ]
 
 def main():
