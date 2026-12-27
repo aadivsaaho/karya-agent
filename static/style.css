@@ -174,3 +174,11 @@ body:not(.expert) #syncNative,body:not(.expert) #syncRoman,body:not(.expert) #go
 body:not(.expert) #romanBox{margin:0;border:0;padding:0;background:transparent}body:not(.expert) #romanGoal{min-height:140px}
 
 body:not(.expert) #goalEditor[data-script-state="unconverted"] #discardRoman{display:none!important}
+
+/* Automatic language detection; one direct speaking action in the guided flow. */
+.spoken-languages{display:none}
+body:not(.expert) .voice-heading,body:not(.expert) .voice-language,body:not(.expert) #voiceHints{display:none!important}
+body:not(.expert) .spoken-languages{display:block;color:#dfd9ce;font-size:13px;line-height:1.45;margin:0;padding-right:110px;min-height:40px}
+body:not(.expert) .voice-console:has(#recordVoice.recording) #voiceStatus{display:none}
+body:not(.expert) #intent:has(#recordVoice.recording) #goalEditor,body:not(.expert) #intent:has(#recordVoice.recording) #plan{display:none!important}
+body:not(.expert) #voiceTask:disabled,body:not(.expert) #typeTask:disabled{opacity:.65}
