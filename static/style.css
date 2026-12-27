@@ -166,3 +166,9 @@ body:not(.expert) #recordVoice{display:inline-flex;align-items:center;justify-co
 body:not(.expert) #recordVoice::before{content:"";display:inline-block;width:20px;height:20px;flex:0 0 20px;background:currentColor;mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' d='M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6'/%3E%3C/svg%3E")}
 body:not(.expert) #recordVoice.recording::before{width:16px;height:16px;flex-basis:16px;border-radius:3px;mask:none}
 body:not(.expert) #transcribeVoice:disabled{display:none!important}
+
+/* One working text area at a time; both versions remain available to the editor. */
+.script-control{display:flex;justify-content:flex-end;margin:0 0 7px}.script-control[hidden]{display:none!important}#scriptSwitch{font-size:12px;min-height:38px;border-radius:9px;padding:8px 12px}
+body:not(.expert) #goalEditor[data-script="native"] #romanGoal,body:not(.expert) #goalEditor[data-script="native"] label[for="romanGoal"],body:not(.expert) #goalEditor[data-script="roman"] #goal,body:not(.expert) #goalEditor[data-script="roman"] label[for="goal"]{display:none!important}
+body:not(.expert) #syncNative,body:not(.expert) #syncRoman,body:not(.expert) #goalEditor[data-script-state="ready"] #discardRoman{display:none!important}
+body:not(.expert) #romanBox{margin:0;border:0;padding:0;background:transparent}body:not(.expert) #romanGoal{min-height:140px}
