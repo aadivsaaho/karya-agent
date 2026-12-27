@@ -10,7 +10,9 @@ function stage(n){document.querySelectorAll('[data-step]').forEach(el=>{const i=
 function error(msg){text(err,msg);show(err,!!msg)}
 async function post(path,data){
  const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
- const body=await res.json();
+ let body;
+ try{body=await res.json()}catch(e){throw new Error("The service returned an unexpected response. Check your connection and try again; live attempts may count.")}
+ if(limitedLive)refreshLiveQuota();
  if(!res.ok){
   const d=body.diagnostics||{},details=[];
   if(Number.isInteger(d.http_status))details.push('HTTP '+d.http_status);
@@ -39,7 +41,7 @@ $('#sample').addEventListener('click',()=>{formChanged=true});
 renderModeBadge();
 const voiceLang=$('#voiceLang'), voiceStatus=$('#voiceStatus'), recordVoice=$('#recordVoice'), transcribeVoice=$('#transcribeVoice'), speakReply=$('#speakReply'), autoSpeak=$('#autoSpeak'), voiceAudio=$('#voiceAudio');
 let recordingCapped=false;
-let voiceAvailable=false, recorder=null, mediaStream=null, recorded=null, recordingTimer=null, recordingLanguage='unknown', speechBusy=false, replyLanguage='en-IN', audioUrl=null, cachedReply=null;
+let limitedLive=false, voiceAvailable=false, recorder=null, mediaStream=null, recorded=null, recordingTimer=null, recordingLanguage='unknown', speechBusy=false, replyLanguage='en-IN', audioUrl=null, cachedReply=null;
 function voiceControls(){
  const active=!!recorder;
  recordVoice.disabled=!voiceAvailable||speechBusy||busy||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder;
@@ -125,13 +127,27 @@ recordVoice.onclick=async()=>{
    stopStream();recorder=null;
    const blob=new Blob(chunks,{type:actualType});
    recorded=blob.size>0&&blob.size<=400000?blob:null;
-   text(recordVoice,'Record voice');voiceNote(recorded?(recordingCapped?'Recording reached the 20-second limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Select Transcribe to send it to Sarvam (one call).'):'Recording empty or too large. Try a shorter clip.');voiceControls();
+   text(recordVoice,'Record voice');voiceNote(recorded?(recordingCapped?'Recording reached the time limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Select Transcribe to send it to Sarvam (one call).'):'Recording empty or too large. Try a shorter clip.');voiceControls();
   };
-  recorder.start();text(recordVoice,'Stop recording');voiceNote('Recording… maximum 20 seconds.');voiceControls();
-  recordingTimer=setTimeout(()=>{if(recorder?.state==='recording'){recordingCapped=true;recorder.stop()}},20000);
+  recorder.start();text(recordVoice,'Stop recording');voiceNote(limitedLive?'Recording… maximum 12 seconds.':'Recording… maximum 20 seconds.');voiceControls();
+  recordingTimer=setTimeout(()=>{if(recorder?.state==='recording'){recordingCapped=true;recorder.stop()}},limitedLive?12000:20000);
  }catch(e){stopStream();recorder=null;text(recordVoice,'Record voice');voiceNote('Microphone unavailable. Allow microphone permission or type your goal.');voiceControls()}
 };
 function asBase64(buf){const bytes=new Uint8Array(buf);let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw)}
+async function canonicalShortWav(blob){
+ const Decoder=window.AudioContext||window.webkitAudioContext;
+ const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+ if(!Decoder||!Offline)throw new Error('Short live audio is unsupported on this browser. Use text mode.');
+ const ctx=new Decoder();let source;
+ try{source=await ctx.decodeAudioData(await blob.arrayBuffer())}finally{await ctx.close()}
+ const n=Math.max(1,Math.min(192000,Math.floor(source.duration*16000)));
+ const offline=new Offline(1,n,16000), node=offline.createBufferSource();node.buffer=source;node.connect(offline.destination);node.start();
+ const samples=(await offline.startRendering()).getChannelData(0), out=new ArrayBuffer(44+2*n), view=new DataView(out);
+ const tag=(i,t)=>{for(let j=0;j<t.length;j++)view.setUint8(i+j,t.charCodeAt(j))};
+ tag(0,'RIFF');view.setUint32(4,36+2*n,true);tag(8,'WAVE');tag(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,16000,true);view.setUint32(28,32000,true);view.setUint16(32,2,true);view.setUint16(34,16,true);tag(36,'data');view.setUint32(40,2*n,true);
+ for(let i=0;i<n;i++){const x=Math.max(-1,Math.min(1,samples[i]));view.setInt16(44+2*i,x<0?x*32768:x*32767,true)}
+ return new Blob([out],{type:'audio/wav'});
+}
 transcribeVoice.onclick=async()=>{
  if(!recorded||speechBusy||!voiceAvailable||busy)return;
  if($('#goal').value.trim()&&!window.confirm('Replace the current goal with the transcription? The existing goal will be overwritten only if transcription succeeds.'))return;
@@ -140,7 +156,7 @@ transcribeVoice.onclick=async()=>{
  const revision=goalRevision;
  speechBusy=true;voiceControls();voiceNote('Transcribing with Saaras…');
  try{
-  const blob=recorded;
+  const blob=limitedLive?await canonicalShortWav(recorded):recorded;
   const d=await post('/api/voice/transcribe',{audio:asBase64(await blob.arrayBuffer()),mime:blob.type,language:recordingLanguage,keyterms:hints,consent:true});
   replyLanguage=d.reply_language;recorded=null;
   if(revision!==goalRevision){voiceNote('Your goal changed during transcription. Choose whether to use the new transcript.');const accepted=window.confirm('Replace your edited goal with this transcript?\n\n'+d.transcript);if(!accepted)return}
@@ -283,6 +299,8 @@ function renderTrace(){
  const trace=$('#trace');trace.replaceChildren();
  run.events.forEach(e=>{const li=node('li','event');li.append(node('b','',String(e.seq).padStart(2,'0')+' · '+e.kind.toUpperCase()),node('span','',eventDescription(e)));trace.append(li)});
 }
-fetch('/api/status').then(r=>r.json()).then(s=>{voiceAvailable=!!s.voice_available;text($('#voiceBadge'),voiceAvailable?'OPTIONAL / LIVE':s.public_demo?'PUBLIC DEMO · OFF':'KEY REQUIRED');voiceControls();if(!s.live_available){mode.options[1].textContent=s.public_demo?'Sarvam 105B — disabled in public demo':'Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}}).catch(()=>error('Local service unavailable'));
+function renderLiveQuota(s){const q=$('#limitedQuota');if(!q||!s.remaining)return;const r=s.remaining;text(q,`Remaining in this session: Saaras ${r.saaras} · 105B ${r['105b']} · Prism ${r.prism} · Bulbul ${r.bulbul}. Shared budget also applies.`)}
+function refreshLiveQuota(){fetch('/api/status').then(r=>r.json()).then(renderLiveQuota).catch(()=>{})}
+fetch('/api/status').then(r=>r.json()).then(s=>{renderLiveQuota(s);limitedLive=!!s.limited_live;voiceAvailable=!!s.voice_available;text($('#voiceBadge'),voiceAvailable?'OPTIONAL / LIVE':s.public_demo?'PUBLIC DEMO · OFF':'KEY REQUIRED');voiceControls();if(!s.live_available){mode.options[1].textContent=s.public_demo?'Sarvam 105B — disabled in public demo':'Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}}).catch(()=>error('Local service unavailable'));
 
 const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d){if(!run&&!formChanged){KaryaAction.save(sessionStorage,null);localStorage.removeItem("karya-last-run")}return}if(formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;const meta=d.events?.[0]?.meta;restoreWorkshop(meta?.workshop_review);if(meta?.intent_source==='voice'){displayVoiceReview({language:null});text($('#voiceReviewInfo'),'Restored reviewed voice goal. Original audio and word timings are not stored.');if(meta.critical_review){reviewFields.forEach(el=>{el.value=meta.critical_review[el.dataset.review]||''});refreshReview();$('#voiceConfirmed').checked=resolvedReview()}}renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls()}).catch(()=>{});}
