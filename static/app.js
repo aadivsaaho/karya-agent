@@ -171,7 +171,7 @@ voiceControls();
 $('#plan').onclick=async()=>{
  if(busy||speechBusy||recorder)return;error('');if(!voiceReviewReady()){error('Confirm every critical-detail category and the voice goal before planning.');(reviewFields.find(el=>!['verified','not_applicable'].includes(el.value))||$('#voiceConfirmed')).focus();return}const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}if(!workshopReady()){error('Complete and confirm the reviewed workshop details first.');$('#workshopConfirmed').focus();return}
  const btn=$('#plan');formChanged=true;busy=true;voiceControls();btn.disabled=true;$('#execute').disabled=true;text(btn,'Exploring alternatives…');
- try{run=await post('/api/plan',{goal,mode:mode.value,intent_source:voicePending?'voice':'text',transcript_reviewed:voicePending&&voiceReviewReady(),critical_review:voicePending?reviewStates():undefined,workshop_review:workshopRecord()});selected=null;renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
+ try{run=await post('/api/plan',{goal,mode:mode.value,intent_source:voicePending?'voice':'text',transcript_reviewed:voicePending&&voiceReviewReady(),critical_review:voicePending?reviewStates():undefined,workshop_review:workshopRecord()});selected=null;coachState=null;coachRun=null;coachStarted=false;coachBlocker='';show($('#actionCoach'),false);KaryaAction.save(sessionStorage,null);renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
  catch(e){error(e.message+(run?' Previous result remains displayed; no new plan was accepted.':''))}finally{busy=false;voiceControls();btn.disabled=false;$('#execute').disabled=false;text(btn,'Explore strategies →')}
 };
 function recommendation(){
@@ -208,14 +208,81 @@ $('#execute').onclick=async()=>{
  finally{busy=false;voiceControls();$('#plan').disabled=false;b.disabled=false;text(b,'Approve & create local artifact →')}
 };
 function eventDescription(e){const m=e.meta||{};const option=id=>run.options.find(x=>x.id===id)?.title||"Selected route";switch(e.kind){case "planned":return m.candidates+" candidate strategies · "+(m.critical_review?"Five critical categories reviewed · ":m.transcript_reviewed?"Voice transcript reviewed · ":"")+(m.workshop_review?"Reviewed workshop details · ":"")+(m.mode==="demo"?"local demo":m.mode==="prism"?(m.prism_reviewed?"Sarvam planning + Prism review":"Sarvam planning · Prism unavailable"):"Sarvam planning");case "approved": return option(m.action)+" · approval recorded";case "failed":return (m.simulated?"Simulated tool failure":"Tool failed")+" · no verified outcome";case "replanned":return "Alternative: "+option(m.recommended)+" · approval required";case "verified":return m.size+" bytes · artifact hash matched";default:return e.kind}}
+// The coach is local-only. Never add its self-reports to the execution ledger.
+let coachRun=null,coachState=null,coachStarted=false,coachBlocker='',coachStorage=true;
+function coachSave(){
+ coachStorage=KaryaAction.save(sessionStorage,coachState);
+ if(!coachStorage)text($('#coachStatus'),'Tracking is in memory only because tab storage is unavailable.');
+}
+function coachRender(){
+ const valid=!!run?.receipt&&run.valid_chain;
+ show($('#actionCoach'),valid);
+ if(!valid)return;
+ if(coachRun!==run.id){
+  coachRun=run.id;coachState=KaryaAction.read(sessionStorage,run.id);
+  coachStarted=coachState?.startedAt!==null&&!!coachState;
+  coachBlocker=coachState?.blocker||'';coachStorage=true;
+ }
+ const verified=run.events.find(e=>e.kind==='verified');
+ const option=run.options.find(o=>o.id===verified?.meta.action);
+ text($('#coachRoute'),'Approved route: '+(option?.title||'Verified local artifact'));
+ text($('#coachStep'),KaryaAction.nextStep(option));
+ const excerpt=KaryaAction.firstItem(option);show($('#coachExcerpt'),!!excerpt);text($('#coachExcerpt'),excerpt?'From your approved file: '+excerpt:'');
+ text($('#coachStart'),coachStarted?'First step marked started':'I have started my first step');
+ $('#coachStart').disabled=coachStarted;
+ text($('#coachStatus'),coachStarted?'You marked your first action started. This is your report, not independent proof.':'Mark started only when you actually begin.');
+ if(!coachStorage)text($('#coachStatus'),'Tab storage unavailable. Measurements are only in memory until reload.');
+ $('#coachBlocker').value=coachBlocker;
+ show($('#coachRecovery'),!!coachBlocker);
+ text($('#coachRecovery'),KaryaAction.reasons[coachBlocker]||'');
+ show($('#coachMetrics'),!!coachState);
+ show($('#coachEnable'),!coachState&&!coachStarted);
+ if(coachState){
+  $('#coachOutcome').value=coachState.outcome||'';
+  for(const o of $('#coachOutcome').options)if(['partial','complete'].includes(o.value))o.disabled=!coachStarted;
+  const report=KaryaAction.report(coachState);
+  text($('#coachElapsed'),report.time_to_start_seconds===null?'Not started':report.time_to_start_seconds+' s from opt-in');
+  text($('#coachProgress'),({not_yet:'Not yet complete',partial:'Partly complete',complete:'Complete'})[report.goal_completion_self_report]||'Not reported');
+  text($('#coachReport'),JSON.stringify(report,null,2));
+ }else text($('#coachReport'),'');
+}
+function coachEvent(fn){
+ if(!run?.receipt||!run.valid_chain||coachRun!==run.id||busy||speechBusy)return;
+ try{fn();coachRender()}catch(e){text($('#coachStatus'),e.message)}
+}
+$('#coachEnable').onclick=()=>coachEvent(()=>{
+ if(coachState||coachStarted)return;
+ coachState=KaryaAction.initial(run,Date.now());
+ if(coachState&&coachBlocker)coachState=KaryaAction.transition(coachState,'blocker',coachBlocker,Date.now());
+ if(coachState)coachSave();
+});
+$('#coachStart').onclick=()=>coachEvent(()=>{
+ if(coachStarted)return;
+ if(coachState){coachState=KaryaAction.transition(coachState,'start',null,Date.now());coachSave()}
+ coachStarted=true;
+});
+$('#coachBlocker').onchange=()=>coachEvent(()=>{
+ coachBlocker=$('#coachBlocker').value;
+ if(coachState){coachState=KaryaAction.transition(coachState,'blocker',coachBlocker||null,Date.now());coachSave()}
+});
+$('#coachOutcome').onchange=()=>coachEvent(()=>{
+ if(!coachState)return;
+ if(!$('#coachOutcome').value){coachRender();return}
+ coachState=KaryaAction.transition(coachState,'outcome',$('#coachOutcome').value,Date.now());coachSave()
+});
+$('#coachClear').onclick=()=>coachEvent(()=>{
+ coachState=null;coachSave();coachBlocker='';
+ // Do not allow retrospective timing of an action already marked started.
+});
 function renderTrace(){
  show($('#outcome'));text($('#integrity'),run.valid_chain?'CHAIN VERIFIED':'CHECK FAILED');text($('#head'),run.head);$('#auditDownload').href='/api/audit/'+run.id;
  const receipt=$('#receipt');receipt.replaceChildren();
  if(run.receipt){const d=node('div','success');d.append(node('strong','','Verified local artifact'),node('p','',run.receipt.verification+' · '+run.receipt.bytes+' bytes'));const a=node('a','','Download artifact ↓');a.href=run.receipt.download;d.append(a,node('p','tiny','SHA-256: '+run.receipt.sha256));if(run.events.some(e=>e.kind==='failed'))d.append(node('p','muted','Recovery artifact only. The failed route produced no verified result; check whether this file meets the original goal.'));receipt.append(d)}
  else {const last=run.events.at(-1),rec=last.kind==='replanned'?run.options.find(o=>o.id===last.meta.recommended):null;receipt.append(node('p','warning',rec?'Action failed. Recommended recovery: '+rec.title+'. Review and approve a remaining route.':'No verified artifact produced.'))}
+ coachRender();
  const trace=$('#trace');trace.replaceChildren();
  run.events.forEach(e=>{const li=node('li','event');li.append(node('b','',String(e.seq).padStart(2,'0')+' · '+e.kind.toUpperCase()),node('span','',eventDescription(e)));trace.append(li)});
 }
 fetch('/api/status').then(r=>r.json()).then(s=>{voiceAvailable=!!s.voice_available;text($('#voiceBadge'),voiceAvailable?'OPTIONAL / LIVE':s.public_demo?'PUBLIC DEMO · OFF':'KEY REQUIRED');voiceControls();if(!s.live_available){mode.options[1].textContent=s.public_demo?'Sarvam 105B — disabled in public demo':'Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}}).catch(()=>error('Local service unavailable'));
 
-const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d||formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;const meta=d.events?.[0]?.meta;restoreWorkshop(meta?.workshop_review);if(meta?.intent_source==='voice'){displayVoiceReview({language:null});text($('#voiceReviewInfo'),'Restored reviewed voice goal. Original audio and word timings are not stored.');if(meta.critical_review){reviewFields.forEach(el=>{el.value=meta.critical_review[el.dataset.review]||''});refreshReview();$('#voiceConfirmed').checked=resolvedReview()}}renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls()}).catch(()=>{});}
+const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d){if(!run&&!formChanged){KaryaAction.save(sessionStorage,null);localStorage.removeItem("karya-last-run")}return}if(formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;const meta=d.events?.[0]?.meta;restoreWorkshop(meta?.workshop_review);if(meta?.intent_source==='voice'){displayVoiceReview({language:null});text($('#voiceReviewInfo'),'Restored reviewed voice goal. Original audio and word timings are not stored.');if(meta.critical_review){reviewFields.forEach(el=>{el.value=meta.critical_review[el.dataset.review]||''});refreshReview();$('#voiceConfirmed').checked=resolvedReview()}}renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls()}).catch(()=>{});}

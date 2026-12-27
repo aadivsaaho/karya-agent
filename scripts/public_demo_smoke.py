@@ -1,5 +1,5 @@
 """Real browser checks of the no-key hosted entrypoint (loopback test origin)."""
-import os,tempfile,threading
+import os,tempfile,threading,json
 from playwright.sync_api import sync_playwright,expect
 from public_demo import make_public_server
 
@@ -28,6 +28,29 @@ with tempfile.TemporaryDirectory() as root:
                 page.locator("#execute").click()
                 expect(page.locator("#outcome")).to_be_visible()
                 expect(page.locator("#integrity")).to_contain_text("VERIFIED")
+                expect(page.locator("#actionCoach")).to_be_visible()
+                expect(visitor.locator("#actionCoach")).to_be_hidden()
+                assert page.evaluate("sessionStorage.getItem('karya-action-v1')") is None
+                page.locator("#coachBlocker").select_option("information")
+                expect(page.locator("#coachRecovery")).to_contain_text("Leave it marked unknown")
+                assert page.evaluate("sessionStorage.getItem('karya-action-v1')") is None
+                page.locator("#actionCoach > details > summary").click()
+                page.locator("#coachEnable").click()
+                expect(page.locator("#coachMetrics")).to_be_visible()
+                assert json.loads(page.locator("#coachReport").text_content())["time_to_start_seconds"] is None
+                expect(page.locator("#coachOutcome option[value=complete]")).to_be_disabled()
+                page.locator("#coachStart").click()
+                page.locator("#coachOutcome").select_option("partial")
+                report=json.loads(page.locator("#coachReport").text_content())
+                assert report["started_self_report"] and report["goal_completion_self_report"]=="partial"
+                assert report["time_to_start_seconds"]>=0 and "run" not in report
+                expect(page.locator("#coachProgress")).to_have_text("Partly complete")
+                expect(page.locator("#coachElapsed")).to_contain_text("s from opt-in")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+                assert visitor.evaluate("sessionStorage.getItem('karya-action-v1')") is None
+                audit=page.request.get(server.origin+page.locator("#auditDownload").get_attribute("href")).json()
+                assert all(e["kind"] in ("planned","approved","verified") for e in audit["events"])
+
                 download_link=page.locator("#receipt a").first
                 href=download_link.get_attribute("href")
                 with page.expect_download() as download:download_link.click()
@@ -35,9 +58,15 @@ with tempfile.TemporaryDirectory() as root:
                 assert visitor.request.get(server.origin+href).status==404
                 page.reload()
                 expect(page.locator("#outcome")).to_be_visible()
+                page.locator("#actionCoach > details > summary").click()
+                expect(page.locator("#coachMetrics")).to_be_visible()
+                assert json.loads(page.locator("#coachReport").text_content())==report
+                page.locator("#coachClear").click()
+                expect(page.locator("#coachMetrics")).to_be_hidden()
+                assert page.evaluate("sessionStorage.getItem('karya-action-v1')") is None
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
                 assert not errors,errors
                 other.close();first.close()
-                print(f"PASS: public {name} demo, disabled live/voice, real download, private visitor session, reload")
+                print(f"PASS: public {name} demo, disabled live/voice, real download, private visitor session, opt-in momentum, deletion, reload")
             browser.close()
     finally:server.shutdown();server.server_close();t.join()

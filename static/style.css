@@ -105,3 +105,19 @@ header{height:84px;border-color:#29372f}.brand strong{letter-spacing:.28em;font-
 .workshop-review input[type=number] { width:100%; min-width:0; padding:8px; font:inherit; color:inherit; border:1px solid var(--line,#53605b); background:transparent; border-radius:5px; }
 
 .public-notice{margin:1rem 0;padding:1rem 1.2rem;border:1px solid rgba(66,238,174,.4);border-radius:12px;background:#101b17;line-height:1.55;color:#e5eee8}.public-notice strong{letter-spacing:.1em;font-size:.76rem;color:#75e6b4}.public-notice p{margin:.5rem 0;font-size:.9rem}.public-notice a{color:#75e6b4;font-size:.86rem}.public-demo .voice-console{display:none}.public-demo .mode option:disabled{color:#999}
+
+/* Momentum sits below verified evidence, never inside the approval controls. */
+.action-coach{border:1px solid #35534c;border-radius:16px;padding:clamp(16px,3vw,28px);margin:24px 0;background:rgba(24,52,43,.23)}
+.action-coach h3{margin:.45rem 0;font-size:clamp(1.2rem,3vw,1.65rem)}
+.action-coach label{display:block;margin:14px 0 6px}
+.action-coach select{max-width:100%;width:100%}
+.action-coach details{margin-top:16px}
+.action-coach pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;font-size:.8rem}
+.action-coach .primary{white-space:normal;text-align:left}
+
+.coach-summary{display:grid;gap:8px;margin:16px 0 10px}
+.coach-summary div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid #35534c}
+.coach-summary dt{font-size:.83rem;color:#a0b3ac}
+.coach-summary dd{margin:0;text-align:right;font-size:.9rem}
+.action-coach .coach-json{margin:0 0 14px}
+.action-coach #coachReport{height:auto;max-height:none;overflow-wrap:anywhere}
