@@ -1,0 +1,59 @@
+import base64, io, json, os, struct, tempfile, unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+from wsgiref.util import setup_testing_defaults
+from limited_live import make_wsgi,Quota,strict_pcm,RESERVE,END
+from engine import demo_candidates
+
+HOST='test.pythonanywhere.com';ORIGIN='https://'+HOST
+
+def wav(n=16000):
+    raw=struct.pack('<4sI4s4sIHHIIHH4sI',b'RIFF',36+n*2,b'WAVE',b'fmt ',16,1,1,16000,32000,2,16,b'data',n*2)+bytes(n*2)
+    return {'audio':base64.b64encode(raw).decode(),'mime':'audio/wav','language':'en-IN','consent':True}
+
+class LiveTests(unittest.TestCase):
+    def setUp(self):
+        self.t=tempfile.TemporaryDirectory();self.root=Path(self.t.name);self.key=self.root/'key';self.key.write_text('dummy-not-a-real-key');self.key.chmod(0o600)
+        self.app=make_wsgi(ORIGIN,self.root/'quota.sqlite',self.key,self.root/'sessions',clock=lambda:END-1)
+        self.cookie=self.req('/')[1]['Set-Cookie'].split(';')[0]
+    def tearDown(self):self.t.cleanup()
+    def req(self,path,b=None,cookie=None,origin=ORIGIN):
+        e={};setup_testing_defaults(e);e.update(PATH_INFO=path,REQUEST_METHOD='POST' if b is not None else 'GET',HTTP_HOST=HOST,QUERY_STRING='');e['wsgi.url_scheme']='https'
+        if cookie is not None:e['HTTP_COOKIE']=cookie
+        if b is not None:
+            d=json.dumps(b).encode();e.update(CONTENT_TYPE='application/json',CONTENT_LENGTH=str(len(d)),HTTP_ORIGIN=origin);e['wsgi.input']=io.BytesIO(d)
+        out=[]
+        def start(status,headers):out.extend([int(status.split()[0]),dict(headers)])
+        body=b''.join(self.app(e,start));return (*out,body)
+    def test_no_key_fallback(self):
+        self.key.unlink();s,h,b=self.req('/');self.assertEqual(s,200);self.assertIn(b'NO API CREDITS',b);self.assertIn('microphone=()',h['Permissions-Policy']);self.assertEqual(self.req('/api/voice/transcribe',wav(),self.cookie)[0],403)
+    def test_strict_audio_and_origin(self):
+        strict_pcm(wav(192000));self.assertRaises(ValueError,strict_pcm,wav(192001));self.assertRaises(ValueError,strict_pcm,{**wav(),'mime':'audio/webm'})
+        with patch('voice.transcribe') as stt:
+            self.assertEqual(self.req('/api/voice/transcribe',wav(),self.cookie,origin='https://evil.test')[0],403)
+            self.assertEqual(self.req('/api/voice/transcribe',wav(192001),self.cookie)[0],400);stt.assert_not_called()
+    def test_two_each_and_no_key_leak(self):
+        plan={'goal':'Prepare a useful study agenda','mode':'prism'}
+        with patch('voice.transcribe',return_value={'transcript':'test'}) as stt,patch('sarvam.plan',side_effect=lambda g,k:demo_candidates(g)) as planner,patch('sarvam.critique',side_effect=lambda g,actions,k:{a.id:{'goal_fit':0.8,'needs_context':0.2} for a in actions}) as prism,patch('voice.speak',return_value={'audio':'dummy','mime':'audio/mpeg'}) as tts:
+            for _ in range(2):
+                self.assertEqual(self.req('/api/voice/transcribe',wav(),self.cookie)[0],200)
+                s,h,b=self.req('/api/plan',plan,self.cookie);self.assertEqual(s,200,b);rid=json.loads(b)['id']
+                self.assertEqual(self.req('/api/execute',{'run':rid,'action':'0','approve':True},self.cookie)[0],200)
+                self.assertEqual(self.req('/api/voice/speak',{'run':rid,'language':'en-IN','consent':True},self.cookie)[0],200)
+            self.assertEqual(self.req('/api/voice/transcribe',wav(),self.cookie)[0],400)
+            self.assertEqual(self.req('/api/plan',plan,self.cookie)[0],400)
+            self.assertEqual(self.req('/api/voice/speak',{'run':rid,'language':'en-IN','consent':True},self.cookie)[0],400)
+            self.assertEqual((stt.call_count,planner.call_count,prism.call_count,tts.call_count),(2,2,2,2))
+            other=self.req('/')[1]['Set-Cookie'].split(';')[0];self.assertEqual(self.req('/api/artifact/'+rid+'/0',cookie=other)[0],404)
+            self.assertNotIn(b'dummy-not-a-real-key',self.req('/api/status',cookie=self.cookie)[2]);self.assertNotEqual(os.getenv('SARVAM_API_KEY'),'dummy-not-a-real-key')
+    def test_atomic_global_limit_persists(self):
+        q=Quota(self.root/'global.sqlite')
+        def attempt(i):
+            try:q.reserve(str(i),'saaras');return 1
+            except ValueError:return 0
+        with ThreadPoolExecutor(max_workers=8) as p: self.assertEqual(sum(p.map(attempt,range(50))),20)
+        with self.assertRaises(ValueError):Quota(self.root/'global.sqlite').reserve('new','saaras')
+    def test_deadline_disables_calls(self):
+        self.app=make_wsgi(ORIGIN,self.root/'quota.sqlite',self.key,self.root/'other',clock=lambda:END+1)
+        self.assertEqual(self.req('/api/status')[0],200);self.assertFalse(json.loads(self.req('/api/status')[2])['live_available'])
