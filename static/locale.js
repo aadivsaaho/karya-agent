@@ -151,6 +151,12 @@ Start with this one action from your approved file. Take two minutes; you can st
 Open the verified draft and review or edit its first paragraph for two minutes. Check the recipient before sending anything yourself.|సేవ్ చేసిన డ్రాఫ్ట్ తొలి పేరాను రెండు నిమిషాలు చూసి మార్చండి. పంపే ముందు అందుకునే వ్యక్తిని నిర్ధారించండి.|सहेजे मसौदे का पहला अनुच्छेद दो मिनट जाँचें या बदलें। खुद भेजने से पहले प्राप्तकर्ता जाँचें।
 Open the verified file and review its first actionable item for two minutes.|సేవ్ చేసిన ఫైలులో మొదటి పనిని రెండు నిమిషాలు చూసుకోండి.|सहेजी फ़ाइल खोलकर पहला काम दो मिनट जाँचें।
 Open the verified checklist and act on its first applicable item for two minutes.|సేవ్ చేసిన జాబితాలో మొదటి వర్తించే పనిని రెండు నిమిషాలు చేయండి.|सहेजी सूची का पहला लागू काम दो मिनट करें।
+Open the verified artifact and review its first item for two minutes.|సేవ్ చేసిన ఫైలు తెరిచి మొదటి అంశాన్ని రెండు నిమిషాలు చూడండి.|सहेजी फ़ाइल खोलकर पहली बात दो मिनट जाँचें।
+Set a two-minute window now. Read only the first item in your approved file; stop after that if needed.|ఇప్పుడు రెండు నిమిషాలు పెట్టుకోండి. ఆమోదించిన ఫైలులో మొదటి అంశాన్ని మాత్రమే చదవండి; అవసరమైతే అక్కడితో ఆపండి.|अभी दो मिनट रखें। मंज़ूर फ़ाइल की पहली बात पढ़ें; ज़रूरत हो तो वहीं रुकें।
+Identify one missing fact in the approved file. Leave it marked unknown; do not guess. Review the goal again when you learn it.|ఆమోదించిన ఫైలులో లేని ఒక వివరాన్ని గుర్తించండి. తెలియదని గుర్తు పెట్టండి; ఊహించవద్దు. తెలిసినప్పుడు పనిని మళ్లీ సమీక్షించండి.|मंज़ूर फ़ाइल की एक गायब जानकारी पहचानें। उसे अज्ञात रखें, अनुमान न लगाएं। पता चलने पर काम फिर जाँचें।
+Shrink the task: open the file and work on just the first item. You do not need to finish the entire goal now.|పనిని చిన్నదిగా చేసుకోండి: ఫైలు తెరిచి మొదటి అంశంపై పని చేయండి. ఇప్పుడే మొత్తం పని పూర్తిచేయాల్సిన అవసరం లేదు.|काम छोटा करें: फ़ाइल खोलकर पहली बात पर काम करें। अभी पूरा लक्ष्य खत्म करना ज़रूरी नहीं।
+Identify one resource you already have, or one free alternative. If none is available, revise the goal and seek a new approval.|మీ దగ్గర ఉన్న ఒక వనరు లేదా ఉచిత ప్రత్యామ్నాయం గుర్తించండి. ఏదీ దొరకకపోతే పనిని మార్చి మళ్లీ ఆమోదించండి.|एक उपलब्ध साधन या मुफ़्त विकल्प पहचानें। कुछ न मिले तो काम बदलकर फिर मंज़ूरी दें।
+Name the obstacle to yourself, then choose the smallest reversible thing you can do with the approved file.|అడ్డంకి ఏంటో గుర్తించండి. ఆమోదించిన ఫైలుతో ఇప్పుడు చేయగల చిన్న, మార్చుకోగల పనిని ఎంచుకోండి.|रुकावट पहचानें, फिर मंज़ूर फ़ाइल से अभी किया जा सकने वाला छोटा और बदलने योग्य कदम चुनें।
 I could not prepare a reliable result. Your task is still here; try a shorter request.|నమ్మదగిన ఫలితం సిద్ధం కాలేదు. మీ పని అలాగే ఉంది; కొంచెం చిన్నగా ప్రయత్నించండి.|भरोसेमंद नतीजा नहीं बना। आपका काम वहीं है; छोटा अनुरोध आज़माएं।
 The live AI limit has been reached. You can still try a free sample draft.|లైవ్ AI పరిమితి ముగిసింది. ఉచిత నమూనా ప్రయత్నించవచ్చు.|लाइव AI की सीमा पूरी हुई। मुफ्त नमूना आज़मा सकते हैं।
 KARYA could not complete this step. Your task is unchanged. Try again later.|ఈ దశ పూర్తికాలేదు. మీ పని అలాగే ఉంది. తర్వాత ప్రయత్నించండి.|यह चरण पूरा नहीं हुआ। आपका काम वहीं है। बाद में कोशिश करें।
@@ -197,23 +203,44 @@ Your task is still here; try a shorter request.|మీ పని అలాగే
 const dictionary=new Map(rows.trim().split('\n').map(line=>{const [en,te,hi]=line.split('|');return[en,{te,hi}]}));
 let language='en',script='roman',romanizer=null;
 const memo=new WeakMap(), attributes=new WeakMap();
-const ignore='#preview,.final-document,.option-top,.option-intro,#actionTitle,#caveatModel,#sourceList,#coachRecovery,#coachReport,#voiceWords,#introCopy,#aboutKarya,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
+const ignore='#preview,.final-document,.option-top,.option-intro,#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,#introCopy,#aboutKarya,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
+// Translate only application-owned recovery templates around the literal
+ // approved action. The quoted user/model content is never transliterated.
+const recoveryTemplates=[
+ [/^Spend only two minutes on the first part of “(.+)”\. Stop there if needed\.$/s,
+  ['“','” మొదటి భాగంపై రెండు నిమిషాలు మాత్రమే పని చేయండి. అవసరమైతే అక్కడితో ఆపండి.'],
+  ['“','” के पहले हिस्से पर सिर्फ दो मिनट लगाएं। ज़रूरत हो तो वहीं रुकें।']],
+ [/^For “(.+)”, write down the one fact you are missing\. Leave it marked unknown; do not guess\.$/s,
+  ['“','” కోసం తెలియని ఒక్క వివరాన్ని రాసుకోండి. తెలియదని గుర్తు పెట్టండి; ఊహించవద్దు.'],
+  ['“','” के लिए एक गायब जानकारी लिखें। उसे अज्ञात रखें; अनुमान न लगाएं।']],
+ [/^Break “(.+)” into one tiny action you can do now\. You do not have to finish the rest\.$/s,
+  ['“','” పనిని ఇప్పుడే చేయగల ఒక్క చిన్న అడుగుగా మార్చుకోండి. మిగతావన్నీ ఇప్పుడే పూర్తిచేయనవసరం లేదు.'],
+  ['“','” को अभी किए जा सकने वाले एक छोटे कदम में बाँटें। बाकी सब अभी पूरा करना ज़रूरी नहीं।']],
+ [/^For “(.+)”, check what you already have\. If a required resource is missing, keep it unresolved and revise the plan before acting\.$/s,
+  ['“','” కోసం మీ దగ్గర ఉన్న వనరులు చూసుకోండి. అవసరమైనది లేకుంటే ఊహించకుండా, పని మొదలుపెట్టే ముందు ప్లాన్ మార్చండి.'],
+  ['“','” के लिए उपलब्ध साधन देखें। कोई ज़रूरी साधन न हो तो उसे अनसुलझा रखें और काम से पहले योजना बदलें।']],
+ [/^What is stopping “(.+)”\? Name the obstacle and choose one small reversible step\.$/s,
+  ['“','” పనికి అడ్డంకి ఏమిటి? దాన్ని గుర్తించి చిన్న, మార్చుకోగల అడుగును ఎంచుకోండి.'],
+  ['“','” में रुकावट क्या है? उसे पहचानकर एक छोटा, बदलने योग्य कदम चुनें।']]
+];
+function romanUI(value){return romanizer(value,language==='te'?'te-IN':'hi-IN').replace(/॥/g,'..').replace(/।/g,'.')}
 function translated(s){
  if(language==='en')return s;
+ for(const [pattern,te,hi] of recoveryTemplates){const m=s.match(pattern);if(m){const parts=language==='te'?te:hi;const convert=piece=>script==='roman'&&romanizer?romanUI(piece):piece;return convert(parts[0])+m[1]+convert(parts[1])}}
  const entry=dictionary.get(s);
  let value=entry?.[language];
  if(!value){
   const route=s.match(/^(\d+ \/ )(.+)$/);
   if(route&&dictionary.has(route[2]))value=route[1]+dictionary.get(route[2])[language];
   const first=s.match(/^First action: (.+)$/s);
-  if(first){let prefix=language==='te'?'మొదటి చర్య: ':'पहला कदम: ';if(script==='roman'&&romanizer)prefix=romanizer(prefix,language==='te'?'te-IN':'hi-IN');return prefix+first[1]}
+  if(first){let prefix=language==='te'?'మొదటి చర్య: ':'पहला कदम: ';if(script==='roman'&&romanizer)prefix=romanUI(prefix);return prefix+first[1]}
   const max=s.match(/^Max (\d+) sec$/);
   if(max)value=language==='te'?'గరిష్ఠం '+max[1]+' సెకన్లు':'अधिकतम '+max[1]+' सेकंड';
   const duration=s.match(/^Record up to (\d+) seconds\. Allow microphone access to start\.$/);
   if(duration)value=language==='te'?duration[1]+' సెకన్ల వరకు రికార్డ్ చేయండి. మైక్ అనుమతించండి।':duration[1]+' सेकंड तक रिकॉर्ड करें। माइक की अनुमति दें।';
  }
  if(value==null)return s;
- return script==='roman'&&romanizer?romanizer(value,language==='te'?'te-IN':'hi-IN'):value;
+ return script==='roman'&&romanizer?romanUI(value):value;
 }
 function process(root){
  if(root.nodeType===Node.TEXT_NODE){
