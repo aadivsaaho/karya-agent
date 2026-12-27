@@ -56,3 +56,18 @@ class GuidedOutputQuality(unittest.TestCase):
         self.assertEqual(error.exception.diagnostics["category"],"format_contract")
         good= {**second,"content":table+"\n- Request a quote"}
         self.assertEqual(len(parse_with_format_contract(envelope(row,good),{"markdown":True,"table":True})),2)
+
+    def test_decision_deadline_does_not_imply_delivery_deadline(self):
+        from sarvam import decision_without_delivery_deadline, unsupported_delivery_deadline, parse_with_format_contract, SarvamError
+        self.assertTrue(decision_without_delivery_deadline("Decision by 29 December; delivery cost unknown."))
+        self.assertFalse(decision_without_delivery_deadline("Decision by 29 December, deliver by 30 December."))
+        self.assertTrue(unsupported_delivery_deadline("Confirm delivery can be completed before or by the 29 December decision deadline."))
+        self.assertTrue(unsupported_delivery_deadline("| Lead time | Confirm delivery schedule | Must align with decision date |"))
+        self.assertFalse(unsupported_delivery_deadline("Decision deadline: 29 December. Confirm delivery separately; no delivery deadline specified."))
+        self.assertFalse(unsupported_delivery_deadline("Confirm delivery lead time with each supplier."))
+        row={"title":"Option","tool":"markdown","content":"Confirm delivery can be completed before the decision deadline.","p":.8,"benefit":.7,"minutes":5,"risk":.2,"caveat":"Verify facts"}
+        second={**row,"title":"Other","content":"Ask for delivery lead time separately."}
+        envelope={"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":[row,second]})}}]}
+        with self.assertRaises(SarvamError) as e:
+            parse_with_format_contract(envelope,{"markdown":False,"table":False,"decision_only":True})
+        self.assertEqual(e.exception.diagnostics["category"],"deadline_contract")

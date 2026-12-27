@@ -45,6 +45,10 @@ def check(language, goal, requirements, actions):
         content = a.content.casefold()
         if a.tool != "markdown":
             errors.append(f"candidate {idx+1}: composite artifact must be standalone markdown")
+        if language == "en-IN":
+            comparison_header=any(line.count("|")>=3 and re.search(r"\b(?:supplier|route|option|vendor)\s*(?:a|1)\b",line,re.I) and re.search(r"\b(?:supplier|route|option|vendor)\s*(?:b|2)\b",line,re.I) for line in content.splitlines())
+            if not comparison_header:
+                errors.append(f"candidate {idx+1}: actual side-by-side supplier comparison columns")
         if language == "en-IN" and re.search(r"[\u0900-\u097f\u0c00-\u0c7f]",content):
             errors.append(f"candidate {idx+1}: extraneous non-English script")
         for label,*patterns in requirements:
