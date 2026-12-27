@@ -13,6 +13,7 @@ function editTask(){if(busy||speechBusy||recorder)return;show($('#intent'));setV
 $('#editTask').onclick=editTask;$('#backToTask').onclick=editTask;$('#backToOptions').onclick=()=>{show($('#strategy'));setView(2);stage(2)};$('.hero-cta').onclick=e=>{e.preventDefault();editTask()};
 $('#typeTask').onclick=()=>{if(recorder||speechBusy)return;setInputSource('text');document.body.dataset.input='text';$('#goal').focus();navigate($('#goal'))};
 $('#voiceTask').onclick=()=>{if(recorder||speechBusy||busy)return;setInputSource('voice');document.body.dataset.input='voice';navigate($('.voice-console'));if(!expert){$('#voiceLang').value='unknown';if(!$('#recordVoice').disabled)$('#recordVoice').click()}};
+document.querySelectorAll('[data-voice-retry]').forEach(b=>b.onclick=()=>{if(recorder||speechBusy||busy)return;setInputSource('voice');document.body.dataset.input='voice';$('#voiceLang').value=b.dataset.voiceRetry;$('#wrongLanguage').open=false;navigate($('.voice-console'));if(!$('#recordVoice').disabled)$('#recordVoice').click()});
 const examples={email:'I have kept delaying a polite email to my teacher asking for an extension on my college assignment. Draft it without inventing a reason.',student:'I need to prepare a college project about Srinivasa Ramanujan. Give me an outline, research questions, steps, and a first small task.',travel:'I want to plan a temple trip from Hyderabad. Help me prepare an itinerary outline, a budget template and a packing checklist. Mark current timings and fares as unverified.'};document.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{editTask();clearWorkshop();clearVoiceReview();$('#goal').value=examples[b.dataset.example];refreshCharacterCounts();goalRevision++;formChanged=true;setInputSource('text');document.body.dataset.input='text';$('#goal').focus()});
 $('#newTask').onclick=()=>{if(busy||speechBusy)return;run=null;selected=null;$('#goal').value='';$('#researchQuery').value='';$('#researchConsent').checked=false;clearWorkshop();clearVoiceReview();clearAudio();localStorage.removeItem('karya-last-run');setInputSource('text');document.body.dataset.input='text';renderModeBadge();panels.slice(1).forEach(x=>show($(x),false));editTask();};
 if(new URLSearchParams(location.search).get('advanced')==='1')expertMode(true);
@@ -119,7 +120,7 @@ function displayVoiceReview(d){
  voicePending=true;resetCriticalReview();show($('#voiceReview'));updateVoiceNumbers();
  const probability=d.language_probability;
  const label=d.language?'Detected language: '+d.language+'. ':'Detected language unavailable. ';
- text($('#voiceReviewInfo'),label+(typeof probability==='number'?'Language detection score: '+Math.round(probability*100)+'% (not transcription accuracy). ':'')+'Review this transcript before planning.');
+ const simpleNames={'en-IN':'English','te-IN':'Telugu','hi-IN':'Hindi'};text($('#voiceReviewInfo'),expert?label+(typeof probability==='number'?'Language detection score: '+Math.round(probability*100)+'% (not transcription accuracy). ':'')+'Review this transcript before planning.':simpleNames[d.language]?'Heard '+simpleNames[d.language]+'. Check your text.':'Check the language and your text.');$('#wrongLanguage').open=false;
  const words=Array.isArray(d.words)?d.words:[];
  text($('#voiceWords'),words.map(w=>w.text+' ['+w.start.toFixed(2)+'–'+w.end.toFixed(2)+']').join(' · '));show($('#voiceTiming'),words.length>0);
 }
@@ -130,7 +131,7 @@ function stopStream(){clearInterval(recordTicker);recordTicker=null;show($('#rec
 recordVoice.onclick=async()=>{
  if(!voiceAvailable||speechBusy||busy)return;
  if(recorder){if(recorder.state==='recording'){sendOnStop=!expert;recorder.stop()}return}
- clearAudio();recorded=null;recordingCapped=false;sendOnStop=false;recordingLanguage=expert?voiceLang.value:'unknown';voiceControls();recordVoice.disabled=true;
+ clearAudio();recorded=null;recordingCapped=false;sendOnStop=false;recordingLanguage=voiceLang.value;voiceControls();recordVoice.disabled=true;
  try{
   mediaStream=await navigator.mediaDevices.getUserMedia({audio:true});
   const formats=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm'];
@@ -178,7 +179,7 @@ transcribeVoice.onclick=async()=>{
   const d=await post('/api/voice/transcribe',{audio:asBase64(await blob.arrayBuffer()),mime:blob.type,language:recordingLanguage,keyterms:hints,consent:true});
   replyLanguage=d.reply_language;recorded=null;
   if(revision!==goalRevision){voiceNote('Your goal changed during transcription. Choose whether to use the new transcript.');const accepted=window.confirm('Replace your edited goal with this transcript?\n\n'+d.transcript);if(!accepted)return}
-  $('#goal').value=d.transcript;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);
+  clearVoiceReview();$('#goal').value=d.transcript;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);
   voiceNote(recordingCapped?'Text ready. Recording reached its limit; check the ending.':'Text ready. Check or edit what you said.');
   document.body.dataset.input='text';$('#goal').focus();navigate($('#goalEditor'));
   if(translitAvailable&&['te-IN','hi-IN'].includes(d.language||recordingLanguage)){scriptLang=d.language||recordingLanguage;scriptView='native';show($('#romanBox'));refreshScriptView();text($('#syncNote'),'');}
