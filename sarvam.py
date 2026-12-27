@@ -285,6 +285,23 @@ def markdown_cells(line):
     cells.append(value.strip())
     return cells if len(cells)>=2 else None
 
+def unknown_supplier_inputs(goal):
+    return bool(re.search(r"\b(?:supplier|quote|warranty|delivery)\b|సప్లయర్|సరఫరాదార|కోట్|वारंटी|आपूर्तिकर्ता",goal,re.I)) and bool(re.search(r"\b(?:unknown|unconfirmed|not confirmed|confirm kaledu|confirm nahin)\b|తెలియదు|నిర్ధారణ కాలేదు|पता नहीं|अपुष्ट",goal,re.I))
+
+def unsupported_decision_feasibility(content):
+    # A supplied decision date does not prove an unknown supplier is feasible.
+    # Only reject an unconditional affirmative table cell on an explicit
+    # decision-feasibility row; no broad inference about narrative text.
+    for line in content.splitlines():
+        cells=markdown_cells(line)
+        if not cells:continue
+        label=cells[0]
+        if not re.search(r"\bdecision\b|నిర్ణయం|निर्णय|\bnirnayam\b",label,re.I):continue
+        if not re.search(r"\b(?:feasible|feasibility|possible)\b|సాధ్య|संभव|व्यवहार्य|\b(?:sadhya|saadhya)\w*",label,re.I):continue
+        if any(re.fullmatch(r"\s*(?:yes|confirmed|అవును|हाँ|हां|haan)\s*[.!।]?\s*",c.replace("**",""),re.I) for c in cells[1:]):
+            return True
+    return False
+
 def has_markdown_table(content):
     lines=content.splitlines()
     for i in range(len(lines)-2):
@@ -313,6 +330,8 @@ def parse_with_format_contract(data,contract):
         raise SarvamError("An explicitly requested comparison table was omitted from an alternative; no action executed.","format_contract")
     if contract.get("decision_only") and any(unsupported_delivery_deadline(a.content) for a in actions):
         raise SarvamError("An option misrepresents the decision deadline as a delivery constraint; no action executed.","deadline_contract")
+    if contract.get("unknown_decision_inputs") and any(unsupported_decision_feasibility(a.content) for a in actions):
+        raise SarvamError("An option asserts decision feasibility despite unconfirmed supplier facts; no action executed.","feasibility_contract")
     # The provider once inverted a by-date into "do not commit before DATE"
     # in its advisory caveat even though the artifact itself was correct.
     # Correct only that exact unsupported clause *before* user review; keep
@@ -344,6 +363,10 @@ def plan(goal,key,open_fn=urlopen,output_language="auto",sources=None):
     contract=requested_format_contract(goal)
     if decision_without_delivery_deadline(goal):
         contract["decision_only"]=True
+        if unknown_supplier_inputs(goal):
+            contract["unknown_decision_inputs"]=True
+            prompt+="\nUNCONFIRMED DECISION FEASIBILITY: when supplier quotes, delivery, warranty or other material evidence are unknown, do not claim any supplier is feasible, meets the decision date, wins, or is approved. A decision-readiness row must say unconfirmed / needs verification until the checks are done. Never fill it with yes or no without supporting user facts."
+
         match=re.search(r"\b(?:decision\s+(?:deadline|by|date|due)|decide\s+by)\s*:?\s*(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December))\b",goal,re.I)
         if match:
             contract["decision_date"]=match.group(1)
