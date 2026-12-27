@@ -186,4 +186,4 @@ body:not(.expert) #voiceTask:disabled,body:not(.expert) #typeTask:disabled{opaci
 .character-count{float:right;font-size:11px;line-height:1.5;color:#bdb4a4;font-variant-numeric:tabular-nums;font-weight:500}.voice-limit{float:none;display:inline-block;margin-top:3px}
 
 /* Clearly show the input mode the visitor selected. */
-body[data-input="voice"]:not(.expert) #voiceTask{background:var(--accent);color:#211b10;border-color:var(--accent);opacity:1}body[data-input="voice"]:not(.expert) #typeTask{background:#242118;color:#d6c7a1;border:1px solid #665b42;box-shadow:none}body[data-input="text"]:not(.expert) #typeTask{background:var(--accent);color:#211b10;opacity:1}
+body[data-input-source="voice"]:not(.expert) #voiceTask{background:var(--accent);color:#211b10;border-color:var(--accent);opacity:1}body[data-input-source="voice"]:not(.expert) #typeTask{background:#242118;color:#d6c7a1;border:1px solid #665b42;box-shadow:none}body[data-input-source="text"]:not(.expert) #typeTask{background:var(--accent);color:#211b10;opacity:1}
