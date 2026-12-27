@@ -47,7 +47,7 @@ function report(state){
 function firstItem(option){
  if(!option||typeof option.content!=='string')return '';
  // Read a bounded, complete line from the approved artifact, never launch actions.
- const labels=/^(?:first action|next step|start now|first step|మొదటి అడుగు|మొదటి చర్య|తదుపరి అడుగు|पहला कदम|अगला कदम|पहली कार्रवाई)\s*[:：–—-]\s*(.+)$/iu;
+ const labels=/^(?:first action|next step|start now|first step|modati adugu|modati charyaa?|tadupari adugu|taruvati adugu|pehla kadam|pahla kadam|agla kadam|మొదటి అడుగు|మొదటి చర్య|తదుపరి అడుగు|पहला कदम|अगला कदम|पहली कार्रवाई)\s*[:：–—-]\s*(.+)$/iu;
  const clean=v=>v.trim().replace(/^\*\*|\*\*$/g,'').trim();
  const usable=v=>v && Array.from(v).length<=180 && !/^https?:|^\[|^\.{3}|^<|^\{/.test(v);
  if(option.tool!=='draft_email'){
