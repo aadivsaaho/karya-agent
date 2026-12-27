@@ -10,8 +10,8 @@ function expertMode(v){expert=v;document.body.classList.toggle('expert',v);$('#e
 $('#expertView').onchange=()=>expertMode($('#expertView').checked);
 function editTask(){if(busy||speechBusy||recorder)return;show($('#intent'));setView(1);stage(1)}
 $('#editTask').onclick=editTask;$('#backToTask').onclick=editTask;$('#backToOptions').onclick=()=>{show($('#strategy'));setView(2);stage(2)};$('.hero-cta').onclick=e=>{e.preventDefault();editTask()};
-$('#typeTask').onclick=()=>{document.body.dataset.input='text';$('#goal').focus();navigate($('#goal'))};
-$('#voiceTask').onclick=()=>{document.body.dataset.input='voice';navigate($('.voice-console'))};
+$('#typeTask').onclick=()=>{if(recorder||speechBusy)return;document.body.dataset.input='text';$('#goal').focus();navigate($('#goal'))};
+$('#voiceTask').onclick=()=>{if(recorder||speechBusy||busy)return;document.body.dataset.input='voice';navigate($('.voice-console'));if(!expert){$('#voiceLang').value='unknown';if(!$('#recordVoice').disabled)$('#recordVoice').click()}};
 const examples={email:'I have kept delaying a polite email to my teacher asking for an extension on my college assignment. Draft it without inventing a reason.',student:'I need to prepare a college project about Srinivasa Ramanujan. Give me an outline, research questions, steps, and a first small task.',travel:'I want to plan a temple trip from Hyderabad. Help me prepare an itinerary outline, a budget template and a packing checklist. Mark current timings and fares as unverified.'};document.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{editTask();clearWorkshop();clearVoiceReview();$('#goal').value=examples[b.dataset.example];goalRevision++;formChanged=true;document.body.dataset.input='text';$('#goal').focus()});
 $('#newTask').onclick=()=>{if(busy||speechBusy)return;run=null;selected=null;$('#goal').value='';$('#researchQuery').value='';$('#researchConsent').checked=false;clearWorkshop();clearVoiceReview();clearAudio();localStorage.removeItem('karya-last-run');renderModeBadge();panels.slice(1).forEach(x=>show($(x),false));editTask();};
 if(new URLSearchParams(location.search).get('advanced')==='1')expertMode(true);
@@ -60,7 +60,7 @@ function voiceControls(){
  const active=!!recorder;
  recordVoice.disabled=!voiceAvailable||speechBusy||busy||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder;
  transcribeVoice.disabled=!voiceAvailable||speechBusy||busy||active||!recorded; text(transcribeVoice,expert?'Transcribe':'Show text');
- autoSpeak.disabled=!voiceAvailable;$('#voiceTask').disabled=!voiceAvailable;
+ autoSpeak.disabled=!voiceAvailable;$('#voiceTask').disabled=!voiceAvailable||(!expert&&(active||speechBusy||busy));$('#typeTask').disabled=!expert&&(active||speechBusy||busy);
  speakReply.disabled=!voiceAvailable||speechBusy||active||!run;
 }
 function voiceNote(msg){text(voiceStatus,msg)}
@@ -128,7 +128,7 @@ function stopStream(){clearInterval(recordTicker);recordTicker=null;show($('#rec
 recordVoice.onclick=async()=>{
  if(!voiceAvailable||speechBusy||busy)return;
  if(recorder){if(recorder.state==='recording'){sendOnStop=!expert;recorder.stop()}return}
- clearAudio();recorded=null;recordingCapped=false;sendOnStop=false;recordingLanguage=voiceLang.value;voiceControls();recordVoice.disabled=true;
+ clearAudio();recorded=null;recordingCapped=false;sendOnStop=false;recordingLanguage=expert?voiceLang.value:'unknown';voiceControls();recordVoice.disabled=true;
  try{
   mediaStream=await navigator.mediaDevices.getUserMedia({audio:true});
   const formats=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm'];
@@ -145,7 +145,7 @@ recordVoice.onclick=async()=>{
    recorded=blob.size>0&&blob.size<=400000?blob:null;
    text(recordVoice,expert?'Record voice':'Record');voiceNote(recorded?(recordingCapped?'Recording reached the time limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Tap Show text.'):'Recording empty or too large. Try a shorter clip.');voiceControls();if(sendOnStop&&recorded){sendOnStop=false;transcribeVoice.click()}
   };
-  recorder.start();recordStarted=Date.now();recordVoice.classList.add('recording');show($('#recordIndicator'));const tick=()=>{const n=Math.floor((Date.now()-recordStarted)/1000);text($('#recordElapsed'),Math.floor(n/60)+':'+String(n%60).padStart(2,'0'));};tick();recordTicker=setInterval(tick,250);text(recordVoice,expert?'Stop recording':'Stop & show text');voiceNote(limitedLive?'Recording… maximum 30 seconds.':'Recording… maximum 20 seconds.');voiceControls();
+  recorder.start();recordStarted=Date.now();recordVoice.classList.add('recording');show($('#recordIndicator'));const tick=()=>{const n=Math.floor((Date.now()-recordStarted)/1000);text($('#recordElapsed'),Math.floor(n/60)+':'+String(n%60).padStart(2,'0'));};tick();recordTicker=setInterval(tick,250);text(recordVoice,expert?'Stop recording':'Stop');voiceNote(limitedLive?'Recording… maximum 30 seconds.':'Recording… maximum 20 seconds.');voiceControls();
   recordingTimer=setTimeout(()=>{if(recorder?.state==='recording'){recordingCapped=true;recorder.stop()}},limitedLive?30000:20000);
  }catch(e){stopStream();recorder=null;text(recordVoice,expert?'Record voice':'Record');voiceNote('Microphone unavailable. Allow microphone permission or type your goal.');voiceControls()}
 };
