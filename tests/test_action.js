@@ -61,6 +61,9 @@ test('localized, grounded first action and blocker-specific recovery',()=>{
  assert.equal(a.firstItem({tool:'markdown',content:'Pehla kadam: supplier ko call karein.'}),'supplier ko call karein.');
  assert.equal(a.firstItem({tool:'markdown',content:'Taruvati adugu — dates check cheyandi.'}),'dates check cheyandi.');
  assert.equal(a.firstItem(en),'Confirm the venue.');
+ const observed=require('./fixtures/roman_table_final_dec27.json').outputs;
+ for(const row of observed){assert.equal(a.firstItem(row),'');assert.match(a.nextStep(row),/Find one real supplier contact first/)}
+ assert.equal(a.firstItem({tool:'markdown',content:'First action: Call Supplier A.',caveat:'Supplier A already identified; quote unknown.'}),'Call Supplier A.');
  assert.match(a.nextStep(en),/one action from your approved file/);
  assert.match(a.recovery(te,'time'),/రేపటి అంశాల జాబితా/);
  assert.match(a.recovery(hi,'information'),/Leave it marked unknown/);
