@@ -92,3 +92,26 @@ class GuidedOutputQuality(unittest.TestCase):
         self.assertIn("decide by 29 December",actions[0].caveat)
         self.assertNotIn("do not commit before",actions[0].caveat)
         self.assertEqual(actions[1].caveat,outputs[1]["caveat"])
+
+
+    def test_observed_roman_table_dec27_unknown_feasibility(self):
+        from pathlib import Path
+        from sarvam import requested_format_contract, unknown_supplier_inputs, unsupported_decision_feasibility, parse_with_format_contract, SarvamError
+        fixture=json.loads((Path(__file__).parent/"fixtures/roman_table_dec27.json").read_text())
+        goal=fixture["goal"]
+        self.assertEqual(requested_format_contract(goal),{"markdown":True,"table":True})
+        self.assertTrue(unknown_supplier_inputs(goal))
+        self.assertFalse(unsupported_decision_feasibility(fixture["outputs"][0]["content"]))
+        self.assertTrue(unsupported_decision_feasibility(fixture["outputs"][1]["content"]))
+        self.assertTrue(unsupported_decision_feasibility("| Decision feasible by deadline | Yes | Unknown |"))
+        self.assertTrue(unsupported_decision_feasibility("| निर्णय संभव? | हाँ | अपुष्ट |"))
+        self.assertFalse(unsupported_decision_feasibility("| Decision feasibility | Unconfirmed | Pending verification |"))
+        rows=[{**r,"p":.8-i*.1,"benefit":.7,"minutes":5,"risk":.2} for i,r in enumerate(fixture["outputs"])]
+        def envelope(rs):return {"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":rs},ensure_ascii=False)}}]}
+        contract={"markdown":True,"table":True,"decision_only":True,"unknown_decision_inputs":True,"decision_date":"29 December"}
+        with self.assertRaises(SarvamError) as caught:
+            parse_with_format_contract(envelope(rows),contract)
+        self.assertEqual(caught.exception.diagnostics["category"],"feasibility_contract")
+        corrected=[rows[0],{**rows[1],"content":rows[1]["content"].replace("| 29 డిసెంబర్ నిర్ణయం సాధ్యమా | అవును | అవును |","| 29 డిసెంబర్ నిర్ణయం సాధ్యమా | నిర్ధారించాలి | నిర్ధారించాలి |")}]
+        actions=parse_with_format_contract(envelope(corrected),contract)
+        self.assertEqual([a.content for a in actions],[r["content"] for r in corrected])
