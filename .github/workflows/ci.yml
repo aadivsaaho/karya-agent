@@ -17,6 +17,8 @@ jobs:
           persist-credentials: false
       - name: Local unit and HTTP tests
         run: python3 -m unittest discover -s tests -v
+      - name: Browser-only momentum state tests
+        run: node tests/test_action.js
       - name: Synthetic benchmark
         run: python3 benchmark.py
       - name: Browser test dependencies
