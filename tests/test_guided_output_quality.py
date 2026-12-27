@@ -17,3 +17,71 @@ class GuidedOutputQuality(unittest.TestCase):
         self.assertEqual(plan_shape_issues(example),[])
         example["candidates"][0]["content"]="అ"*2401
         self.assertIn({"path":"candidates[0].content","code":"text_too_long"},plan_shape_issues(example))
+
+    def test_specialist_prompt_requires_two_complete_standalone_artifacts(self):
+        from unittest.mock import patch
+        from sarvam import plan
+        for language,label in (("en-IN","First action:"),("te-IN","మొదటి చర్య:"),("hi-IN","पहला कदम:")):
+            with patch("sarvam.structured_request") as request:
+                plan("Synthetic composite task","not-a-real-key",output_language=language)
+                prompt=request.call_args.args[2]
+                self.assertIn("BOTH options MUST use tool markdown",prompt)
+                self.assertIn("ALL user-supplied material facts",prompt)
+                self.assertIn("independently draft option 2",prompt)
+                self.assertIn(label,prompt)
+                self.assertNotIn("(Telugu: మొదటి చర్య:; Hindi:",prompt)
+
+    def test_composite_format_contract_and_real_table(self):
+        from unittest.mock import patch
+        from sarvam import plan, requested_format_contract, has_markdown_table, parse_with_format_contract, PLAN_FORMAT, SarvamError
+        self.assertEqual(requested_format_contract("Make a comparison table and checklist"),{"markdown":True,"table":True})
+        self.assertTrue(requested_format_contract("6 స్లైడ్ల ప్రెజెంటేషన్ మరియు చెక్‌లిస్ట్")["markdown"])
+        self.assertTrue(requested_format_contract("यात्रा-तैयारी योजना और सामान की चेकलिस्ट")["markdown"])
+        self.assertFalse(requested_format_contract("Make a checklist")["markdown"])
+        self.assertFalse(requested_format_contract("Draft email for my teacher")["markdown"])
+        self.assertFalse(has_markdown_table("- comparison item\n- second item"))
+        table="| Item | Quote |\n| --- | --- |\n| Chair | Unknown |"
+        self.assertTrue(has_markdown_table(table))
+        with patch("sarvam.structured_request") as request:
+            plan("Make a comparison table and checklist","dummy",output_language="en-IN")
+            fmt=request.call_args.args[3]
+            self.assertEqual(fmt["json_schema"]["schema"]["properties"]["candidates"]["items"]["properties"]["tool"]["enum"],["markdown"])
+            self.assertEqual(len(PLAN_FORMAT["json_schema"]["schema"]["properties"]["candidates"]["items"]["properties"]["tool"]["enum"]),3)
+        row={"title":"Option","tool":"markdown","content":table,"p":.8,"benefit":.7,"minutes":5,"risk":.2,"caveat":"Verify actual figures"}
+        second={**row,"title":"Other","content":"- Checklist only"}
+        def envelope(a,b):
+            return {"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":[a,b]})}}]}
+        with self.assertRaises(SarvamError) as error:
+            parse_with_format_contract(envelope(row,second),{"markdown":True,"table":True})
+        self.assertEqual(error.exception.diagnostics["category"],"format_contract")
+        good= {**second,"content":table+"\n- Request a quote"}
+        self.assertEqual(len(parse_with_format_contract(envelope(row,good),{"markdown":True,"table":True})),2)
+
+    def test_decision_deadline_does_not_imply_delivery_deadline(self):
+        from sarvam import decision_without_delivery_deadline, unsupported_delivery_deadline, parse_with_format_contract, SarvamError
+        self.assertTrue(decision_without_delivery_deadline("Decision by 29 December; delivery cost unknown."))
+        self.assertFalse(decision_without_delivery_deadline("Decision by 29 December, deliver by 30 December."))
+        self.assertTrue(unsupported_delivery_deadline("Confirm delivery can be completed before or by the 29 December decision deadline."))
+        self.assertTrue(unsupported_delivery_deadline("| Lead time | Confirm delivery schedule | Must align with decision date |"))
+        self.assertFalse(unsupported_delivery_deadline("Decision deadline: 29 December. Confirm delivery separately; no delivery deadline specified."))
+        self.assertFalse(unsupported_delivery_deadline("Confirm delivery lead time with each supplier."))
+        row={"title":"Option","tool":"markdown","content":"Confirm delivery can be completed before the decision deadline.","p":.8,"benefit":.7,"minutes":5,"risk":.2,"caveat":"Verify facts"}
+        second={**row,"title":"Other","content":"Ask for delivery lead time separately."}
+        envelope={"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":[row,second]})}}]}
+        with self.assertRaises(SarvamError) as e:
+            parse_with_format_contract(envelope,{"markdown":False,"table":False,"decision_only":True})
+        self.assertEqual(e.exception.diagnostics["category"],"deadline_contract")
+
+    def test_replay_actual_live_english_artifact_preserves_content_and_corrects_caveat(self):
+        from pathlib import Path
+        from sarvam import parse_with_format_contract, decision_without_delivery_deadline
+        fixture=json.loads((Path(__file__).parent/"fixtures/specialist_en_dec27.json").read_text())
+        self.assertTrue(decision_without_delivery_deadline(fixture["goal"]))
+        outputs=[{**row,"p":.8,"benefit":.7,"minutes":5,"risk":.2} for row in fixture["outputs"]]
+        envelope={"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":outputs})}}]}
+        actions=parse_with_format_contract(envelope,{"markdown":True,"table":True,"decision_only":True,"decision_date":"29 December"})
+        self.assertEqual([a.content for a in actions],[row["content"] for row in outputs])
+        self.assertIn("Delivery lead time and exact unit costs are unconfirmed",actions[0].caveat)
+        self.assertIn("decide by 29 December",actions[0].caveat)
+        self.assertNotIn("do not commit before",actions[0].caveat)
+        self.assertEqual(actions[1].caveat,outputs[1]["caveat"])

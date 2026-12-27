@@ -51,4 +51,24 @@ test('storage refused is safe and route guidance is specific',()=>{
  assert.equal(a.firstItem({tool:'checklist',content:'# Plan\n- [ ] First item\n- [ ] Second item'}),'First item');
  assert.equal(a.firstItem({tool:'markdown',content:'Next step: Confirm the venue.'}),'Confirm the venue.');
 });
+test('localized, grounded first action and blocker-specific recovery',()=>{
+ const te={tool:'markdown',content:'# ప్రణాళిక\n**మొదటి చర్య:** రేపటి అంశాల జాబితా రాయండి.'};
+ const hi={tool:'markdown',content:'# योजना\nपहला कदम: विषयों की सूची लिखें।'};
+ const en={tool:'checklist',content:'# Plan\n- [x] Already done\n- [ ] Confirm the venue.'};
+ assert.equal(a.firstItem(te),'రేపటి అంశాల జాబితా రాయండి.');
+ assert.equal(a.firstItem(hi),'विषयों की सूची लिखें।');
+ assert.equal(a.firstItem(en),'Confirm the venue.');
+ assert.match(a.nextStep(en),/one action from your approved file/);
+ assert.match(a.recovery(te,'time'),/రేపటి అంశాల జాబితా/);
+ assert.match(a.recovery(hi,'information'),/Leave it marked unknown/);
+ assert.match(a.recovery(en,'overwhelm'),/Confirm the venue/);
+ assert.equal(a.recovery(en,'__proto__'),'');
+});
+test('first action does not infer instructions from headings, long or malformed items',()=>{
+ assert.equal(a.firstItem({tool:'markdown',content:'# First action'}),'');
+ assert.equal(a.firstItem({tool:'markdown',content:'First action: '+'x'.repeat(181)}),'');
+ assert.equal(a.firstItem({tool:'markdown',content:'First action: https://example.com'}),'');
+ assert.equal(a.firstItem({tool:'draft_email',content:'First action: Send now'}),'');
+ assert.match(a.recovery(null,'information'),/Leave it marked unknown/);
+});
 console.log(cases.length+' action-state tests passed');

@@ -44,25 +44,52 @@ function report(state){
    started_self_report:state.startedAt!==null,goal_completion_self_report:state.outcome,
    blocker_category:state.blocker,artifact_verification_receipt_exists:true};
 }
+function firstItem(option){
+ if(!option||typeof option.content!=='string')return '';
+ // Read a bounded, complete line from the approved artifact, never launch actions.
+ const labels=/^(?:first action|next step|start now|first step|మొదటి అడుగు|మొదటి చర్య|తదుపరి అడుగు|पहला कदम|अगला कदम|पहली कार्रवाई)\s*[:：–—-]\s*(.+)$/iu;
+ const clean=v=>v.trim().replace(/^\*\*|\*\*$/g,'').trim();
+ const usable=v=>v && Array.from(v).length<=180 && !/^https?:|^\[|^\.{3}|^<|^\{/.test(v);
+ if(option.tool!=='draft_email'){
+  for(const raw of option.content.split(/\r?\n/)){
+   const line=raw.trim().replace(/^#{1,6}\s+|^[-*]\s+|^\*\*/g,'').replace(/\*\*/g,'');
+   const match=line.match(labels);
+   if(match){const item=clean(match[1]);if(usable(item))return item}
+  }
+  for(const raw of option.content.split(/\r?\n/)){
+   const match=raw.trim().match(/^[-*]\s+\[ \]\s+(.+)$/);
+   if(match){const item=clean(match[1]);if(usable(item))return item}
+  }
+ }
+ return '';
+}
 function nextStep(option){
+ const item=firstItem(option);
+ if(item)return 'Start with this one action from your approved file. Take two minutes; you can stop after that.';
  if(!option)return 'Open the verified artifact and review its first item for two minutes.';
  switch(option.tool){
   case 'checklist':return 'Open the verified checklist and act on its first applicable item for two minutes.';
-  case 'draft_email':return 'Open the verified draft and review or edit its first paragraph for two minutes.';
+  case 'draft_email':return 'Open the verified draft and review or edit its first paragraph for two minutes. Check the recipient before sending anything yourself.';
   default:return 'Open the verified file and review its first actionable item for two minutes.';
  }
 }
-function firstItem(option){
- if(!option||typeof option.content!=='string')return '';
- // Display a bounded excerpt, not a new AI instruction. The approved file remains authoritative.
- const pattern=option.tool==='checklist'?/^[-*]\s+\[ \]\s+(.+)$/m:/^Next step:\s*(.+)$/mi;
- const match=option.content.match(pattern);
- return match?Array.from(match[1].trim()).slice(0,150).join(''):'';
+function recovery(option,blocker){
+ if(!Object.hasOwn(reasons,blocker))return '';
+ const item=firstItem(option);
+ if(!item)return reasons[blocker];
+ const quoted='“'+item+'”';
+ switch(blocker){
+  case 'time':return 'Spend only two minutes on the first part of '+quoted+'. Stop there if needed.';
+  case 'information':return 'For '+quoted+', write down the one fact you are missing. Leave it marked unknown; do not guess.';
+  case 'overwhelm':return 'Break '+quoted+' into one tiny action you can do now. You do not have to finish the rest.';
+  case 'resources':return 'For '+quoted+', check what you already have. If a required resource is missing, keep it unresolved and revise the plan before acting.';
+  default:return 'What is stopping '+quoted+'? Name the obstacle and choose one small reversible step.';
+ }
 }
 function read(storage,run){
  try{const state=JSON.parse(storage.getItem(KEY));return valid(state,run)?state:null}catch(_){return null}
 }
 function save(storage,state){try{if(state)storage.setItem(KEY,JSON.stringify(state));else storage.removeItem(KEY);return true}catch(_){return false}}
-const api={KEY,reasons,initial,valid,transition,report,nextStep,firstItem,read,save};
+const api={KEY,reasons,initial,valid,transition,report,nextStep,firstItem,recovery,read,save};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.KaryaAction=api;
 })(typeof globalThis==='object'?globalThis:this);

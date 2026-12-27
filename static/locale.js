@@ -1,0 +1,236 @@
+/* Hand-authored UI strings; local only. Never translate user input or model artifacts. */
+(function(){
+'use strict';
+const rows=`
+Language|భాష|भाषा
+Script|లిపి|लिपि
+STOP PROCRASTINATING|పనిని వాయిదా వేయొద్దు|काम टालना छोड़ें
+Think ahead.|ముందే ఆలోచించండి.|आगे की सोचें।
+Act with proof.|ఆధారంతో కార్యం చేయండి.|प्रमाण के साथ काम करें।
+Tell us|మాకు చెప్పండి|हमें बताएं
+Choose|ఎంచుకోండి|चुनें
+Review|సమీక్షించండి|जाँचें
+Get result|ఫలితం పొందండి|नतीजा पाएं
+← Edit task|← పని మార్చండి|← काम बदलें
+Advanced view|మరిన్ని ఎంపికలు|अधिक विकल्प
+01 / INTENT|01 / మీ పని|01 / आपका काम
+What are you putting off?|మీరు ఏ పనిని వాయిదా వేస్తున్నారు?|आप कौन सा काम टाल रहे हैं?
+How to describe your task|మీ పని ఎలా చెప్పాలి|अपना काम कैसे बताएं
+Tell us what you need, when, who it is for, and the finished result you want. Include important limits or requirements.|ఏం కావాలి, ఎప్పటిలోపు, ఎవరికోసం, చివరి ఫలితం ఎలా ఉండాలో చెప్పండి. ముఖ్యమైన పరిమితులు కూడా చెప్పండి.|क्या चाहिए, कब तक, किसके लिए और अंतिम नतीजा कैसा हो, बताएं। ज़रूरी सीमाएं भी बताएं।
+Example: “My Ramanujan project is due Friday. Prepare a project outline and a checklist for finishing it.”|ఉదాహరణ: రామానుజన్ ప్రాజెక్టు శుక్రవారానికి పూర్తి చేయాలి. రూపురేఖలు, పనుల జాబితా తయారు చేయండి.|उदाहरण: रामानुजन प्रोजेक्ट शुक्रवार तक पूरा करना है। रूपरेखा और कामों की सूची बनाएं।
+Type your task|మీ పని టైప్ చేయండి|अपना काम लिखें
+Speak your task|మీ పని చెప్పండి|अपना काम बोलें
+VOICE WORKSPACE|మాటల ద్వారా|बोलकर बताएं
+Speak your goal|మీ లక్ష్యం చెప్పండి|अपना लक्ष्य बताएं
+You can speak in Telugu, Hindi or English.|మీరు తెలుగు, హిందీ లేదా ఇంగ్లీషులో మాట్లాడవచ్చు.|आप तेलुगु, हिंदी या अंग्रेज़ी में बोल सकते हैं।
+Recording help|రికార్డింగ్ సహాయం|रिकॉर्डिंग सहायता
+Tap Speak your task and allow the mic. When you finish, tap Stop to see your text. Review or edit it.|పని చెప్పండి నొక్కి మైక్ అనుమతించండి. పూర్తయ్యాక ఆపండి; వచ్చిన మాటలను చూసి మార్చవచ్చు.|काम बोलें दबाकर माइक की अनुमति दें। पूरा होने पर रोकें; लिखे शब्दों को जाँचें या बदलें।
+Your audio is sent to Sarvam when you tap Stop. For Telugu or Hindi, switch to English letters without translating the words. Converting changed English letters back to native writing uses Sarvam.|ఆపినప్పుడు ఆడియో సర్వంకి వెళ్తుంది. తెలుగు లేదా హిందీ మాటలను అనువదించకుండా ఇంగ్లీషు అక్షరాల్లో చూడవచ్చు. మార్చిన అక్షరాలను మళ్లీ స్వలిపిలోకి మార్చడానికి సర్వం ఉపయోగపడుతుంది.|रोकने पर ऑडियो सर्वम को भेजा जाता है। तेलुगु या हिंदी शब्दों का अनुवाद किए बिना अंग्रेज़ी अक्षरों में देखें। बदले हुए अक्षरों को मूल लिपि में बदलने के लिए सर्वम का उपयोग होता है।
+Record|రికార్డ్ చేయండి|रिकॉर्ड करें
+Stop|ఆపండి|रोकें
+Show text|మాటలను చూడండి|लिखे शब्द देखें
+Recording|రికార్డింగ్|रिकॉर्डिंग
+Spoken language|మాట్లాడే భాష|बोलने की भाषा
+Auto-detect / code-mix|భాషను గుర్తించండి|भाषा अपने आप पहचानें
+Vocabulary hints (optional)|ముఖ్య పదాలు (ఐచ్ఛికం)|ज़रूरी शब्द (वैकल्पिक)
+Comma-separated terms, up to 12|గరిష్ఠంగా 12 పదాలు, కామాలతో|12 तक शब्द, कॉमा से अलग
+Voice is optional; text mode remains available.|మాట్లాడడం ఐచ్ఛికం; టైప్ చేయవచ్చు.|बोलना ज़रूरी नहीं; लिख भी सकते हैं।
+Voice reply options|మాటల సమాధాన ఎంపికలు|बोले गए जवाब के विकल्प
+Your task|మీ పని|आपका काम
+Your task in English letters|ఇంగ్లీషు అక్షరాల్లో మీ పని|अंग्रेज़ी अक्षरों में आपका काम
+⇄ English letters|⇄ ఇంగ్లీషు అక్షరాలు|⇄ अंग्रेज़ी अक्षर
+Show: English letters|ఇంగ్లీషు అక్షరాలు చూపించండి|अंग्रेज़ी अक्षर दिखाएं
+⇄ Telugu script|⇄ తెలుగు లిపి|⇄ तेलुगु लिपि
+⇄ Hindi script|⇄ హిందీ లిపి|⇄ हिंदी लिपि
+Sync edit to original script|మూల లిపిలో మార్పు చేయండి|मूल लिपि में बदलाव करें
+Sync edit to English letters|ఇంగ్లీషు అక్షరాల్లో మార్పు చేయండి|अंग्रेज़ी अक्षरों में बदलाव करें
+Use original script only|మూల లిపి మాత్రమే వాడండి|केवल मूल लिपि इस्तेमाल करें
+Need research sources?|పరిశోధన ఆధారాలు కావాలా?|शोध के स्रोत चाहिए?
+Find background information or research-paper links from Wikipedia or Crossref. Enter a public topic only. Live fares and opening hours are not verified.|వికీపీడియా లేదా క్రాస్‌రెఫ్ నుంచి సమాచారం, పరిశోధన లింకులు పొందండి. వ్యక్తిగత వివరాలు వద్దు. తాజా ధరలు, వేళలు నిర్ధారించబడవు.|विकिपीडिया या क्रॉसरेफ से जानकारी और शोध लिंक पाएं। निजी जानकारी न दें। मौजूदा किराए और समय सत्यापित नहीं हैं।
+Public topic (no personal details)|పబ్లిక్ అంశం (వ్యక్తిగత వివరాలు వద్దు)|सार्वजनिक विषय (निजी जानकारी नहीं)
+Source type|ఆధార రకం|स्रोत का प्रकार
+Background information|ప్రాథమిక సమాచారం|बुनियादी जानकारी
+Research papers (metadata)|పరిశోధన పత్రాల వివరాలు|शोध पत्रों के विवरण
+Use this public topic to look up sources.|ఈ అంశానికి ఆధారాలు వెతకండి.|इस विषय के स्रोत खोजें।
+Result language|ఫలితం ఏ భాషలో కావాలి?|नतीजा किस भाषा में चाहिए?
+Same as your task|మీ పని భాషలోనే|आपके काम की भाषा में
+Review what you said|మీరు చెప్పినది చూసుకోండి|आपने जो कहा, उसे जाँचें
+Check names, dates, amounts and what you need.|పేర్లు, తేదీలు, మొత్తాలు, అవసరాలు చూసుకోండి.|नाम, तारीख, रकम और ज़रूरत जाँचें।
+Confirm task|పని నిర్ధారించండి|काम की पुष्टि करें
+Confirmed ✓|నిర్ధారించారు ✓|पुष्टि हुई ✓
+Review details / wrong language?|వివరాలు / భాష తప్పిందా?|विवरण / गलत भाषा?
+Wrong language?|భాష తప్పిందా?|गलत भाषा?
+Choose the language you meant and record again.|సరైన భాష ఎంచుకుని మళ్లీ రికార్డ్ చేయండి.|सही भाषा चुनकर दोबारा रिकॉर्ड करें।
+Check critical details|ముఖ్య వివరాలు చూసుకోండి|ज़रूरी विवरण जाँचें
+People & quantities|వ్యక్తులు, సంఖ్యలు|लोग और संख्या
+Headcount, units, amounts|వ్యక్తుల సంఖ్య, పరిమాణాలు|लोगों की संख्या, मात्रा
+Time & dates|సమయం, తేదీలు|समय और तारीख
+Duration, deadlines, schedules|వ్యవధి, గడువు, వేళలు|अवधि, अंतिम तारीख, समय
+Budget & limits|బడ్జెట్, పరిమితులు|बजट और सीमाएं
+Zero budget, maximum spend|సున్నా బడ్జెట్, గరిష్ఠ ఖర్చు|शून्य बजट, अधिकतम खर्च
+Context & uncertainty|పరిస్థితి, అనిశ్చితి|स्थिति और अनिश्चितता
+Venue, names, negation, unknowns|స్థలం, పేర్లు, తెలియని వివరాలు|स्थान, नाम, अज्ञात बातें
+Requested outputs|కావలసిన ఫలితాలు|चाहिए गए नतीजे
+Actions, agenda, checklist, exclusions|చర్యలు, కార్యక్రమం, జాబితా|कार्रवाई, कार्यक्रम, सूची
+Choose status|స్థితి ఎంచుకోండి|स्थिति चुनें
+Reviewed & accurate|చూశాను, సరైనది|जाँचा, सही है
+Not relevant|వర్తించదు|लागू नहीं
+Needs correction|సరిచేయాలి|सुधार चाहिए
+Advanced settings and workshop examples|మరిన్ని సెట్టింగులు, ఉదాహరణలు|अधिक सेटिंग और उदाहरण
+Try a sample goal ↗|నమూనా పని ప్రయత్నించండి ↗|नमूना काम आज़माएं ↗
+Workshop example ↗|వర్క్‌షాప్ ఉదాహరణ ↗|कार्यशाला का उदाहरण ↗
+Continue — create my result|కొనసాగించండి — ఫలితం తయారు చేయండి|आगे बढ़ें — नतीजा बनाएं
+Continue — create my result →|కొనసాగించండి — ఫలితం తయారు చేయండి →|आगे बढ़ें — नतीजा बनाएं →
+Try a free sample draft (not AI)|ఉచిత నమూనా (AI కాదు)|मुफ्त नमूना (AI नहीं)
+02 / FORESIGHT|02 / ఎంపిక|02 / चुनाव
+Choose what you want to create|ఏది తయారు చేయాలో ఎంచుకోండి|क्या बनाना है, चुनें
+Help choosing a draft|ఫలితం ఎంచుకోవడంలో సహాయం|सही मसौदा चुनने में मदद
+Select the recommended draft or another version. You can review it before saving, or go back to edit your task.|సూచించిన నమూనా లేదా మరో రూపాన్ని ఎంచుకోండి. సేవ్ చేసే ముందు చూసుకోండి లేదా పని మార్చండి.|सुझाया गया मसौदा या दूसरा रूप चुनें। सहेजने से पहले जाँचें या काम बदलें।
+Retrieved public sources|పొందిన పబ్లిక్ ఆధారాలు|मिले सार्वजनिक स्रोत
+← Edit your task|← మీ పని మార్చండి|← अपना काम बदलें
+RECOMMENDED DRAFT|సూచించిన నమూనా|सुझाया गया मसौदा
+ANOTHER VERSION|మరో రూపం|दूसरा रूप
+SAVED DRAFT|సేవ్ చేసిన నమూనా|सहेजा मसौदा
+TRIED DRAFT|ప్రయత్నించిన నమూనా|आज़माया मसौदा
+TASK COMPLETE|పని ఫైలు సిద్ధం|काम की फ़ाइल तैयार
+03 / REVIEW YOUR RESULT|03 / ఫలితం సమీక్ష|03 / नतीजा जाँचें
+Help reviewing your result|ఫలితాన్ని సమీక్షించడంలో సహాయం|नतीजा जाँचने में मदद
+Read your draft. If it does not fit your task, go back and edit or choose another version. Save when it is ready.|తయారైనది చదవండి. సరిపోకపోతే పని మార్చండి లేదా మరో రూపాన్ని ఎంచుకోండి. సిద్ధమైతే సేవ్ చేయండి.|मसौदा पढ़ें। काम के मुताबिक न हो तो बदलें या दूसरा रूप चुनें। तैयार होने पर सहेजें।
+Approve & save result|ఆమోదించి సేవ్ చేయండి|मंज़ूर कर सहेजें
+Approve & save result →|ఆమోదించి సేవ్ చేయండి →|मंज़ूर कर सहेजें →
+← Other options|← ఇతర ఎంపికలు|← दूसरे विकल्प
+04 / YOUR DRAFT|04 / మీ ఫలితం|04 / आपका मसौदा
+Your result is ready|మీ ఫలితం సిద్ధం|आपका नतीजा तैयार है
+Your draft is saved|మీ నమూనా సేవ్ అయింది|आपका मसौदा सहेजा गया
+Help saving your result|ఫలితం సేవ్ చేయడంలో సహాయం|नतीजा सहेजने में मदद
+Copy the text, download a formatted document, or choose Save as PDF to print or save it as a PDF.|టెక్స్ట్ కాపీ చేయండి, డాక్యుమెంట్ డౌన్‌లోడ్ చేయండి లేదా PDFగా సేవ్ చేయండి.|टेक्स्ट कॉपी करें, दस्तावेज़ डाउनलोड करें या PDF में सहेजें।
+Download text ↓|టెక్స్ట్ డౌన్‌లోడ్ ↓|टेक्स्ट डाउनलोड ↓
+Copy text|టెక్స్ట్ కాపీ చేయండి|टेक्स्ट कॉपी करें
+Copied|కాపీ అయింది|कॉपी हो गया
+Copy unavailable — use download|కాపీ కుదరలేదు — డౌన్‌లోడ్ చేయండి|कॉपी नहीं हुआ — डाउनलोड करें
+Download formatted document|డాక్యుమెంట్ డౌన్‌లోడ్|दस्तावेज़ डाउनलोड
+Save as PDF|PDFగా సేవ్ చేయండి|PDF में सहेजें
+NEXT STEP|తదుపరి అడుగు|अगला कदम
+Start now.|ఇప్పుడే మొదలుపెట్టండి.|अभी शुरू करें।
+I have started my first step|మొదటి అడుగు మొదలుపెట్టాను|मैंने पहला कदम शुरू किया
+First step marked started|మొదటి అడుగు మొదలైంది|पहला कदम शुरू हुआ
+Something in your way?|ఏదైనా అడ్డుగా ఉందా?|कोई रुकावट?
+No blocker selected|అడ్డంకి ఎంచుకోలేదు|रुकावट नहीं चुनी
+Not enough time|సమయం సరిపోదు|समय कम है
+Missing information|సమాచారం లేదు|जानकारी कम है
+Task feels too big|పని చాలా పెద్దగా ఉంది|काम बहुत बड़ा लगता है
+Missing resources|వనరులు లేవు|साधन नहीं हैं
+Something else|మరో కారణం|कोई और बात
+Track my progress (optional)|నా పురోగతి (ఐచ్ఛికం)|मेरी प्रगति (वैकल्पिक)
+Start tracking|పురోగతి నమోదు చేయండి|प्रगति दर्ज करें
+Not reported|నమోదు కాలేదు|दर्ज नहीं
+Not yet complete|ఇంకా పూర్తికాలేదు|अभी पूरा नहीं
+Partly complete|కొంత పూర్తయింది|कुछ पूरा हुआ
+Complete|పూర్తయింది|पूरा हुआ
+Time to start|మొదలుపెట్టిన సమయం|शुरू करने का समय
+Not started|మొదలు కాలేదు|शुरू नहीं
+Goal progress|లక్ష్య పురోగతి|लक्ष्य की प्रगति
+File evidence|ఫైలు ఆధారం|फ़ाइल का प्रमाण
+View progress record|పురోగతి వివరాలు చూడండి|प्रगति का रिकॉर्ड देखें
+Clear measurements and turn off tracking|పురోగతి వివరాలు తొలగించండి|प्रगति का रिकॉर्ड मिटाएं
+Start another task|మరో పని మొదలుపెట్టండి|दूसरा काम शुरू करें
+Think ahead|ముందే ఆలోచించండి|आगे की सोचें
+Mark started only when you actually begin.|నిజంగా మొదలుపెట్టినప్పుడు మాత్రమే గుర్తించండి.|वास्तव में शुरू करने पर ही दर्ज करें।
+Start with this one action from your approved file. Take two minutes; you can stop after that.|ఆమోదించిన ఫైలులోని ఒక్క పనితో మొదలుపెట్టండి. రెండు నిమిషాలు ప్రయత్నించండి.|मंज़ूर फ़ाइल के इस एक काम से शुरू करें। दो मिनट कोशिश करें।
+Open the verified draft and review or edit its first paragraph for two minutes. Check the recipient before sending anything yourself.|సేవ్ చేసిన డ్రాఫ్ట్ తొలి పేరాను రెండు నిమిషాలు చూసి మార్చండి. పంపే ముందు అందుకునే వ్యక్తిని నిర్ధారించండి.|सहेजे मसौदे का पहला अनुच्छेद दो मिनट जाँचें या बदलें। खुद भेजने से पहले प्राप्तकर्ता जाँचें।
+Open the verified file and review its first actionable item for two minutes.|సేవ్ చేసిన ఫైలులో మొదటి పనిని రెండు నిమిషాలు చూసుకోండి.|सहेजी फ़ाइल खोलकर पहला काम दो मिनट जाँचें।
+Open the verified checklist and act on its first applicable item for two minutes.|సేవ్ చేసిన జాబితాలో మొదటి వర్తించే పనిని రెండు నిమిషాలు చేయండి.|सहेजी सूची का पहला लागू काम दो मिनट करें।
+I could not prepare a reliable result. Your task is still here; try a shorter request.|నమ్మదగిన ఫలితం సిద్ధం కాలేదు. మీ పని అలాగే ఉంది; కొంచెం చిన్నగా ప్రయత్నించండి.|भरोसेमंद नतीजा नहीं बना। आपका काम वहीं है; छोटा अनुरोध आज़माएं।
+The live AI limit has been reached. You can still try a free sample draft.|లైవ్ AI పరిమితి ముగిసింది. ఉచిత నమూనా ప్రయత్నించవచ్చు.|लाइव AI की सीमा पूरी हुई। मुफ्त नमूना आज़मा सकते हैं।
+KARYA could not complete this step. Your task is unchanged. Try again later.|ఈ దశ పూర్తికాలేదు. మీ పని అలాగే ఉంది. తర్వాత ప్రయత్నించండి.|यह चरण पूरा नहीं हुआ। आपका काम वहीं है। बाद में कोशिश करें।
+Sample draft (not AI-generated).|నమూనా ఫలితం (AI తయారు చేసింది కాదు).|नमूना मसौदा (AI से नहीं बना)।
+Your result is saved.|మీ ఫలితం సేవ్ అయింది.|आपका नतीजा सहेजा गया।
+No drafts remain. Start another task.|మరో నమూనా లేదు. కొత్త పని మొదలుపెట్టండి.|कोई मसौदा बाकी नहीं। दूसरा काम शुरू करें।
+Executing…|సేవ్ చేస్తున్నాం…|सहेज रहे हैं…
+Planning…|తయారు చేస్తున్నాం…|तैयार कर रहे हैं…
+Helpful details (optional)|ఉపయోగపడే వివరాలు (ఐచ్ఛికం)|मददगार जानकारी (वैकल्पिक)
+Add only what matters to your task above.|అవసరమైన వివరాలు మాత్రమే పైన చేర్చండి.|ऊपर केवल ज़रूरी जानकारी जोड़ें।
+Which subject or project topic?|ఏ సబ్జెక్టు లేదా ప్రాజెక్టు విషయం?|कौन सा विषय या प्रोजेक्ट?
+When is it due, including time if important?|గడువు ఎప్పుడు? అవసరమైతే సమయం కూడా చెప్పండి.|कब तक करना है? ज़रूरी हो तो समय भी बताएं।
+What should the final submission include (slides, report or model)?|చివరికి ఏది కావాలి (స్లైడ్లు, రిపోర్టు లేదా మోడల్)?|अंत में क्या चाहिए (स्लाइड, रिपोर्ट या मॉडल)?
+Which course, year or group should it suit?|ఏ కోర్సు, సంవత్సరం లేదా గ్రూపుకు కావాలి?|किस कोर्स, वर्ष या समूह के लिए?
+Which place or temple, and where are you starting from?|ఏ స్థలం లేదా దేవాలయం? ఎక్కడి నుంచి వెళ్తారు?|कौन सा स्थान या मंदिर, और कहाँ से जाएंगे?
+Which date or time window?|ఏ తేదీ లేదా సమయం?|किस तारीख या समय में?
+Any budget or travel constraints?|బడ్జెట్ లేదా ప్రయాణ పరిమితులు?|बजट या यात्रा की कोई सीमा?
+What is it for, and what requirements matter?|దేనికోసం, ముఖ్యమైన అవసరాలు ఏమిటి?|किसलिए और क्या ज़रूरतें हैं?
+Any budget or quantity limit?|బడ్జెట్ లేదా పరిమాణ పరిమితి ఉందా?|बजट या मात्रा की कोई सीमा?
+Who should receive it?|ఎవరికి పంపాలి?|किसे भेजना है?
+What should the message achieve?|ఈ సందేశంతో ఏమి సాధించాలి?|संदेश का उद्देश्य क्या है?
+What usable result would help: a draft, plan or checklist?|ఏది ఉపయోగపడుతుంది: డ్రాఫ్ట్, ప్లాన్ లేదా పనుల జాబితా?|कौन सा नतीजा मदद करेगा: मसौदा, योजना या सूची?
+Exploring alternatives…|ఫలితాలు సిద్ధం చేస్తున్నాం…|नतीजे तैयार कर रहे हैं…
+Describe your goal first.|ముందుగా మీ పని చెప్పండి.|पहले अपना काम बताएं।
+Confirm the public topic lookup before continuing.|కొనసాగించే ముందు పబ్లిక్ అంశం వెతకడానికి అనుమతించండి.|आगे बढ़ने से पहले सार्वजनिक विषय खोजने की अनुमति दें।
+One quick question: what is the topic or recipient, and what should the finished draft contain? Add that here and continue.|ఒక చిన్న ప్రశ్న: విషయం లేదా అందుకునే వ్యక్తి ఎవరు? ఫలితంలో ఏం కావాలి? పైన చేర్చి కొనసాగించండి.|एक छोटा सवाल: विषय या प्राप्तकर्ता कौन है और मसौदे में क्या चाहिए? ऊपर जोड़कर आगे बढ़ें।
+Recording failed. You can type instead.|రికార్డింగ్ కాలేదు. టైప్ చేయవచ్చు.|रिकॉर्डिंग नहीं हुई। आप लिख सकते हैं।
+Microphone unavailable. Allow microphone permission or type your goal.|మైక్ అందుబాటులో లేదు. అనుమతి ఇవ్వండి లేదా టైప్ చేయండి.|माइक उपलब्ध नहीं है। अनुमति दें या लिखें।
+Text ready. Check or edit what you said.|టెక్స్ట్ సిద్ధం. మీరు చెప్పినది చూసి మార్చండి.|लिखे शब्द तैयार हैं। उन्हें जाँचें या बदलें।
+Text ready. Recording reached its limit; check the ending.|టెక్స్ట్ సిద్ధం. రికార్డింగ్ పరిమితి ముగిసింది; చివరి మాటలు చూసుకోండి.|लिखे शब्द तैयार हैं। रिकॉर्डिंग की सीमा पूरी हुई; आखिरी शब्द जाँचें।
+Transcribing with Saaras…|మాటలను టెక్స్ట్‌గా మారుస్తున్నాం…|बोले शब्द लिख रहे हैं…
+Recording ready. Tap Show text.|రికార్డింగ్ సిద్ధం. టెక్స్ట్ చూడండి నొక్కండి.|रिकॉर्डिंग तैयार है। लिखे शब्द देखें।
+Your session expired. Reload KARYA and try again.|సెషన్ ముగిసింది. పేజీ మళ్లీ తెరిచి ప్రయత్నించండి.|सत्र खत्म हुआ। पेज खोलकर दोबारा कोशिश करें।
+Something went wrong. Please try again.|ఏదో సమస్య వచ్చింది. మళ్లీ ప్రయత్నించండి.|कुछ समस्या हुई। दोबारा कोशिश करें।
+These are suggestions only; nothing is scheduled or sent. If your goal changes, explore and approve a new strategy.|ఇవి సూచనలు మాత్రమే; ఏదీ పంపలేదు లేదా షెడ్యూల్ చేయలేదు. పని మారితే కొత్త ఫలితాన్ని సమీక్షించండి.|ये केवल सुझाव हैं; कुछ भेजा या तय नहीं किया गया। काम बदले तो नया नतीजा जाँचें।
+With consent, this tab stores timing markers, a broad blocker category and your self-reported progress for this run. The JSON report omits timestamps and run identifiers. The timer starts when you enable tracking; no background monitoring, goal text, audio or server upload. Clear it anytime; starting a new plan replaces these measurements. Verified file creation is not proof that your real-world goal is complete.|మీ అనుమతితో ఈ ట్యాబ్ మొదలుపెట్టిన సమయం, అడ్డంకి, మీరు తెలిపిన పురోగతిని మాత్రమే ఉంచుతుంది. పని టెక్స్ట్ లేదా ఆడియో నిల్వ చేయదు, సర్వర్‌కి పంపదు. ఎప్పుడైనా తొలగించవచ్చు. ఫైలు తయారవడం అసలు పని పూర్తయిందనే ఆధారం కాదు.|आपकी अनुमति से यह टैब शुरू करने का समय, रुकावट और बताई गई प्रगति रखता है। काम का टेक्स्ट या ऑडियो सर्वर पर नहीं भेजता। कभी भी मिटा सकते हैं। फ़ाइल बनना वास्तविक काम पूरा होने का प्रमाण नहीं है।
+Your original goal status (self-reported)|మీరు తెలిపిన లక్ష్య స్థితి|आपके बताए लक्ष्य की स्थिति
+Verification receipt exists|ఫైలు నిర్ధారణ రికార్డు ఉంది|फ़ाइल सत्यापन का रिकॉर्ड है
+You marked your first action started. This is your report, not independent proof.|మొదటి పనిని మొదలుపెట్టినట్లు మీరు తెలిపారు. ఇది మీ సమాచారం మాత్రమే.|आपने पहला काम शुरू बताया है। यह आपकी जानकारी है, स्वतंत्र प्रमाण नहीं।
+Text edited. Update the other writing style before confirming.|టెక్స్ట్ మార్చారు. నిర్ధారించే ముందు మరో లిపిని నవీకరించండి.|टेक्स्ट बदला है। पुष्टि से पहले दूसरी लिपि अपडेट करें।
+Check what was meant, not just the text. Edit missing or uncertain details and mark unknown facts explicitly.|అర్థాన్ని చూసుకోండి. తెలియని లేదా తప్పు వివరాలను సరిచేయండి.|अर्थ जाँचें। गलत या अज्ञात जानकारी स्पष्ट करें।
+Your task is still here; try a shorter request.|మీ పని అలాగే ఉంది; చిన్నగా ప్రయత్నించండి.|आपका काम वहीं है; छोटा अनुरोध करें।
+`;
+const dictionary=new Map(rows.trim().split('\n').map(line=>{const [en,te,hi]=line.split('|');return[en,{te,hi}]}));
+let language='en',script='roman',romanizer=null;
+const memo=new WeakMap();
+const ignore='#preview,.final-document,.option-top,.option-intro,#actionTitle,#caveat,#sourceList,#coachRecovery,#coachReport,#voiceWords,#introCopy,#aboutKarya,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
+function translated(s){
+ if(language==='en')return s;
+ const entry=dictionary.get(s);
+ let value=entry?.[language];
+ if(!value){
+  const route=s.match(/^(\d+ \/ )(.+)$/);
+  if(route&&dictionary.has(route[2]))value=route[1]+dictionary.get(route[2])[language];
+  const first=s.match(/^First action: (.+)$/s);
+  if(first){let prefix=language==='te'?'మొదటి చర్య: ':'पहला कदम: ';if(script==='roman'&&romanizer)prefix=romanizer(prefix,language==='te'?'te-IN':'hi-IN');return prefix+first[1]}
+  const max=s.match(/^Max (\d+) sec$/);
+  if(max)value=language==='te'?'గరిష్ఠం '+max[1]+' సెకన్లు':'अधिकतम '+max[1]+' सेकंड';
+  const duration=s.match(/^Record up to (\d+) seconds\. Allow microphone access to start\.$/);
+  if(duration)value=language==='te'?duration[1]+' సెకన్ల వరకు రికార్డ్ చేయండి. మైక్ అనుమతించండి।':duration[1]+' सेकंड तक रिकॉर्ड करें। माइक की अनुमति दें।';
+ }
+ if(value==null)return s;
+ return script==='roman'&&romanizer?romanizer(value,language==='te'?'te-IN':'hi-IN'):value;
+}
+function process(root){
+ if(root.nodeType===Node.TEXT_NODE){
+  const parent=root.parentElement;if(!parent||parent.closest(ignore))return;
+  const old=root.nodeValue||'', prior=memo.get(root);
+  const original=prior&&old===prior.rendered?prior.original:old;
+  const key=original.trim();if(!key)return;
+  const value=translated(key);
+  const rendered=original.replace(key,()=>value);
+  memo.set(root,{original,rendered});
+  if(old!==rendered)root.nodeValue=rendered;
+  return;
+ }
+ if(root.nodeType!==Node.ELEMENT_NODE&&root.nodeType!==Node.DOCUMENT_NODE)return;
+ if(root.nodeType===Node.ELEMENT_NODE&&root.closest(ignore))return;
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ let n;while((n=walker.nextNode()))process(n);
+}
+function setLocale(lang,writing,converter){
+ language=['en','te','hi'].includes(lang)?lang:'en';script=writing==='native'?'native':'roman';romanizer=converter;
+ document.documentElement.lang=language;process(document.body);
+}
+const observer=new MutationObserver(records=>{
+ for(const r of records){
+  if(r.type==='characterData')process(r.target);
+  else for(const n of r.addedNodes)process(n);
+ }
+});
+observer.observe(document.body,{subtree:true,childList:true,characterData:true});
+window.KaryaLocale={setLocale,translated};
+})();

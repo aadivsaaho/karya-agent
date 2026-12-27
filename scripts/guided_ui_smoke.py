@@ -37,6 +37,16 @@ with tempfile.TemporaryDirectory() as root:
                 with page.expect_download() as formatted: page.get_by_text('Download formatted document').click()
                 assert formatted.value.suggested_filename=='karya-draft.html';assert 'KARYA' in Path(formatted.value.path()).read_text(encoding='utf-8')
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1');assert not errors,errors
+                expect(page.locator('#actionCoach')).to_be_visible()
+                expect(page.locator('#actionCoach h3')).to_have_text('Start now.')
+                assert page.evaluate("sessionStorage.getItem('karya-action-v1')") is None
+                page.locator('#coachBlocker').select_option('information');expect(page.locator('#coachRecovery')).to_contain_text('Leave it marked unknown')
+                page.locator('#actionCoach > details > summary').click();expect(page.locator('#coachEnable')).to_be_visible()
+                page.locator('#coachEnable').click();expect(page.locator('#coachMetrics')).to_be_visible()
+                page.locator('#coachStart').click();page.locator('#coachOutcome').select_option('partial')
+                expect(page.locator('#coachProgress')).to_have_text('Partly complete')
+                expect(page.locator('#coachReport')).to_contain_text('self_report')
+                page.locator('#coachClear').click();assert page.evaluate("sessionStorage.getItem('karya-action-v1')") is None
                 page.locator('#newTask').click();expect(page.locator('#goal')).to_have_value('');page.close()
                 print('PASS: guided first visit, examples, edit/back, output preview, verified download, no horizontal overflow',size,flush=True)
             # Actual recording state + dual script journey using a synthetic microphone and mock providers.
