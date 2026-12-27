@@ -154,3 +154,5 @@ body[data-view="0"]:not(.expert) #modeBadge{display:none}.brand strong{font-weig
 .task-help{padding:0;margin:5px 0 12px;border:0;background:transparent}.task-help summary{display:list-item;width:max-content;max-width:100%;cursor:pointer;color:var(--accent);font-weight:700;font-size:13px;padding:6px 0}.task-help .intro-line{font-size:14px;margin:8px 0}.task-help .tiny{margin:4px 0 10px}
 
 .voice-console .voice-instruction{font-size:13px;line-height:1.45;margin:8px 0 4px;color:#e0d7c8;font-weight:500}.voice-console .voice-privacy{font-size:11px;line-height:1.4;margin:0 0 12px;color:#bdb4a4;font-weight:400}.voice-console .voice-hints summary{font-size:12px;color:#c6bdad}.voice-console .voice-title .kicker{color:#bdb4a4}.voice-console .voice-title strong{font-size:16px}
+
+.voice-title{position:relative;display:block;min-height:42px}.voice-title>div{padding-right:118px}.voice-title>#voiceBadge{display:none!important}#recordHelp{margin:0;padding:0}#recordHelp summary{position:absolute;top:3px;right:0;color:var(--accent);font-size:12px;font-weight:650;padding:6px 0}#recordHelp[open]{padding-top:8px;margin-bottom:10px}
