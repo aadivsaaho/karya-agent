@@ -145,3 +145,6 @@ body[data-view="0"]:not(.expert) #modeBadge{display:none}.brand strong{font-weig
 @media(max-width:520px){.hero-copy{padding:8px 0 0}.example{padding:12px 13px}.hero h1{font-size:38px}.hero p{font-size:15px;margin-bottom:21px}.example-grid{gap:9px;margin:13px 0}.hero-actions{margin:19px 0 10px}.native-phrase{margin:17px 0 10px;font-size:14px}.native-phrase strong{font-size:16px}.header-controls{gap:4px}.intro-lang select{font-size:10px;max-width:83px;padding:6px}.document-preview{padding:17px}.header-controls #modeBadge{display:none}.expert .header-controls #modeBadge{display:block}}
 @media(prefers-reduced-motion:reduce){.page-enter,.hero-copy,.example{animation:none!important}}
 .document-preview a{color:#69532e;text-decoration:underline;overflow-wrap:anywhere}.final-document::before{content:"KARYA / DOCUMENT";display:block;color:#927446;font:700 10px Manrope,system-ui;letter-spacing:.12em;margin-bottom:13px}@media print{.final-document::before{content:"KARYA · Your draft";font-size:12pt;color:#403522}.document-preview a{color:#584522}}
+
+/* The everyday journey has no technical-mode entry point. Diagnostics remain available to regression tests via their explicit URL. */
+.expert-toggle{display:none!important}body:not(.expert) .advancedSettings{display:none!important}
