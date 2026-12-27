@@ -72,7 +72,12 @@ def main():
         return 2
     failed=0
     calls=0
-    for language,goal,requirements in CASES:
+    selected=os.getenv("KARYA_SPECIALIST_LANG","all")
+    cases=[case for case in CASES if selected in ("all",case[0])]
+    if not cases:
+        print("NOT RUN: invalid language selector.")
+        return 2
+    for language,goal,requirements in cases:
         calls+=1
         try:
             actions=plan(goal,os.environ["SARVAM_API_KEY"],output_language=language)
@@ -89,7 +94,7 @@ def main():
             print(f"{language}: FAIL {e}",flush=True)
             failed+=1
     print(f"Completed {calls} planned provider calls, {failed} failed; semantic criteria require human review.",flush=True)
-    return int(bool(failed) or calls!=len(CASES))
+    return int(bool(failed) or calls!=len(cases))
 
 if __name__=="__main__":
     sys.exit(main())

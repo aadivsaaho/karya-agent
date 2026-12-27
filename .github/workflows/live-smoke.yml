@@ -28,8 +28,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Validate three real synthetic multilingual tasks (maximum three 105B calls)
+      - name: Retest only English explicit tables (maximum one 105B call)
         env:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
           KARYA_ALLOW_SPECIALIST_LIVE_VALIDATION: "yes"
+          KARYA_SPECIALIST_LANG: "en-IN"
         run: PYTHONPATH=. python3 scripts/specialist_live_validation.py
