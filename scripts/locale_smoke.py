@@ -16,7 +16,15 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                 page.goto(base)
                 for lang,script,needle in [('te','native',re.compile('[\u0c00-\u0c7f]')),('hi','native',re.compile('[\u0900-\u097f]')),('te','roman',re.compile('^[^\u0c00-\u0c7f\u0900-\u097f]+$')),('hi','roman',re.compile('^[^\u0c00-\u0c7f\u0900-\u097f]+$'))]:
                     page.locator('#introLang').select_option(lang);page.locator('#introScript').select_option(script)
-                    if not page.locator('#intent').is_visible():page.locator('.hero-cta').click()
+                    if page.locator('#intent').is_visible():page.locator('#backToWelcome').click()
+                    expect(page.locator('#exampleHeading')).to_be_visible()
+                    page.locator('#exampleNext').click();expect(page.locator('#exampleCounter')).to_contain_text('2 / 5');page.locator('#examplePrev').click();expect(page.locator('#exampleCounter')).to_contain_text('1 / 5')
+                    sample=page.locator('#exampleCard span').inner_text()
+                    page.locator('#exampleCard').click()
+                    expect(page.locator('#goal')).to_have_value(sample)
+                    expect(page.locator('[data-output-lang]')).to_have_count(4)
+                    expect(page.locator('[data-output-lang=auto]')).to_have_attribute('aria-pressed','true')
+                    assert len(sample)>70
                     expect(page.locator('#typeTask')).to_have_text(needle)
                     expect(page.locator('#typeTask')).not_to_have_text('Type your task')
                     expect(page.locator('#backToWelcome')).to_be_visible()
