@@ -243,8 +243,8 @@ def structured_request(goal,key,system_prompt,response_format,parser,open_fn=url
 # A narrow contract for explicitly requested artifact formats. It does not
 # pretend to understand arbitrary task semantics; Prism/user review remain.
 _ARTIFACT_MARKERS=(
-    r"\b(?:comparison table|comparison matrix|markdown table|table format)\b|పోలిక పట్టిక|तुलना तालिका",
-    r"\bchecklist\b|చెక్[‌\s-]*లిస్ట్|चेक[\s-]*लिस्ट",
+    r"\b(?:comparison table|comparison matrix|markdown table|table format|polika pattika|tulana talika|tulna talika)\b|పోలిక పట్టిక|तुलना तालिका",
+    r"\bcheck[\s-]*list\b|చెక్[‌\s-]*లిస్ట్|चेक[\s-]*लिस्ट",
     r"\b(?:presentation outline|slide outline|slide deck|slides)\b|స్లైడ్|ప్రెజెంటేషన్|स्लाइड|प्रेजेंटेशन",
     r"\b(?:draft email|email draft|letter draft|reply draft)\b|ఈమెయిల్ ముసాయిదా|ईमेल का मसौदा",
     r"\b(?:travel preparation plan|itinerary|agenda|work plan)\b|ప్రయాణ ప్రణాళిక|यात्रा[\s-]*तैयारी|यात्रा योजना",
@@ -268,14 +268,42 @@ def unsupported_delivery_deadline(content):
                 return True
     return False
 
+def markdown_cells(line):
+    """The same conservative pipe-row contract as the browser renderer."""
+    t=line.strip()
+    if "|" not in t:return None
+    if t.startswith("|"):t=t[1:]
+    if t.endswith("|") and not t.endswith(r"\|"):t=t[:-1]
+    cells=[];value="";i=0
+    while i<len(t):
+        c=t[i]
+        if c=="\\" and i+1<len(t) and t[i+1]=="|":
+            value+="|";i+=2;continue
+        if c=="|":cells.append(value.strip());value=""
+        else:value+=c
+        i+=1
+    cells.append(value.strip())
+    return cells if len(cells)>=2 else None
+
 def has_markdown_table(content):
-    lines=[line.strip() for line in content.splitlines()]
-    for i in range(1,len(lines)-1):
-        if not re.fullmatch(r"\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?",lines[i]):
-            continue
-        if lines[i-1].count("|")>=2 and lines[i+1].count("|")>=2:
-            return True
+    lines=content.splitlines()
+    for i in range(len(lines)-2):
+        header=markdown_cells(lines[i]); divider=markdown_cells(lines[i+1])
+        if not header or not divider or len(header)!=len(divider):continue
+        if not all(re.fullmatch(r":?-{3,}:?",cell) for cell in divider):continue
+        row=markdown_cells(lines[i+2])
+        if not row or len(row)!=len(header):continue
+        # Refuse mismatched contiguous rows rather than silently accept a
+        # partial comparison table that the UI would display as plain text.
+        j=i+3;valid=True
+        while j<len(lines):
+            row=markdown_cells(lines[j])
+            if not row:break
+            if len(row)!=len(header):valid=False;break
+            j+=1
+        if valid:return True
     return False
+
 
 def parse_with_format_contract(data,contract):
     actions=parse_plan_response(data)
@@ -327,7 +355,7 @@ def plan(goal,key,open_fn=urlopen,output_language="auto",sources=None):
         response_format["json_schema"]["schema"]["properties"]["candidates"]["items"]["properties"]["tool"]["enum"]=["markdown"]
         prompt+="\nThe artifact format is fixed to Markdown for BOTH candidates. Do not choose a different tool. Both artifacts must have all requested sections in full. Use a compact structure."
         if contract["table"]:
-            prompt+="\nA comparison table was explicitly requested: both candidates MUST include real Markdown pipe-delimited tables with headers, separator rows and data rows. A bullet list is not a table. Include any other requested deliverables as separate sections. A decision deadline is not a delivery requirement unless explicitly stated. Distinguish the two routes materially: candidate 1 is a fast fact-collection matrix; candidate 2 is a decision-ready evaluation matrix with different criteria or trade-off guidance. Both must include the other requested sections (such as a supplier-call checklist if requested). Both tables must have separate columns for two alternatives to record and compare; do not replace comparison columns with a generic list of factors. Use different titles and genuinely different tables (not duplicate wording). Preserve unknowns instead of filling fictitious values. Each table remains fully usable without the other. Keep each table and any requested checklist compact without dropping required details."
+            prompt+="\nA comparison table was explicitly requested: both candidates MUST include real Markdown pipe-delimited tables with headers, separator rows and data rows. Use the same number of columns in every header, separator and data row; surround each row with pipes and escape literal pipes inside cells. A bullet list is not a table. Include any other requested deliverables as separate sections. A decision deadline is not a delivery requirement unless explicitly stated. Distinguish the two routes materially: candidate 1 is a fast fact-collection matrix; candidate 2 is a decision-ready evaluation matrix with different criteria or trade-off guidance. Both must include the other requested sections (such as a supplier-call checklist if requested). Both tables must have separate columns for two alternatives to record and compare; do not replace comparison columns with a generic list of factors. Use different titles and genuinely different tables (not duplicate wording). Preserve unknowns instead of filling fictitious values. Each table remains fully usable without the other. Keep each table and any requested checklist compact without dropping required details."
         parser=lambda data: parse_with_format_contract(data,contract)
     elif contract.get("decision_only"):
         parser=lambda data: parse_with_format_contract(data,contract)
