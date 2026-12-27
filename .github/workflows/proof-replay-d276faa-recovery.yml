@@ -1,0 +1,40 @@
+name: KARYA no-credit current release proof rebuild
+on:
+  push:
+    branches: [proof-replay-d276faa-recovery]
+    paths: ['.github/workflows/proof-replay-d276faa-recovery.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    if: github.event.head_commit.message == 'Render no-credit current-release proof d276faa once'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Affirm exact deployed source plus only proof files
+        run: |
+          git merge-base --is-ancestor d276faada7b9e2bfface9c1325727e5ac20c3b18 HEAD
+          test "$(git diff --name-only d276faada7b9e2bfface9c1325727e5ac20c3b18 HEAD | sort | tr '\n' ' ')" = ".github/workflows/proof-replay-d276faa-recovery.yml scripts/proof_replay_build.py scripts/proof_replay_fixture.json "
+      - name: Install browser and media tools
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.51.0 pillow
+          python3 -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-core ffmpeg poppler-utils
+      - name: Capture and fully verify synthetic replay, no provider key
+        env:
+          KARYA_PROOF_RELEASE: "d276faada7b9e2bfface9c1325727e5ac20c3b18"
+          SARVAM_API_KEY: ""
+        run: PYTHONPATH=. python3 scripts/proof_replay_build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KARYA-proof-d276faa
+          path: |
+            proof-output/KARYA_Current_Proof_Replay.mp4
+            proof-output/manifest.json
+            proof-output/contact.jpg
+            proof-output/KARYA_replay.pdf
+          retention-days: 30
