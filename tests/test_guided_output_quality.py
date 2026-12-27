@@ -30,3 +30,29 @@ class GuidedOutputQuality(unittest.TestCase):
                 self.assertIn("independently draft option 2",prompt)
                 self.assertIn(label,prompt)
                 self.assertNotIn("(Telugu: మొదటి చర్య:; Hindi:",prompt)
+
+    def test_composite_format_contract_and_real_table(self):
+        from unittest.mock import patch
+        from sarvam import plan, requested_format_contract, has_markdown_table, parse_with_format_contract, PLAN_FORMAT, SarvamError
+        self.assertEqual(requested_format_contract("Make a comparison table and checklist"),{"markdown":True,"table":True})
+        self.assertTrue(requested_format_contract("6 స్లైడ్ల ప్రెజెంటేషన్ మరియు చెక్‌లిస్ట్")["markdown"])
+        self.assertTrue(requested_format_contract("यात्रा-तैयारी योजना और सामान की चेकलिस्ट")["markdown"])
+        self.assertFalse(requested_format_contract("Make a checklist")["markdown"])
+        self.assertFalse(requested_format_contract("Draft email for my teacher")["markdown"])
+        self.assertFalse(has_markdown_table("- comparison item\n- second item"))
+        table="| Item | Quote |\n| --- | --- |\n| Chair | Unknown |"
+        self.assertTrue(has_markdown_table(table))
+        with patch("sarvam.structured_request") as request:
+            plan("Make a comparison table and checklist","dummy",output_language="en-IN")
+            fmt=request.call_args.args[3]
+            self.assertEqual(fmt["json_schema"]["schema"]["properties"]["candidates"]["items"]["properties"]["tool"]["enum"],["markdown"])
+            self.assertEqual(len(PLAN_FORMAT["json_schema"]["schema"]["properties"]["candidates"]["items"]["properties"]["tool"]["enum"]),3)
+        row={"title":"Option","tool":"markdown","content":table,"p":.8,"benefit":.7,"minutes":5,"risk":.2,"caveat":"Verify actual figures"}
+        second={**row,"title":"Other","content":"- Checklist only"}
+        def envelope(a,b):
+            return {"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":[a,b]})}}]}
+        with self.assertRaises(SarvamError) as error:
+            parse_with_format_contract(envelope(row,second),{"markdown":True,"table":True})
+        self.assertEqual(error.exception.diagnostics["category"],"format_contract")
+        good= {**second,"content":table+"\n- Request a quote"}
+        self.assertEqual(len(parse_with_format_contract(envelope(row,good),{"markdown":True,"table":True})),2)
