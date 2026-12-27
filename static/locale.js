@@ -22,6 +22,7 @@ Tell us|మాకు చెప్పండి|हमें बताएं
 Choose|ఎంచుకోండి|चुनें
 Review|సమీక్షించండి|जाँचें
 Get result|ఫలితం పొందండి|नतीजा पाएं
+← Back|← వెనక్కి|← वापस
 ← Edit task|← పని మార్చండి|← काम बदलें
 Advanced view|మరిన్ని ఎంపికలు|अधिक विकल्प
 01 / INTENT|01 / మీ పని|01 / आपका काम
@@ -276,9 +277,10 @@ function setLocale(lang,writing,converter){
 const observer=new MutationObserver(records=>{
  for(const r of records){
   if(r.type==='characterData')process(r.target);
-  else for(const n of r.addedNodes)process(n);
+  else if(r.type==='attributes')translateAttributes(r.target);
+  else for(const n of r.addedNodes){process(n);if(n.nodeType===Node.ELEMENT_NODE)translateAttributes(n)}
  }
 });
-observer.observe(document.body,{subtree:true,childList:true,characterData:true});
+observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','placeholder']});
 window.KaryaLocale={setLocale,translated};
 })();
