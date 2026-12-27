@@ -1,0 +1,92 @@
+name: KARYA one-time approved live language check
+on:
+  push:
+    branches: [test/live-saaras-script-dec27-once]
+    paths: ['.github/workflows/live-language-check-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: karya-live-language-check-dec27-once
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/test/live-saaras-script-dec27-once'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare offline synthetic speech without Sarvam credits
+        run: sudo apt-get install -y espeak-ng
+      - name: One-time three-language auto detection and two script checks (5 calls maximum)
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: |
+          PYTHONPATH=. python3 - <<'PY'
+          import os, tempfile, subprocess, wave, audioop, base64, json, re, sys
+          from pathlib import Path
+          import voice
+
+          key=os.environ.get("SARVAM_API_KEY")
+          if not key:
+              raise SystemExit("No configured Sarvam secret. No requests sent.")
+          cases=[
+              ("en-IN","en","Prepare a study plan for tomorrow."),
+              ("te-IN","te","రేపటి చదువు కోసం ఒక ప్రణాళిక తయారు చేయండి."),
+              ("hi-IN","hi","कल की पढ़ाई के लिए एक योजना बनाइए."),
+          ]
+          attempts=0
+          results={}
+          all_ok=True
+          native_pattern={"te-IN":r"[\u0C00-\u0C7F]","hi-IN":r"[\u0900-\u097F]","en-IN":r"[A-Za-z]"}
+          with tempfile.TemporaryDirectory() as tmp:
+              audios={}
+              for lang,espeak_lang,sentence in cases:
+                  src=Path(tmp)/(espeak_lang+".wav")
+                  dst=Path(tmp)/(espeak_lang+"-16k.wav")
+                  subprocess.run(["espeak-ng","-v",espeak_lang,"-s","135","-w",str(src),sentence],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                  with wave.open(str(src),"rb") as w:
+                      rate=w.getframerate(); channels=w.getnchannels(); width=w.getsampwidth(); data=w.readframes(w.getnframes())
+                  if channels!=1 or width!=2: raise SystemExit("Unexpected synthetic audio format. No requests sent.")
+                  data,_=audioop.ratecv(data,width,channels,rate,16000,None)
+                  with wave.open(str(dst),"wb") as w:
+                      w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(data)
+                  raw=dst.read_bytes()
+                  if not 16000<=len(raw)<=960044: raise SystemExit("Synthetic audio length invalid. No requests sent.")
+                  audios[lang]=raw
+              for expected,_,sentence in cases:
+                  attempts+=1
+                  try:
+                      res=voice.transcribe({"audio":base64.b64encode(audios[expected]).decode(),"mime":"audio/wav","language":"unknown","keyterms":[],"consent":True},key)
+                  except Exception as exc:
+                      print("STT error:",expected,type(exc).__name__, "attempts:",attempts)
+                      raise SystemExit(1)
+                  actual=res.get("language")
+                  transcript=res.get("transcript","")
+                  script_ok=bool(re.search(native_pattern[expected],transcript))
+                  ok=actual==expected and script_ok
+                  results[expected]=(ok,transcript)
+                  print(json.dumps({"check":"auto-detect STT","expected_language":expected,"detected_language":actual,"script_ok":script_ok,"synthetic_input":sentence,"provider_text":transcript,"ok":ok},ensure_ascii=False))
+                  all_ok=all_ok and ok
+              for lang in ("te-IN","hi-IN"):
+                  valid,transcript=results[lang]
+                  if not valid:
+                      print("SKIP script conversion for incorrectly detected language:",lang)
+                      continue
+                  attempts+=1
+                  if attempts>5: raise SystemExit("Request cap reached.")
+                  try:
+                      result=voice.transliterate({"text":transcript,"source":lang,"target":"en-IN","consent":True},key)
+                  except Exception as exc:
+                      print("Script conversion error:",lang,type(exc).__name__,"attempts:",attempts)
+                      raise SystemExit(1)
+                  text=result.get("text","")
+                  ok=bool(re.search("[A-Za-z]",text)) and not bool(re.search(native_pattern[lang],text))
+                  print(json.dumps({"check":"script conversion","source_language":lang,"provider_text":text,"ok":ok},ensure_ascii=False))
+                  all_ok=all_ok and ok
+          print("REQUESTS_ATTEMPTED:",attempts,"NO_RETRIES:true","SYNTHETIC_AUDIO_ONLY:true")
+          if not all_ok or attempts!=5:
+              raise SystemExit(1)
+          print("PASS: 3 language detections and 2 on-demand script conversions.")
+          PY
