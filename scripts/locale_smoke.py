@@ -115,14 +115,23 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'table created page overflow'
                     page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible()
                     expect(page.locator('.final-document table')).to_be_visible()
-                    pdf=page.get_by_role('button',name='Save as PDF')
-                    formatted=page.get_by_role('button',name='Download formatted document')
-                    plain=page.get_by_role('link',name='Download text ↓')
-                    expect(pdf).to_be_visible();expect(formatted).to_be_visible();expect(plain).to_be_visible()
-                    assert pdf.bounding_box()['y'] < formatted.bounding_box()['y'] < plain.bounding_box()['y']
+                    pdf=page.get_by_role('button',name='Save as PDF',exact=True)
+                    formatted=page.get_by_role('button',name='Download formatted document',exact=True)
+                    printer=page.get_by_role('button',name='Save as Print PDF',exact=True)
+                    expect(pdf).to_be_visible();expect(formatted).to_be_visible();expect(printer).to_be_visible()
+                    expect(page.get_by_role('link',name='Download text ↓')).to_have_count(0)
+                    expect(page.locator('#receipt .success button')).to_have_count(4)
+                    assert formatted.bounding_box()['y'] < pdf.bounding_box()['y']
                     page.evaluate("window.print=()=>window.__karyaPrintCalled=true")
-                    pdf.click()
+                    printer.click()
                     assert page.evaluate("window.__karyaPrintCalled===true")
+                    page.emulate_media(media='print')
+                    assert page.locator('#receipt .final-document').evaluate("(el)=>getComputedStyle(el,'::before').content")=='"KARYA"'
+                    page.emulate_media(media='screen')
+                    with page.expect_download() as pdf_download:pdf.click()
+                    pdf_bytes=Path(pdf_download.value.path()).read_bytes()
+                    assert pdf_download.value.suggested_filename=='karya-draft.pdf'
+                    assert pdf_bytes.startswith(b'%PDF-1.4') and pdf_bytes.endswith(b'%%EOF\n')
                     actual_action=base_row['content'].rsplit('First action: ',1)[1]
                     for blocker in ('time','information','overwhelm','resources','other'):
                         page.locator('#coachBlocker').select_option(blocker)
@@ -135,8 +144,9 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                             expect(page.locator('#coachRecovery')).to_contain_text(actual_action)
                         page.locator('#introLang').select_option('en');expect(page.locator('#coachRecovery')).to_have_text(original)
                     print(f'PASS {width} five blocker templates in all four locale/script choices; quoted action remains unchanged',flush=True)
-                    with page.expect_download() as text_download:page.get_by_role('link',name='Download text ↓').click()
-                    assert Path(text_download.value.path()).read_bytes()==row1['content'].encode()
+                    # The immutable source remains verified (UI exposes Copy/HTML/PDF, not raw download).
+                    source=page.evaluate("run.receipt.download")
+                    assert page.request.get(base+source).body()==row1['content'].encode()
                     with page.expect_download() as styled:page.get_by_role('button',name='Download formatted document').click()
                     html=Path(styled.value.path()).read_text()
                     assert '<table class="document-table">' in html and '<strong>Context:</strong>' in html
