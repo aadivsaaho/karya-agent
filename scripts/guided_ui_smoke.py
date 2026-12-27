@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory() as root:
                 page.locator('#cards .is-recommended').click();expect(page.locator('#approval')).to_be_visible();expect(page.locator('#strategy')).to_be_hidden();expect(page.locator('#preview')).to_be_visible();expect(page.locator('#reviewHelp p')).to_be_hidden()
                 if size[0]==390:capture(page,'PREVIEW')
                 page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible();expect(page.locator('#receipt')).to_contain_text('Your draft is saved')
-                expect(page.locator('#receipt .final-document')).to_be_visible();expect(page.get_by_text('Save as PDF')).to_be_visible();expect(page.locator('#approval')).to_be_hidden();expect(page.locator('#resultHelp p')).to_be_hidden();expect(page.locator('#integrityDetails')).to_be_hidden()
+                expect(page.locator('#receipt .final-document')).to_be_visible();expect(page.get_by_role('button',name='Save as PDF',exact=True)).to_be_visible();expect(page.locator('#approval')).to_be_hidden();expect(page.locator('#resultHelp p')).to_be_hidden();expect(page.locator('#integrityDetails')).to_be_hidden()
                 if size[0]==390:
                     shot=page.screenshot(type='jpeg',quality=62,animations='disabled');print('KARYA_GUIDED_RESULT_JPEG='+base64.b64encode(shot).decode(),flush=True)
                 with page.expect_download() as dl: page.get_by_text('Download text').click()
