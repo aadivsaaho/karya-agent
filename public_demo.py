@@ -12,7 +12,7 @@ from scripts.structured_workshop import UserReviewedWorkshop, demo_workshop
 TOKEN = re.compile(r"[0-9a-f]{32}\Z")
 COOKIE = "__Host-karya-demo"
 STATIC_FILES = {
-    "/style.css":("style.css","text/css"), "/app.js":("app.js","text/javascript"), "/action.js":("action.js","text/javascript"),
+    "/style.css":("style.css","text/css"), "/app.js":("app.js","text/javascript"), "/action.js":("action.js","text/javascript"),"/locale.js":("locale.js","text/javascript"),"/context.js":("context.js","text/javascript"),
     "/mark.svg":("mark.svg","image/svg+xml"),"/motif.svg":("motif.svg","image/svg+xml"),
     "/arch.svg":("arch.svg","image/svg+xml"),"/diya.svg":("diya.svg","image/svg+xml"),
     "/fonts/Manrope-Regular.ttf":("fonts/Manrope-Regular.ttf","font/ttf"),

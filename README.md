@@ -4,6 +4,16 @@
 
 An intelligent, approval-driven AI agent that turns human intentions into completed actions. Powered by Sarvam AI.
 
+## Try KARYA in under a minute
+1. Open the [live app](https://aadivsaaho.pythonanywhere.com/) on a phone or desktop.
+2. Choose **Type your task** or **Speak your task**. State the result you need and the facts that matter.
+3. Choose a draft, review it and approve saving it.
+4. Open, copy or download the saved result. A verification receipt establishes file integrity, not completion of an external task.
+
+Example: “My Ramanujan presentation is tomorrow at 10 AM. Prepare a five-slide outline, five-minute speaking points and a 45-minute preparation plan.” Voice understanding can make errors: review the text, especially dates, amounts and names. The shared free live trial is bounded; if unavailable, the labelled free sample path remains usable.
+
+**Day 3 first-use reality:** a friend could not independently finish the original cluttered UI. The response was a simpler guided flow, a compact voice review, fewer technical labels and a clear next step. The approved redesign is live as of commit [a599f3f](https://github.com/aadivsaaho/karya-agent/commit/a599f3f42dc08c325a6721ee09d8c815196e9947); [browser checks](https://github.com/aadivsaaho/karya-agent/actions/runs/52113416273) passed. New human verification after this redesign is still pending.
+
 ## Download / Try / Verify
 
 - **[Try KARYA — public HTTPS interactive demo](https://aadivsaaho.pythonanywhere.com/)**: actual strategy, approval, artifact and audit downloads. The free PythonAnywhere Beginner deployment offers the verified no-key deterministic mode and a bounded live Sarvam trial while its shared quota lasts. [Actual hosted provider smoke test (Dec 27)](evidence/KARYA_Hosted_Sarvam_Trial.md). No payment card or new purchase; the hosted result is not a live Sarvam model call unless explicitly labeled live.
@@ -47,7 +57,7 @@ The benchmark uses seeded artificial cases. It compares direct greedy selection 
 
 ## Design language
 
-KARYA uses an original graphite-and-electric-jade brand, a sculptural vector mark, clear result provenance, a visual execution pipeline, responsive strategy cards and a verification ledger. The interface is English by default, with restrained motion and reduced-motion support. Live inputs can use other supported languages.
+KARYA uses an original black, warm ivory and bright khaki brand, a compact guided workflow, an original vector mark, clear result provenance and a verification ledger. The interface is English by default with optional Telugu and Hindi native or Roman-script introduction. Live speech and text support English, Telugu and Hindi; the voice path uses stop-then-transcribe, not streaming. The script switch preserves the native text locally when presenting Roman letters; changing Roman text back to native script may require an explicit Sarvam call.
 
 ## Architecture
 - **Model adapter:** candidate outputs bounded and validated; only markdown, checklist, and local draft email tools are allowed. No external messages or other external actions.
@@ -55,7 +65,7 @@ KARYA uses an original graphite-and-electric-jade brand, a sculptural vector mar
 - **Evidence-aware memory:** local success/failure counts and a smoothed file-write rate are tracked separately. They do not claim to measure whether a plan was useful, so they no longer alter the model's estimated usefulness probability. Real calibrated semantic feedback would require an explicit measurement of goal progress.
 - **Execution and verification:** actual file creation, readback hash verification, single-run completion guard and explicit failure recovery.
 - **Integrity:** SHA-256 hash chain detects modification relative to a trusted head; the ledger is not a signed or immutable chain. Artifact bytes are verified before downloading. Export the audit JSON and artifact and independently check them with `python verify_audit.py karya-audit.json --artifact karya-artifact.md --trusted-head <separately-retained-head>`. If no head is retained externally, the check is self-contained, not an external authenticity proof.
-- **Privacy:** local loopback only; goal and artifacts remain in local data, except the explicit live Sarvam request. Do not share the server publicly; no multi-user authentication.
+- **Privacy:** the development server is local loopback. The separate public hosted demo isolates visitor sessions and enforces bounded provider use. Use fictional or non-sensitive tasks in this public trial. Voice goes to Sarvam with consent, and optional Momentum measurements remain tab-local. Do not expose the development server publicly.
 
 ## Official references
 - [Sarvam Year-End Hackathon FAQ](https://www.sarvam.ai/year-end-hackathon/faq)

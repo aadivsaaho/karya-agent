@@ -45,7 +45,7 @@ def check_mobile(page):
     expect(page.locator("#receipt")).to_contain_text("Verified local artifact")
     expect(page.locator("#actionCoach")).to_be_visible()
     expect(page.locator("#coachRoute")).to_contain_text("Workshop readiness checklist")
-    expect(page.locator("#coachStep")).to_contain_text("first applicable item")
+    expect(page.locator("#coachStep")).to_contain_text("one action from your approved file")
     expect(page.locator("#coachExcerpt")).to_contain_text("Confirm a Saturday venue")
     expect(page.locator("#integrity")).to_have_text("CHAIN VERIFIED")
     expect(page.locator('[data-step="4"]')).to_have_attribute("aria-current","step")

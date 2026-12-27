@@ -1,5 +1,5 @@
 # KARYA: zero-credit, consented human pilot (pre-registered draft)
-**Status:** no participants recruited or tested. No human outcomes, time savings or effect-size claims yet.
+**Status:** the separate Checkpoint 3 first-use stranger test involved one friend and found usability problems; a subsequent fresh-user pilot using this paired protocol has not been conducted. No measured paired human outcomes, time savings or effect-size claims yet.
 
 ## Question
 Does an approved, verifiable artifact plus a small immediate action help people initiate a task they had postponed, compared with a normal self-managed checklist? Is the added Momentum prompt useful rather than distracting? Separately, does voice preserve critical facts naturally?
@@ -7,7 +7,7 @@ Does an approved, verifiable artifact plus a small immediate action help people 
 ## Participants and consent
 Start with the founder as an initial tester, then invite 2–3 consenting adult volunteers through the founder, ideally students or independent professionals. If practical, expand to 6–10 adults as a later pilot. Do not recruit minors, pressure participants, collect contact information, post private material, or spend money in this pilot. Participation is voluntary and can end immediately with no penalty. Give each volunteer a random code (P01 etc.), not identifying details. No recording for the initiation pilot; natural accent tests require separate explicit audio/API consent. Delete consented temporary audio after testing; do not publish raw audio or transcripts. No contact/recruitment is authorized in the draft.
 
-**Read to the participant:** “We are testing the KARYA prototype, not you. You may stop or skip any question. Use fictional examples only. We will note time, whether you started a meaningful action, and whether your small goal was completed. The test is not a medical assessment. You can ask to remove your row before aggregation. Would you like to take part?” For browser measurements specifically: “If you choose Enable tracking, this tab remembers only timing, blocker category and self-reported status; it does not send your report. You can clear it. May we use a de-identified row you choose to share?”
+**Read to the participant:** “We are testing the KARYA prototype, not you. You may stop or skip any question. Use fictional examples only. We will note time, whether you started a meaningful action, and whether your small goal was completed. The test is not a medical assessment. You can ask to remove your row before aggregation. Would you like to take part?” For browser measurements specifically: “If you choose Start tracking, this tab remembers only timing, blocker category and self-reported status; it does not send your report. You can clear it. May we use a de-identified row you choose to share?”
 
 ## Paired baseline protocol
 - Two equivalent fictional tasks, A and B. Randomly assign which task goes with which arm and counterbalance order (AB/BA). Use a coin flip for the first participant, then alternate balanced order and task mapping to reduce practice effects. Keep device and instructions comparable.
