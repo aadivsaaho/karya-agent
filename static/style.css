@@ -215,3 +215,8 @@ body:not(.expert) .public-notice{display:none!important}
 #backToWelcome[hidden]{display:none!important}
 body[data-view="1"] main{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 @media print{#backToWelcome{display:none!important}}
+
+/* PDF-first export ordering; the plain text remains an independent download. */
+.success .pdf-primary{display:block;width:100%;min-height:48px;margin:12px 0 8px;text-align:center}
+.success .formatted-secondary{display:block;width:100%;min-height:44px;margin:0 0 8px;text-align:center}
+.success .download-text-secondary{display:block;width:fit-content;background:transparent;color:var(--fg);border:1px solid #685b42;border-radius:8px;text-decoration:none;padding:8px 12px;min-height:40px;box-sizing:border-box}
