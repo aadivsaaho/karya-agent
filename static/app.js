@@ -59,7 +59,7 @@ let limitedLive=false, voiceAvailable=false, recorder=null, mediaStream=null, re
 function voiceControls(){
  const active=!!recorder;
  recordVoice.disabled=!voiceAvailable||speechBusy||busy||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder;
- transcribeVoice.disabled=!voiceAvailable||speechBusy||busy||active||!recorded; text(transcribeVoice,recorded&&wantsBothScripts()?'Transcribe both scripts':'Transcribe');
+ transcribeVoice.disabled=!voiceAvailable||speechBusy||busy||active||!recorded; text(transcribeVoice,expert?'Transcribe':'Show text');
  autoSpeak.disabled=!voiceAvailable;$('#voiceTask').disabled=!voiceAvailable;
  speakReply.disabled=!voiceAvailable||speechBusy||active||!run;
 }
@@ -138,17 +138,17 @@ recordVoice.onclick=async()=>{
   recorder=new MediaRecorder(mediaStream,{mimeType:mime,audioBitsPerSecond:48000});
   const chunks=[];
   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-  recorder.onerror=()=>{stopStream();recorder=null;recorded=null;text(recordVoice,'Record voice');voiceNote('Recording failed. You can type instead.');voiceControls()};
+  recorder.onerror=()=>{stopStream();recorder=null;recorded=null;text(recordVoice,expert?'Record voice':'Record');voiceNote('Recording failed. You can type instead.');voiceControls()};
   recorder.onstop=()=>{
    const actualType=recorder?.mimeType||mime;
    stopStream();recorder=null;
    const blob=new Blob(chunks,{type:actualType});
    recorded=blob.size>0&&blob.size<=400000?blob:null;
-   text(recordVoice,'Record voice');voiceNote(recorded?(recordingCapped?'Recording reached the time limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Select Transcribe to send it to Sarvam.'):'Recording empty or too large. Try a shorter clip.');voiceControls();if(sendOnStop&&recorded){sendOnStop=false;transcribeVoice.click()}
+   text(recordVoice,expert?'Record voice':'Record');voiceNote(recorded?(recordingCapped?'Recording reached the time limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Tap Show text.'):'Recording empty or too large. Try a shorter clip.');voiceControls();if(sendOnStop&&recorded){sendOnStop=false;transcribeVoice.click()}
   };
-  recorder.start();recordStarted=Date.now();recordVoice.classList.add('recording');show($('#recordIndicator'));const tick=()=>{const n=Math.floor((Date.now()-recordStarted)/1000);text($('#recordElapsed'),Math.floor(n/60)+':'+String(n%60).padStart(2,'0'));};tick();recordTicker=setInterval(tick,250);text(recordVoice,expert?'Stop recording':wantsBothScripts()?'Stop & transcribe both scripts':'Stop & transcribe');voiceNote(limitedLive?'Recording… maximum 30 seconds.':'Recording… maximum 20 seconds.');voiceControls();
+  recorder.start();recordStarted=Date.now();recordVoice.classList.add('recording');show($('#recordIndicator'));const tick=()=>{const n=Math.floor((Date.now()-recordStarted)/1000);text($('#recordElapsed'),Math.floor(n/60)+':'+String(n%60).padStart(2,'0'));};tick();recordTicker=setInterval(tick,250);text(recordVoice,expert?'Stop recording':'Stop & show text');voiceNote(limitedLive?'Recording… maximum 30 seconds.':'Recording… maximum 20 seconds.');voiceControls();
   recordingTimer=setTimeout(()=>{if(recorder?.state==='recording'){recordingCapped=true;recorder.stop()}},limitedLive?30000:20000);
- }catch(e){stopStream();recorder=null;text(recordVoice,'Record voice');voiceNote('Microphone unavailable. Allow microphone permission or type your goal.');voiceControls()}
+ }catch(e){stopStream();recorder=null;text(recordVoice,expert?'Record voice':'Record');voiceNote('Microphone unavailable. Allow microphone permission or type your goal.');voiceControls()}
 };
 function asBase64(buf){const bytes=new Uint8Array(buf);let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw)}
 async function canonicalShortWav(blob){
@@ -178,7 +178,7 @@ transcribeVoice.onclick=async()=>{
   replyLanguage=d.reply_language;recorded=null;
   if(revision!==goalRevision){voiceNote('Your goal changed during transcription. Choose whether to use the new transcript.');const accepted=window.confirm('Replace your edited goal with this transcript?\n\n'+d.transcript);if(!accepted)return}
   $('#goal').value=d.transcript;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);
-  voiceNote(recordingCapped?'Transcript ready. Recording reached its limit; check the ending for missing details.':'Transcript ready. Review or edit it before exploring strategies.');
+  voiceNote(recordingCapped?'Text ready. Recording reached its limit; check the ending.':'Text ready. Check or edit what you said.');
   document.body.dataset.input='text';$('#goal').focus();navigate($('#goalEditor'));
   if(translitAvailable&&['te-IN','hi-IN'].includes(d.language||recordingLanguage)){scriptLang=d.language||recordingLanguage;show($('#romanBox'));text($('#syncNote'),wantsBothScripts()?'Creating the Roman-script version using Sarvam…':'Sync to English letters to show the same words using Sarvam.');}
  }catch(e){voiceNote(e.message+' You can still type or edit your goal.')}
