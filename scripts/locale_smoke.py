@@ -115,6 +115,14 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'table created page overflow'
                     page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible()
                     expect(page.locator('.final-document table')).to_be_visible()
+                    pdf=page.get_by_role('button',name='Save as PDF')
+                    formatted=page.get_by_role('button',name='Download formatted document')
+                    plain=page.get_by_role('link',name='Download text ↓')
+                    expect(pdf).to_be_visible();expect(formatted).to_be_visible();expect(plain).to_be_visible()
+                    assert pdf.bounding_box()['y'] < formatted.bounding_box()['y'] < plain.bounding_box()['y']
+                    page.evaluate("window.print=()=>window.__karyaPrintCalled=true")
+                    pdf.click()
+                    assert page.evaluate("window.__karyaPrintCalled===true")
                     actual_action=base_row['content'].rsplit('First action: ',1)[1]
                     for blocker in ('time','information','overwhelm','resources','other'):
                         page.locator('#coachBlocker').select_option(blocker)
