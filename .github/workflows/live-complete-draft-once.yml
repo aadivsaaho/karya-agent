@@ -1,0 +1,44 @@
+name: KARYA one remaining approved planning check
+on:
+  push:
+    branches: [test/live-multi-output-dec27-once]
+    paths: ['.github/workflows/live-complete-draft-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: karya-live-complete-draft-dec27-once
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/test/live-multi-output-dec27-once'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: One 105B request for the failed Telugu student scenario
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: |
+          PYTHONPATH=. python3 - <<'PY'
+          import os,json,sys
+          import research,sarvam
+          key=os.getenv("SARVAM_API_KEY")
+          if not key: raise SystemExit("Missing key. No requests.")
+          goal="రేపు ఉదయం 10 గంటలకు కాలేజీలో శ్రీనివాస రామానుజన్ గురించి 5 నిమిషాల ప్రెజెంటేషన్ ఇవ్వాలి. ఇప్పటివరకు మొదలుపెట్టలేదు. 5 స్లైడ్ల రూపురేఖలు, మాట్లాడే ముఖ్యమైన విషయాలు, ఈరోజు 45 నిమిషాల్లో సిద్ధం అయ్యే ప్రణాళిక ఇవ్వండి. నిజమైన ఆధారాలు జోడించండి; తెలియని విషయాలను కల్పించవద్దు."
+          try:
+              sources=research.lookup("Srinivasa Ramanujan","background")
+          except Exception as e:
+              print("Public lookup unavailable; no Sarvam calls made.",type(e).__name__)
+              raise SystemExit(1)
+          print("PUBLIC_SOURCES",json.dumps([s["url"] for s in sources]),flush=True)
+          print("REQUESTS_ATTEMPTED: 1 NO_RETRIES:true",flush=True)
+          try:
+              options=sarvam.plan(goal,key,output_language="te-IN",sources=sources)
+          except sarvam.SarvamError as e:
+              print("Planning error:",json.dumps(e.diagnostics))
+              raise SystemExit(1)
+          for i,a in enumerate(options):print(json.dumps({"version":i+1,"title":a.title,"content":a.content,"characters":len(a.content),"caveat":a.caveat},ensure_ascii=False),flush=True)
+          print("PASS: two valid bounded drafts (content must still be reviewed for completeness)",flush=True)
+          PY
