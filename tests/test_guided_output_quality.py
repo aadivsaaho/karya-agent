@@ -42,6 +42,13 @@ class GuidedOutputQuality(unittest.TestCase):
         self.assertFalse(has_markdown_table("- comparison item\n- second item"))
         table="| Item | Quote |\n| --- | --- |\n| Chair | Unknown |"
         self.assertTrue(has_markdown_table(table))
+        self.assertTrue(has_markdown_table("Item | Quote\n--- | ---\nChair | Unknown"))
+        self.assertTrue(has_markdown_table(r"| A | B |"+ "\n| --- | --- |\n"+r"| A\|B | Unknown |"))
+        self.assertFalse(has_markdown_table("| Item | Quote |\n| --- | --- | --- |\n| Chair | Unknown |"))
+        self.assertFalse(has_markdown_table("| Item | Quote |\n| --- | --- |\n| Chair | Unknown | Extra |"))
+        self.assertFalse(has_markdown_table("| Item | Quote |\n| --- | --- |\n| Chair | Unknown |\n| Desk | Unknown | Extra |"))
+        self.assertEqual(requested_format_contract("Naku polika pattika mariyu check list kavali"),{"markdown":True,"table":True})
+        self.assertEqual(requested_format_contract("Mujhe tulna talika aur check-list chahiye"),{"markdown":True,"table":True})
         with patch("sarvam.structured_request") as request:
             plan("Make a comparison table and checklist","dummy",output_language="en-IN")
             fmt=request.call_args.args[3]
