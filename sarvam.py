@@ -26,7 +26,7 @@ PLAN_FORMAT={"type":"json_schema","json_schema":{"name":"karya_candidates",
             "type":"object","properties":_FIELDS,"required":list(_FIELDS),
             "additionalProperties":False}}},
         "required":["candidates"],"additionalProperties":False}}}
-SCHEMA=r"""Create two different useful local work drafts for the user's goal.
+SCHEMA=r"""Create two distinct, independently usable versions of a complete local work draft for the user's goal. Each version must cover ALL explicitly requested deliverables; never split an email, agenda, checklist or other requested parts across separate choices. If multiple formats were requested, use markdown with clearly labelled sections and include the actual text of every part. The alternatives may differ in approach or tone, not in completeness.
 Return only one JSON object with exactly two objects in "candidates". Use exactly
 these field names and JSON types: title, tool, content and caveat are strings;
 p, benefit, minutes and risk are JSON numbers (NOT percentages or strings).
@@ -35,7 +35,7 @@ risk are 0–1; minutes is 1–60. For minutes, estimate the human effort to
 review and prepare the local draft for use, NOT the duration of the activity
 described. A 45-minute workshop agenda might take 3 minutes to review and
 prepare; its agenda still covers 45 minutes. Use the user's language. Keep title <=100
-characters, content <=1000, caveat <=240. Write the actual usable artifact
+characters, aim for content <=1500 characters per version (hard maximum 2400), caveat <=240. Use concise headings and bullets rather than omitting required sections. Write the actual usable artifact
 inside content; never return ellipses, an empty template, or a promise to
 create something later. Preserve every relevant user-specified critical fact
 in the standalone content, not only the title or caveat: dates, duration,
@@ -48,7 +48,7 @@ For clarity, this is one fully populated shape example for an UNRELATED goal
 of organizing a desk, not content to copy:
 {"candidates":[{"title":"Desk reset checklist","tool":"checklist","content":"- [ ] Sort papers into keep and recycle piles.\n- [ ] Return tools to their places.\n- [ ] Leave one clear work area.","p":0.8,"benefit":0.7,"minutes":5,"risk":0.1,"caveat":"Check documents before discarding them."},{"title":"Workspace reset brief","tool":"markdown","content":"# Workspace reset\nKeep frequently used items within reach and designate a tray for unfinished work. Set aside items needing a later decision.","p":0.7,"benefit":0.6,"minutes":4,"risk":0.1,"caveat":"Adapt the layout to the available space."}]}
 Use the same STRUCTURE with entirely new content and estimates for the user's actual goal."""
-_TEXT_BOUNDS={"title":100,"content":1000,"caveat":240}
+_TEXT_BOUNDS={"title":100,"content":2400,"caveat":240}
 _NUMBER_BOUNDS={"p":(.01,.99),"benefit":(0,1),"minutes":(1,60),"risk":(0,1)}
 
 def plan_shape_issues(payload):
@@ -257,8 +257,8 @@ def critique(goal, actions, key, open_fn=urlopen):
     options=[{"id":a.id,"title":a.title,"tool":a.tool,"content":a.content[:2400],"caveat":a.caveat} for a in actions]
     questions={}
     for a in actions:
-        questions["fit_"+a.id]={"type":"noul","instructions":f"Would creating option {a.id}'s proposed local artifact make concrete progress toward the user's stated goal, without inventing unsupported facts? Answer yes only for a useful, honest action."}
-        questions["review_"+a.id]={"type":"noul","instructions":f"Does option {a.id} need essential missing facts to make the artifact useful? Answer yes if a human should add or correct important context before relying on it."}
+        questions["fit_"+a.id]={"type":"noul","instructions":f"Does option {a.id}'s standalone artifact meet the user's goal and all explicitly requested deliverables, facts and constraints, without inventing unsupported facts? Answer yes only if the artifact covers every requested part and is useful and honest."}
+        questions["review_"+a.id]={"type":"noul","instructions":f"Does option {a.id} omit a requested deliverable or need essential missing facts to make the artifact useful? Answer yes if a human should add a missing part or correct important context before relying on it."}
     body={"model":"sarvam-prism","state":{"goal":goal,"options":options},"questions":questions}
     req=Request(PRISM_ENDPOINT,data=json.dumps(body,ensure_ascii=False).encode(),headers={"api-subscription-key":key,"Content-Type":"application/json"},method="POST")
     try:
