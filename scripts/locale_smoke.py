@@ -19,6 +19,43 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     if not page.locator('#intent').is_visible():page.locator('.hero-cta').click()
                     expect(page.locator('#typeTask')).to_have_text(needle)
                     expect(page.locator('#typeTask')).not_to_have_text('Type your task')
+                    expect(page.locator('#backToWelcome')).to_be_visible()
+                    box=page.locator('#backToWelcome').bounding_box()
+                    assert box['x']+box['width']>width-32 and box['y']+box['height']>height-32
+                    page.evaluate('window.scrollTo(0,document.documentElement.scrollHeight)')
+                    page.wait_for_timeout(100)
+                    assert page.locator('#backToWelcome').bounding_box()==box
+                    page.evaluate('window.scrollTo(0,0)')
+                    expect(page.locator('#backToWelcome')).to_have_text(needle)
+                    page.locator('#goal').fill('Preserve this task on return')
+                    original_url=page.url
+                    page.locator('#backToWelcome').click()
+                    expect(page.locator('.hero')).to_be_visible()
+                    expect(page.locator('#intent')).to_be_hidden()
+                    assert page.url==original_url
+                    expect(page.locator('#introLang')).to_have_value(lang)
+                    expect(page.locator('#introScript')).to_have_value(script)
+                    if lang=='te' and script=='roman':
+                        expect(page.locator('#introCopy')).to_contain_text('vaida')
+                        expect(page.locator('#introCopy')).not_to_contain_text('vadida')
+                    page.locator('.hero-cta').click()
+                    expect(page.locator('#goal')).to_have_value('Preserve this task on return')
+                    expect(page.locator('#backToWelcome')).to_have_text(needle)
+                    # A UI attribute added asynchronously after language selection
+                    # must localize just like visible application-owned text.
+                    page.locator('#goal').evaluate("(el)=>el.setAttribute('placeholder','I keep putting off… I need…')")
+                    expect(page.locator('#goal')).not_to_have_attribute('placeholder','I keep putting off… I need…')
+                    for switch_lang,switch_script in [('en','roman'),('te','native'),('hi','native'),('te','roman'),('en','roman')]:
+                        page.locator('#introLang').select_option(switch_lang)
+                        if switch_lang!='en':page.locator('#introScript').select_option(switch_script)
+                        expect(page.locator('html')).to_have_attribute('lang',switch_lang)
+                        expected=page.evaluate("KaryaLocale.translated('Type your task')")
+                        expect(page.locator('#typeTask')).to_have_text(expected)
+                        expect(page.locator('#goal')).to_have_value('Preserve this task on return')
+                    page.locator('#introLang').select_option('en')
+                    expect(page.locator('#backToWelcome')).to_have_text('← Back')
+                    page.locator('#introLang').select_option(lang)
+                    page.locator('#introScript').select_option(script)
                     page.locator('#goal').fill('I need a college project tomorrow')
                     expect(page.locator('#smartContext')).to_be_visible();expect(page.locator('#smartContextQuestions li')).to_have_count(2)
                     expect(page.locator('#smartContextQuestions li').first).to_have_text(needle)
