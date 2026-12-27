@@ -145,8 +145,8 @@ recordVoice.onclick=async()=>{
    recorded=blob.size>0&&blob.size<=400000?blob:null;
    text(recordVoice,'Record voice');voiceNote(recorded?(recordingCapped?'Recording reached the time limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Select Transcribe to send it to Sarvam (one call).'):'Recording empty or too large. Try a shorter clip.');voiceControls();if(sendOnStop&&recorded){sendOnStop=false;transcribeVoice.click()}
   };
-  recorder.start();recordStarted=Date.now();recordVoice.classList.add('recording');show($('#recordIndicator'));const tick=()=>{const n=Math.floor((Date.now()-recordStarted)/1000);text($('#recordElapsed'),Math.floor(n/60)+':'+String(n%60).padStart(2,'0'));};tick();recordTicker=setInterval(tick,250);text(recordVoice,expert?'Stop recording':'Stop & transcribe');voiceNote(limitedLive?'Recording… maximum 12 seconds.':'Recording… maximum 20 seconds.');voiceControls();
-  recordingTimer=setTimeout(()=>{if(recorder?.state==='recording'){recordingCapped=true;recorder.stop()}},limitedLive?12000:20000);
+  recorder.start();recordStarted=Date.now();recordVoice.classList.add('recording');show($('#recordIndicator'));const tick=()=>{const n=Math.floor((Date.now()-recordStarted)/1000);text($('#recordElapsed'),Math.floor(n/60)+':'+String(n%60).padStart(2,'0'));};tick();recordTicker=setInterval(tick,250);text(recordVoice,expert?'Stop recording':'Stop & transcribe');voiceNote(limitedLive?'Recording… maximum 30 seconds.':'Recording… maximum 20 seconds.');voiceControls();
+  recordingTimer=setTimeout(()=>{if(recorder?.state==='recording'){recordingCapped=true;recorder.stop()}},limitedLive?30000:20000);
  }catch(e){stopStream();recorder=null;text(recordVoice,'Record voice');voiceNote('Microphone unavailable. Allow microphone permission or type your goal.');voiceControls()}
 };
 function asBase64(buf){const bytes=new Uint8Array(buf);let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw)}
@@ -156,7 +156,7 @@ async function canonicalShortWav(blob){
  if(!Decoder||!Offline)throw new Error('Short live audio is unsupported on this browser. Use text mode.');
  const ctx=new Decoder();let source;
  try{source=await ctx.decodeAudioData(await blob.arrayBuffer())}finally{await ctx.close()}
- const n=Math.max(1,Math.min(192000,Math.floor(source.duration*16000)));
+ const n=Math.max(1,Math.min(480000,Math.floor(source.duration*16000)));
  const offline=new Offline(1,n,16000), node=offline.createBufferSource();node.buffer=source;node.connect(offline.destination);node.start();
  const samples=(await offline.startRendering()).getChannelData(0), out=new ArrayBuffer(44+2*n), view=new DataView(out);
  const tag=(i,t)=>{for(let j=0;j<t.length;j++)view.setUint8(i+j,t.charCodeAt(j))};

@@ -168,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():return self.json(403,{"error":"Invalid local origin"})
         try:
-            b=self.body(550000 if self.path=="/api/voice/transcribe" else 18000)
+            b=self.body(1400000 if self.path=="/api/voice/transcribe" else 18000)
             if self.path=="/api/voice/transliterate":
                 key=os.getenv("SARVAM_API_KEY")
                 if not key:raise sarvam.SarvamError("Missing key. No script conversion made.")

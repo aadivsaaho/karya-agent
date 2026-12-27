@@ -29,10 +29,10 @@ class LiveTests(unittest.TestCase):
     def test_no_key_fallback(self):
         self.key.unlink();s,h,b=self.req('/');self.assertEqual(s,200);self.assertIn(b'NO API CREDITS',b);self.assertIn('microphone=()',h['Permissions-Policy']);self.assertEqual(self.req('/api/voice/transcribe',wav(),self.cookie)[0],403)
     def test_strict_audio_and_origin(self):
-        strict_pcm(wav(192000));self.assertRaises(ValueError,strict_pcm,wav(192001));self.assertRaises(ValueError,strict_pcm,{**wav(),'mime':'audio/webm'})
+        strict_pcm(wav(480000));self.assertRaises(ValueError,strict_pcm,wav(480001));self.assertRaises(ValueError,strict_pcm,{**wav(),'mime':'audio/webm'})
         with patch('voice.transcribe') as stt:
             self.assertEqual(self.req('/api/voice/transcribe',wav(),self.cookie,origin='https://evil.test')[0],403)
-            self.assertEqual(self.req('/api/voice/transcribe',wav(192001),self.cookie)[0],400);stt.assert_not_called()
+            self.assertEqual(self.req('/api/voice/transcribe',wav(480001),self.cookie)[0],400);stt.assert_not_called()
     def test_two_each_and_no_key_leak(self):
         plan={'goal':'Prepare a useful study agenda','mode':'prism'}
         with patch('voice.transcribe',return_value={'transcript':'test'}) as stt,patch('sarvam.plan',side_effect=lambda g,k:demo_candidates(g)) as planner,patch('sarvam.critique',side_effect=lambda g,actions,k:{a.id:{'goal_fit':0.8,'needs_context':0.2} for a in actions}) as prism,patch('voice.speak',return_value={'audio':'dummy','mime':'audio/mpeg'}) as tts:
