@@ -1,0 +1,56 @@
+name: KARYA one remaining approved Telugu check
+on:
+  push:
+    branches: [test/live-telugu-language-hint-dec27-once]
+    paths: ['.github/workflows/live-telugu-hint-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: karya-live-telugu-hint-dec27-once
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/test/live-telugu-language-hint-dec27-once'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare offline synthetic Telugu audio
+        run: sudo apt-get install -y espeak-ng
+      - name: Test the explicit Telugu language hint (one request)
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: |
+          PYTHONPATH=. python3 - <<'PY'
+          import os,tempfile,subprocess,wave,audioop,base64,json,re
+          from pathlib import Path
+          import voice
+          key=os.environ.get("SARVAM_API_KEY")
+          if not key: raise SystemExit("No configured secret. No requests sent.")
+          sentence="రేపటి చదువు కోసం ఒక ప్రణాళిక తయారు చేయండి."
+          with tempfile.TemporaryDirectory() as tmp:
+              src=Path(tmp)/"speech.wav"
+              dst=Path(tmp)/"speech-16k.wav"
+              subprocess.run(["espeak-ng","-v","te","-s","135","-w",str(src),sentence],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+              with wave.open(str(src),"rb") as w:
+                  rate=w.getframerate();channels=w.getnchannels();width=w.getsampwidth();data=w.readframes(w.getnframes())
+              if channels!=1 or width!=2: raise SystemExit("Unexpected format; no requests sent.")
+              data,_=audioop.ratecv(data,width,channels,rate,16000,None)
+              with wave.open(str(dst),"wb") as w:
+                  w.setnchannels(1);w.setsampwidth(2);w.setframerate(16000);w.writeframes(data)
+              raw=dst.read_bytes()
+              if not 16000<=len(raw)<=960044: raise SystemExit("Unexpected duration; no requests sent.")
+              print("REQUESTS_ATTEMPTED: 1 NO_RETRIES:true SYNTHETIC_AUDIO_ONLY:true",flush=True)
+              try:
+                  result=voice.transcribe({"audio":base64.b64encode(raw).decode(),"mime":"audio/wav","language":"te-IN","keyterms":[],"consent":True},key)
+              except Exception as exc:
+                  print("STT error:",type(exc).__name__)
+                  raise SystemExit(1)
+              transcript=result.get("transcript","")
+              native=bool(re.search(r"[\u0C00-\u0C7F]",transcript))
+              ok=native and result.get("reply_language")=="te-IN"
+              print(json.dumps({"check":"explicit Telugu hint","requested_language":"te-IN","detected_language":result.get("language"),"reply_language":result.get("reply_language"),"synthetic_input":sentence,"provider_text":transcript,"native_script":native,"ok":ok},ensure_ascii=False))
+              if not ok: raise SystemExit(1)
+          PY
