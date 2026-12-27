@@ -3,6 +3,17 @@
 'use strict';
 const rows=`
 Language|భాష|भाषा
+Your progress|మీ పురోగతి|आपकी प्रगति
+Execution stages|పని దశలు|काम के चरण
+Task characters|పనిలోని అక్షరాలు|काम के अक्षर
+English-letter characters|ఇంగ్లీషు అక్షరాల సంఖ్య|अंग्रेज़ी अक्षरों की संख्या
+Editable draft preview|మార్చుకోగల నమూనా|बदलने योग्य मसौदा
+First action|మొదటి చర్య|पहला कदम
+Comparison table|పోలిక పట్టిక|तुलना तालिका
+I keep putting off… I need…|నేను వాయిదా వేస్తున్న పని… నాకు కావాల్సింది…|मैं यह काम टाल रहा हूँ… मुझे चाहिए…
+Roman-script version|ఇంగ్లీషు అక్షరాల రూపం|अंग्रेज़ी लिपि का रूप
+This creates a local file only.|ఇది ఒక ఫైలును మాత్రమే తయారు చేస్తుంది.|इससे केवल एक स्थानीय फ़ाइल बनेगी।
+Prism suggests important context may be missing. Review carefully.|కొన్ని ముఖ్యమైన వివరాలు మిస్సయ్యాయని Prism సూచిస్తోంది. జాగ్రత్తగా చూసుకోండి.|Prism का सुझाव है कि ज़रूरी जानकारी छूटी हो सकती है। ध्यान से जाँचें।
 Script|లిపి|लिपि
 STOP PROCRASTINATING|పనిని వాయిదా వేయొద్దు|काम टालना छोड़ें
 Think ahead.|ముందే ఆలోచించండి.|आगे की सोचें।
@@ -185,8 +196,8 @@ Your task is still here; try a shorter request.|మీ పని అలాగే
 `;
 const dictionary=new Map(rows.trim().split('\n').map(line=>{const [en,te,hi]=line.split('|');return[en,{te,hi}]}));
 let language='en',script='roman',romanizer=null;
-const memo=new WeakMap();
-const ignore='#preview,.final-document,.option-top,.option-intro,#actionTitle,#caveat,#sourceList,#coachRecovery,#coachReport,#voiceWords,#introCopy,#aboutKarya,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
+const memo=new WeakMap(), attributes=new WeakMap();
+const ignore='#preview,.final-document,.option-top,.option-intro,#actionTitle,#caveatModel,#sourceList,#coachRecovery,#coachReport,#voiceWords,#introCopy,#aboutKarya,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
 function translated(s){
  if(language==='en')return s;
  const entry=dictionary.get(s);
@@ -221,9 +232,19 @@ function process(root){
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
  let n;while((n=walker.nextNode()))process(n);
 }
+function translateAttributes(root){
+ const targets=[...(root.nodeType===Node.ELEMENT_NODE?[root]:[]),...root.querySelectorAll('[aria-label],[placeholder]')];
+ for(const el of targets){for(const name of ['aria-label','placeholder']){
+  const current=el.getAttribute(name);if(current==null)continue;
+  const cached=attributes.get(el)||{}, before=cached[name], original=before&&current===before.rendered?before.original:current;
+  if(!dictionary.has(original))continue;
+  const rendered=translated(original);cached[name]={original,rendered};attributes.set(el,cached);
+  if(current!==rendered)el.setAttribute(name,rendered);
+ }}
+}
 function setLocale(lang,writing,converter){
  language=['en','te','hi'].includes(lang)?lang:'en';script=writing==='native'?'native':'roman';romanizer=converter;
- document.documentElement.lang=language;process(document.body);
+ document.documentElement.lang=language;process(document.body);translateAttributes(document.body);
 }
 const observer=new MutationObserver(records=>{
  for(const r of records){
