@@ -1,0 +1,28 @@
+name: KARYA final corrected supplier comparison audit
+on:
+  push:
+    branches: [audit-roman-table-515c393-once]
+    paths:
+      - '.github/workflows/roman-table-515c393-once.yml'
+permissions:
+  contents: read
+concurrency:
+  group: karya-live-smoke
+  cancel-in-progress: false
+jobs:
+  roman_table:
+    if: github.event.head_commit.message == 'Run final corrected supplier comparison check 515c393'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact previously green supplier-specific candidate
+        run: test "$(git rev-parse HEAD^)" = 515c393db19cf20b8c3694bc2e924f081d975313
+      - name: Final single corrected 105B check, no retries
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          KARYA_ALLOW_ROMAN_TABLE_LIVE: "yes"
+        run: PYTHONPATH=. python3 scripts/roman_table_live_validation.py
