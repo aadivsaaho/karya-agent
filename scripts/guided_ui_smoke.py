@@ -77,6 +77,8 @@ with tempfile.TemporaryDirectory() as root:
             page.locator('.hero-cta').click()
             page.locator('#plan').click();expect(page.locator('#error')).to_contain_text('Describe your goal first');assert not plan_modes
             page.locator('#goal').fill('Prepare a project');page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('One quick question');assert not plan_modes
+            page.locator('#goal').fill('ప్రాజెక్ట్ చేయి');page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('ఏ విషయం గురించి');assert not plan_modes
+            page.locator('#goal').fill('प्रोजेक्ट बनाओ');page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('किस विषय');assert not plan_modes
             page.locator('#goal').fill('Hello I am under the water please help');page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('not emergency assistance');assert not plan_modes
             goal='Prepare a short email to my teacher about an assignment extension.'
             page.locator('#goal').fill(goal);page.locator('#researchDetails summary').click();page.locator('#researchQuery').fill('Srinivasa Ramanujan');page.locator('#plan').click();expect(page.locator('#error')).to_contain_text('Confirm the public topic lookup');assert not plan_modes
