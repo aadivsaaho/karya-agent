@@ -1,0 +1,70 @@
+name: KARYA one-time approved Bulbul Telugu voice validation
+on:
+  push:
+    branches: [test/live-bulbul-telugu-dec27-once]
+    paths: ['.github/workflows/live-bulbul-telugu-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: karya-live-bulbul-telugu-dec27-once
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/test/live-bulbul-telugu-dec27-once'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check Telugu Bulbul to Saaras with auto detection and one explicit script conversion
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: |
+          PYTHONPATH=. python3 - <<'PY'
+          import os,tempfile,subprocess,shutil,base64,json,re,sys,wave
+          from pathlib import Path
+          import voice
+          key=os.getenv("SARVAM_API_KEY")
+          if not key: raise SystemExit("Missing key. No requests.")
+          ffmpeg=shutil.which("ffmpeg")
+          if not ffmpeg: raise SystemExit("No audio converter. No requests.")
+          attempts=0
+          def call(fn,*args):
+              global attempts
+              if attempts>=3:raise SystemExit("Request cap reached.")
+              attempts+=1
+              print("REQUEST_ATTEMPT:",attempts,fn.__name__,flush=True)
+              try:return fn(*args)
+              except Exception as e:
+                  print("Service failed",fn.__name__,type(e).__name__,flush=True)
+                  raise SystemExit(1)
+          run={"options":[{"title":"Workshop agenda"}],"attempted":[],"receipt":{"verified":True},"valid_chain":True}
+          with tempfile.TemporaryDirectory() as tmp:
+              audio=call(voice.speak,run,"te-IN",key)
+              src=Path(tmp)/"synthetic.mp3";dst=Path(tmp)/"synthetic.wav"
+              src.write_bytes(base64.b64decode(audio["audio"],validate=True))
+              subprocess.run([ffmpeg,"-nostdin","-hide_banner","-loglevel","error","-y","-i",str(src),"-ar","16000","-ac","1","-c:a","pcm_s16le",str(dst)],check=True)
+              with wave.open(str(dst),"rb") as w:
+                  duration=w.getnframes()/w.getframerate()
+              if not 0.5<=duration<=30:raise SystemExit("Generated audio duration outside safe bound.")
+              print(json.dumps({"check":"Bulbul","synthetic_input":audio["text"],"audio_seconds":round(duration,2),"ok":True},ensure_ascii=False),flush=True)
+              stt=call(voice.transcribe,{"audio":base64.b64encode(dst.read_bytes()).decode(),"mime":"audio/wav","language":"unknown","keyterms":[],"consent":True},key)
+              detected=stt.get("language");value=stt.get("transcript","")
+              native=bool(re.search(r"[\u0C00-\u0C7F]",value))
+              print(json.dumps({"check":"Saaras auto","detected":detected,"native_script":native,"transcript":value,"ok":detected=="te-IN" and native},ensure_ascii=False),flush=True)
+              if detected!="te-IN":
+                  print("STOP: incorrect detection; no script call.")
+                  raise SystemExit(1)
+              source,target=("te-IN","en-IN") if native else ("en-IN","te-IN")
+              out=call(voice.transliterate,{"text":value,"source":source,"target":target,"consent":True},key)
+              converted=out.get("text","")
+              if native:
+                  good=bool(re.search("[A-Za-z]",converted)) and not bool(re.search(r"[\u0C00-\u0C7F]",converted))
+              else:
+                  good=bool(re.search(r"[\u0C00-\u0C7F]",converted))
+              print(json.dumps({"check":"explicit script switch","source":source,"target":target,"output":converted,"ok":good},ensure_ascii=False),flush=True)
+              print("REQUESTS_ATTEMPTED:",attempts,"NO_RETRIES:true","SYNTHETIC_AUDIO_ONLY:true")
+              if not native or not good:raise SystemExit(1)
+              print("PASS: synthetic Telugu audio, automatic detection in native script, English-letter conversion.")
+          PY
