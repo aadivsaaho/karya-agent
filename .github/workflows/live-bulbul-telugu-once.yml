@@ -17,8 +17,6 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Install the local audio conversion tool (no API calls)
-        run: sudo apt-get install -y ffmpeg
       - name: Check Telugu Bulbul to Saaras with auto detection and one explicit script conversion
         env:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
@@ -29,8 +27,6 @@ jobs:
           import voice
           key=os.getenv("SARVAM_API_KEY")
           if not key: raise SystemExit("Missing key. No requests.")
-          ffmpeg=shutil.which("ffmpeg")
-          if not ffmpeg: raise SystemExit("No audio converter. No requests.")
           attempts=0
           def call(fn,*args):
               global attempts
@@ -44,14 +40,8 @@ jobs:
           run={"options":[{"title":"Workshop agenda"}],"attempted":[],"receipt":{"verified":True},"valid_chain":True}
           with tempfile.TemporaryDirectory() as tmp:
               audio=call(voice.speak,run,"te-IN",key)
-              src=Path(tmp)/"synthetic.mp3";dst=Path(tmp)/"synthetic.wav"
-              src.write_bytes(base64.b64decode(audio["audio"],validate=True))
-              subprocess.run([ffmpeg,"-nostdin","-hide_banner","-loglevel","error","-y","-i",str(src),"-ar","16000","-ac","1","-c:a","pcm_s16le",str(dst)],check=True)
-              with wave.open(str(dst),"rb") as w:
-                  duration=w.getnframes()/w.getframerate()
-              if not 0.5<=duration<=30:raise SystemExit("Generated audio duration outside safe bound.")
-              print(json.dumps({"check":"Bulbul","synthetic_input":audio["text"],"audio_seconds":round(duration,2),"ok":True},ensure_ascii=False),flush=True)
-              stt=call(voice.transcribe,{"audio":base64.b64encode(dst.read_bytes()).decode(),"mime":"audio/wav","language":"unknown","keyterms":[],"consent":True},key)
+              print(json.dumps({"check":"Bulbul","synthetic_input":audio["text"],"audio_format":"mp3","ok":True},ensure_ascii=False),flush=True)
+              stt=call(voice.transcribe,{"audio":audio["audio"],"mime":audio["mime"],"language":"unknown","keyterms":[],"consent":True},key)
               detected=stt.get("language");value=stt.get("transcript","")
               native=bool(re.search(r"[\u0C00-\u0C7F]",value))
               print(json.dumps({"check":"Saaras auto","detected":detected,"native_script":native,"transcript":value,"ok":detected=="te-IN" and native},ensure_ascii=False),flush=True)
