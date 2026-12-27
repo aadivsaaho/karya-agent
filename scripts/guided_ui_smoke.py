@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as root:
                 if size[0]==390:
                     shot=page.screenshot(type='jpeg',quality=62,animations='disabled');print('KARYA_GUIDED_OPENING_JPEG='+base64.b64encode(shot).decode(),flush=True)
                 page.locator('.example[data-example=email]').click();expect(page.locator('#goal')).to_have_value('I have kept delaying a polite email to my teacher asking for an extension on my college assignment. Draft it without inventing a reason.')
-                expect(page.locator('#strategy')).to_be_hidden();expect(page.locator('#mode')).to_be_hidden();expect(page.locator('.expert-toggle')).to_be_hidden();expect(page.locator('.advancedSettings')).to_be_hidden();expect(page.locator('#plan')).to_be_visible()
+                expect(page.locator('#strategy')).to_be_hidden();expect(page.locator('#mode')).to_be_hidden();expect(page.locator('#scopeNote')).to_be_hidden();page.locator('#taskHelp summary').click();expect(page.locator('#scopeNote')).to_be_visible();page.locator('#taskHelp summary').click();expect(page.locator('#scopeNote')).to_be_hidden();expect(page.locator('.expert-toggle')).to_be_hidden();expect(page.locator('.advancedSettings')).to_be_hidden();expect(page.locator('#plan')).to_be_visible()
                 if size[0]==390:capture(page,'INPUT')
                 page.locator('#plan').click();expect(page.locator('#strategy')).to_be_visible();expect(page.locator('#intent')).to_be_hidden();expect(page.locator('#cards .option .score').first).to_be_hidden()
                 if size[0]==390:capture(page,'OPTIONS')
