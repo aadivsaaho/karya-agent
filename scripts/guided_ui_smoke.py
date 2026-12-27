@@ -32,8 +32,10 @@ with tempfile.TemporaryDirectory() as root:
                 expect(page.locator('#receipt .final-document')).to_be_visible();expect(page.get_by_role('button',name='Save as PDF',exact=True)).to_be_visible();expect(page.locator('#approval')).to_be_hidden();expect(page.locator('#resultHelp p')).to_be_hidden();expect(page.locator('#integrityDetails')).to_be_hidden()
                 if size[0]==390:
                     shot=page.screenshot(type='jpeg',quality=62,animations='disabled');print('KARYA_GUIDED_RESULT_JPEG='+base64.b64encode(shot).decode(),flush=True)
-                with page.expect_download() as dl: page.get_by_text('Download text').click()
-                assert dl.value.path().stat().st_size>0
+                expect(page.get_by_text('Download text',exact=False)).to_have_count(0)
+                expect(page.locator('#receipt .success button')).to_have_count(4)
+                with page.expect_download() as dl: page.get_by_role('button',name='Save as PDF',exact=True).click()
+                assert dl.value.suggested_filename=='karya-draft.pdf' and dl.value.path().read_bytes().startswith(b'%PDF-1.4')
                 with page.expect_download() as formatted: page.get_by_text('Download formatted document').click()
                 assert formatted.value.suggested_filename=='karya-draft.html';assert 'KARYA' in Path(formatted.value.path()).read_text(encoding='utf-8')
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1');assert not errors,errors
@@ -100,7 +102,7 @@ with tempfile.TemporaryDirectory() as root:
             page.context.grant_permissions(['clipboard-read','clipboard-write'])
             page.get_by_role('button',name='Copy text',exact=True).click();expect(page.get_by_role('button',name='Copied',exact=True)).to_be_visible()
             page.evaluate("window.print=()=>{window.__printed=true}")
-            page.get_by_role('button',name='Save as PDF',exact=True).click();assert page.evaluate('window.__printed===true')
+            page.get_by_role('button',name='Save as Print PDF',exact=True).click();assert page.evaluate('window.__printed===true')
             with page.expect_download() as d: page.get_by_text('Download formatted document').click()
             assert d.value.path().stat().st_size>0
             page.locator('#newTask').click();expect(page.locator('#goalCount')).to_have_text('0 / 2000');expect(page.locator('#mode')).to_have_value('prism')

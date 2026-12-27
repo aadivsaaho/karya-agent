@@ -19,6 +19,43 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     if not page.locator('#intent').is_visible():page.locator('.hero-cta').click()
                     expect(page.locator('#typeTask')).to_have_text(needle)
                     expect(page.locator('#typeTask')).not_to_have_text('Type your task')
+                    expect(page.locator('#backToWelcome')).to_be_visible()
+                    box=page.locator('#backToWelcome').bounding_box()
+                    assert box['x']+box['width']>width-32 and box['y']+box['height']>height-32
+                    page.evaluate('window.scrollTo(0,document.documentElement.scrollHeight)')
+                    page.wait_for_timeout(100)
+                    assert page.locator('#backToWelcome').bounding_box()==box
+                    page.evaluate('window.scrollTo(0,0)')
+                    expect(page.locator('#backToWelcome')).to_have_text(needle)
+                    page.locator('#goal').fill('Preserve this task on return')
+                    original_url=page.url
+                    page.locator('#backToWelcome').click()
+                    expect(page.locator('.hero')).to_be_visible()
+                    expect(page.locator('#intent')).to_be_hidden()
+                    assert page.url==original_url
+                    expect(page.locator('#introLang')).to_have_value(lang)
+                    expect(page.locator('#introScript')).to_have_value(script)
+                    if lang=='te' and script=='roman':
+                        expect(page.locator('#introCopy')).to_contain_text('vaida')
+                        expect(page.locator('#introCopy')).not_to_contain_text('vadida')
+                    page.locator('.hero-cta').click()
+                    expect(page.locator('#goal')).to_have_value('Preserve this task on return')
+                    expect(page.locator('#backToWelcome')).to_have_text(needle)
+                    # A UI attribute added asynchronously after language selection
+                    # must localize just like visible application-owned text.
+                    page.locator('#goal').evaluate("(el)=>el.setAttribute('placeholder','I keep putting off… I need…')")
+                    expect(page.locator('#goal')).not_to_have_attribute('placeholder','I keep putting off… I need…')
+                    for switch_lang,switch_script in [('en','roman'),('te','native'),('hi','native'),('te','roman'),('en','roman')]:
+                        page.locator('#introLang').select_option(switch_lang)
+                        if switch_lang!='en':page.locator('#introScript').select_option(switch_script)
+                        expect(page.locator('html')).to_have_attribute('lang',switch_lang)
+                        expected=page.evaluate("KaryaLocale.translated('Type your task')")
+                        expect(page.locator('#typeTask')).to_have_text(expected)
+                        expect(page.locator('#goal')).to_have_value('Preserve this task on return')
+                    page.locator('#introLang').select_option('en')
+                    expect(page.locator('#backToWelcome')).to_have_text('← Back')
+                    page.locator('#introLang').select_option(lang)
+                    page.locator('#introScript').select_option(script)
                     page.locator('#goal').fill('I need a college project tomorrow')
                     expect(page.locator('#smartContext')).to_be_visible();expect(page.locator('#smartContextQuestions li')).to_have_count(2)
                     expect(page.locator('#smartContextQuestions li').first).to_have_text(needle)
@@ -78,6 +115,23 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'table created page overflow'
                     page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible()
                     expect(page.locator('.final-document table')).to_be_visible()
+                    pdf=page.get_by_role('button',name='Save as PDF',exact=True)
+                    formatted=page.get_by_role('button',name='Download formatted document',exact=True)
+                    printer=page.get_by_role('button',name='Save as Print PDF',exact=True)
+                    expect(pdf).to_be_visible();expect(formatted).to_be_visible();expect(printer).to_be_visible()
+                    expect(page.get_by_role('link',name='Download text ↓')).to_have_count(0)
+                    expect(page.locator('#receipt .success button')).to_have_count(4)
+                    assert formatted.bounding_box()['y'] < pdf.bounding_box()['y']
+                    page.evaluate("window.print=()=>window.__karyaPrintCalled=true")
+                    printer.click()
+                    assert page.evaluate("window.__karyaPrintCalled===true")
+                    page.emulate_media(media='print')
+                    assert page.locator('#receipt .final-document').evaluate("(el)=>getComputedStyle(el,'::before').content")=='"KARYA"'
+                    page.emulate_media(media='screen')
+                    with page.expect_download() as pdf_download:pdf.click()
+                    pdf_bytes=Path(pdf_download.value.path()).read_bytes()
+                    assert pdf_download.value.suggested_filename=='karya-draft.pdf'
+                    assert pdf_bytes.startswith(b'%PDF-1.4') and pdf_bytes.endswith(b'%%EOF\n')
                     actual_action=base_row['content'].rsplit('First action: ',1)[1]
                     for blocker in ('time','information','overwhelm','resources','other'):
                         page.locator('#coachBlocker').select_option(blocker)
@@ -90,8 +144,9 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                             expect(page.locator('#coachRecovery')).to_contain_text(actual_action)
                         page.locator('#introLang').select_option('en');expect(page.locator('#coachRecovery')).to_have_text(original)
                     print(f'PASS {width} five blocker templates in all four locale/script choices; quoted action remains unchanged',flush=True)
-                    with page.expect_download() as text_download:page.get_by_role('link',name='Download text ↓').click()
-                    assert Path(text_download.value.path()).read_bytes()==row1['content'].encode()
+                    # The immutable source remains verified (UI exposes Copy/HTML/PDF, not raw download).
+                    source=page.evaluate("run.receipt.download")
+                    assert page.request.get(base+source).body()==row1['content'].encode()
                     with page.expect_download() as styled:page.get_by_role('button',name='Download formatted document').click()
                     html=Path(styled.value.path()).read_text()
                     assert '<table class="document-table">' in html and '<strong>Context:</strong>' in html

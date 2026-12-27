@@ -209,3 +209,14 @@ body:not(.expert) .public-notice{display:none!important}
 .document-table tbody tr:nth-child(even){background:#f3ede2}
 .document-preview ol{margin:8px 0;padding-inline-start:24px}
 @media print{.document-table-wrap{overflow:visible;border-radius:0}.document-table{font-size:10pt}.document-table th,.document-table td{min-width:0;padding:5px}.document-table tr{break-inside:avoid}}
+
+/* Fixed, small in-app return control on the first guided step. */
+#backToWelcome{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:20;margin:0;min-height:44px;min-width:76px;padding:8px 14px;box-shadow:0 3px 14px #0008;background:#211d16;border-color:#8f794d}
+#backToWelcome[hidden]{display:none!important}
+body[data-view="1"] main{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
+@media print{#backToWelcome{display:none!important}}
+
+/* Keep the reviewed formatted document prominent; direct PDF and print are distinct. */
+.success .formatted-primary{display:block;width:100%;min-height:48px;margin:12px 0 8px;text-align:center}
+
+@media print{#receipt .final-document::before{content:"KARYA";display:block;font-size:23pt;font-weight:700;color:#5e4c2b;border-bottom:1px solid #ae955f;padding-bottom:8pt;margin-bottom:14pt}}
