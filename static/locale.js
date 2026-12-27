@@ -29,7 +29,7 @@ Advanced view|మరిన్ని ఎంపికలు|अधिक विक
 What are you putting off?|మీరు ఏ పనిని వాయిదా వేస్తున్నారు?|आप कौन सा काम टाल रहे हैं?
 How to describe your task|మీ పని ఎలా చెప్పాలి|अपना काम कैसे बताएं
 Tell us what you need, when, who it is for, and the finished result you want. Include important limits or requirements.|ఏం కావాలి, ఎప్పటిలోపు, ఎవరికోసం, చివరి ఫలితం ఎలా ఉండాలో చెప్పండి. ముఖ్యమైన పరిమితులు కూడా చెప్పండి.|क्या चाहिए, कब तक, किसके लिए और अंतिम नतीजा कैसा हो, बताएं। ज़रूरी सीमाएं भी बताएं।
-Example: “My Ramanujan project is due Friday. Prepare a project outline and a checklist for finishing it.”|ఉదాహరణ: రామానుజన్ ప్రాజెక్టు శుక్రవారానికి పూర్తి చేయాలి. రూపురేఖలు, పనుల జాబితా తయారు చేయండి.|उदाहरण: रामानुजन प्रोजेक्ट शुक्रवार तक पूरा करना है। रूपरेखा और कामों की सूची बनाएं।
+Example: I am a first-year BSc maths student. Our four-person Ramanujan project is due Friday at 10 AM. We need six slides and a short presentation. Create the slide outline, suggest reliable research topics, assign each team member a role, and make a final submission checklist. Our budget is ₹0; do not invent facts or sources.|ఉదాహరణ: నేను మొదటి సంవత్సరం BSc గణిత విద్యార్థిని. మా నలుగురి రామానుజన్ ప్రాజెక్ట్ శుక్రవారం ఉదయం 10కి సమర్పించాలి. ఆరు స్లైడ్లు, చిన్న ప్రదర్శన కావాలి. స్లైడ్ల రూపురేఖలు, నమ్మదగిన పరిశోధన అంశాలు, ప్రతి సభ్యుని బాధ్యతలు, చివరి చెక్‌లిస్ట్ ఇవ్వండి. బడ్జెట్ ₹0; వాస్తవాలు, మూలాలు ఊహించవద్దు.|उदाहरण: मैं प्रथम वर्ष का BSc गणित छात्र हूँ। चार सदस्यों का रामानुजन प्रोजेक्ट शुक्रवार सुबह 10 बजे जमा करना है। छह स्लाइड और छोटी प्रस्तुति चाहिए। स्लाइड रूपरेखा, विश्वसनीय शोध विषय, हर सदस्य की जिम्मेदारी और अंतिम चेकलिस्ट दें। बजट ₹0 है; तथ्य या स्रोत न गढ़ें।
 Type your task|మీ పని టైప్ చేయండి|अपना काम लिखें
 Speak your task|మీ పని చెప్పండి|अपना काम बोलें
 VOICE WORKSPACE|మాటల ద్వారా|बोलकर बताएं
@@ -206,7 +206,7 @@ Your task is still here; try a shorter request.|మీ పని అలాగే
 const dictionary=new Map(rows.trim().split('\n').map(line=>{const [en,te,hi]=line.split('|');return[en,{te,hi}]}));
 let language='en',script='roman',romanizer=null;
 const memo=new WeakMap(), attributes=new WeakMap();
-const ignore='#preview,.final-document,.option-top,.option-intro,#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,#introCopy,#aboutKarya,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
+const ignore='#preview,.final-document,.option-top,.option-intro,#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,#introCopy,#aboutKarya,#exampleHeading,.example-carousel,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
 // Translate only application-owned recovery templates around the literal
  // approved action. The quoted user/model content is never transliterated.
 const recoveryTemplates=[

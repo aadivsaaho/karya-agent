@@ -37,3 +37,5 @@ jobs:
         run: node tests/test_context.js
       - name: Multilingual guided-flow continuity
         run: PYTHONPATH=. python3 scripts/locale_smoke.py
+      - name: Welcome carousel and direct language choices
+        run: PYTHONPATH=. python3 scripts/welcome_smoke.py
