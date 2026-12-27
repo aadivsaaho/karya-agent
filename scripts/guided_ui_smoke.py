@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as root:
             page.route(base+"/api/plan",plan_fault)
             page.route(base+"/api/execute",execute_fault)
             page.goto(base)
-            page.locator('#introLang').select_option('hi');expect(page.locator('#introScript')).to_be_enabled();expect(page.locator('#introScript')).to_have_value('roman')
+            expect(page.locator('#providerBrand')).to_have_text('Powered by Sarvam AI. INDIA');page.locator('#introLang').select_option('hi');expect(page.locator('#introScript')).to_be_enabled();expect(page.locator('#introScript')).to_have_value('roman')
             page.locator('#introScript').select_option('native');expect(page.locator('#aboutKaryaTitle')).to_contain_text('कार्य')
             page.locator('#introLang').select_option('en');expect(page.locator('#introScript')).to_be_disabled()
             page.locator('.hero-cta').click()
