@@ -59,7 +59,7 @@ let limitedLive=false, voiceAvailable=false, recorder=null, mediaStream=null, re
 function voiceControls(){
  const active=!!recorder;
  recordVoice.disabled=!voiceAvailable||speechBusy||busy||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder;
- transcribeVoice.disabled=!voiceAvailable||speechBusy||busy||active||!recorded; text(transcribeVoice,recorded&&wantsBothScripts()?'Transcribe both scripts':'Transcribe (1 call)');
+ transcribeVoice.disabled=!voiceAvailable||speechBusy||busy||active||!recorded; text(transcribeVoice,recorded&&wantsBothScripts()?'Transcribe both scripts':'Transcribe');
  autoSpeak.disabled=!voiceAvailable;$('#voiceTask').disabled=!voiceAvailable;
  speakReply.disabled=!voiceAvailable||speechBusy||active||!run;
 }
@@ -144,7 +144,7 @@ recordVoice.onclick=async()=>{
    stopStream();recorder=null;
    const blob=new Blob(chunks,{type:actualType});
    recorded=blob.size>0&&blob.size<=400000?blob:null;
-   text(recordVoice,'Record voice');voiceNote(recorded?(recordingCapped?'Recording reached the time limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Select Transcribe to send it to Sarvam (one call).'):'Recording empty or too large. Try a shorter clip.');voiceControls();if(sendOnStop&&recorded){sendOnStop=false;transcribeVoice.click()}
+   text(recordVoice,'Record voice');voiceNote(recorded?(recordingCapped?'Recording reached the time limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Select Transcribe to send it to Sarvam.'):'Recording empty or too large. Try a shorter clip.');voiceControls();if(sendOnStop&&recorded){sendOnStop=false;transcribeVoice.click()}
   };
   recorder.start();recordStarted=Date.now();recordVoice.classList.add('recording');show($('#recordIndicator'));const tick=()=>{const n=Math.floor((Date.now()-recordStarted)/1000);text($('#recordElapsed'),Math.floor(n/60)+':'+String(n%60).padStart(2,'0'));};tick();recordTicker=setInterval(tick,250);text(recordVoice,expert?'Stop recording':wantsBothScripts()?'Stop & transcribe both scripts':'Stop & transcribe');voiceNote(limitedLive?'Recording… maximum 30 seconds.':'Recording… maximum 20 seconds.');voiceControls();
   recordingTimer=setTimeout(()=>{if(recorder?.state==='recording'){recordingCapped=true;recorder.stop()}},limitedLive?30000:20000);
@@ -180,7 +180,7 @@ transcribeVoice.onclick=async()=>{
   $('#goal').value=d.transcript;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);
   voiceNote(recordingCapped?'Transcript ready. Recording reached its limit; check the ending for missing details.':'Transcript ready. Review or edit it before exploring strategies.');
   document.body.dataset.input='text';$('#goal').focus();navigate($('#goalEditor'));
-  if(translitAvailable&&['te-IN','hi-IN'].includes(d.language||recordingLanguage)){scriptLang=d.language||recordingLanguage;show($('#romanBox'));text($('#syncNote'),wantsBothScripts()?'Creating the Roman-script version using Sarvam…':'Use Sync edit to English letters to show the same words (one Sarvam call).');}
+  if(translitAvailable&&['te-IN','hi-IN'].includes(d.language||recordingLanguage)){scriptLang=d.language||recordingLanguage;show($('#romanBox'));text($('#syncNote'),wantsBothScripts()?'Creating the Roman-script version using Sarvam…':'Sync to English letters to show the same words using Sarvam.');}
  }catch(e){voiceNote(e.message+' You can still type or edit your goal.')}
  finally{speechBusy=false;voiceControls();if(scriptLang&&translitAvailable&&wantsBothScripts()&&!$('#romanGoal').value)syncScript(false)}
 };
