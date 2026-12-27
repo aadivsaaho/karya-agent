@@ -115,12 +115,14 @@ Approve & save result →|ఆమోదించి సేవ్ చేయండ�
 Your result is ready|మీ ఫలితం సిద్ధం|आपका नतीजा तैयार है
 Your draft is saved|మీ నమూనా సేవ్ అయింది|आपका मसौदा सहेजा गया
 Help saving your result|ఫలితం సేవ్ చేయడంలో సహాయం|नतीजा सहेजने में मदद
-Copy the text, download a formatted document, or choose Save as PDF to print or save it as a PDF.|టెక్స్ట్ కాపీ చేయండి, డాక్యుమెంట్ డౌన్‌లోడ్ చేయండి లేదా PDFగా సేవ్ చేయండి.|टेक्स्ट कॉपी करें, दस्तावेज़ डाउनलोड करें या PDF में सहेजें।
+Download the formatted document or save a PDF. Save as Print PDF opens the print preview. Copy text for editing.|డాక్యుమెంట్ డౌన్‌లోడ్ చేయండి లేదా PDF సేవ్ చేయండి. ప్రింట్ PDF ఎంపిక ప్రింట్ ప్రివ్యూను తెరుస్తుంది. మార్చడానికి టెక్స్ట్ కాపీ చేయండి.|दस्तावेज़ डाउनलोड करें या PDF सहेजें। प्रिंट PDF विकल्प प्रिंट प्रीव्यू खोलता है। संपादन के लिए टेक्स्ट कॉपी करें।
 Download text ↓|టెక్స్ట్ డౌన్‌లోడ్ ↓|टेक्स्ट डाउनलोड ↓
 Copy text|టెక్స్ట్ కాపీ చేయండి|टेक्स्ट कॉपी करें
 Copied|కాపీ అయింది|कॉपी हो गया
 Copy unavailable — use download|కాపీ కుదరలేదు — డౌన్‌లోడ్ చేయండి|कॉपी नहीं हुआ — डाउनलोड करें
 Download formatted document|డాక్యుమెంట్ డౌన్‌లోడ్|दस्तावेज़ डाउनलोड
+Save as Print PDF|ప్రింట్ PDFగా సేవ్ చేయండి|प्रिंट PDF के रूप में सहेजें
+PDF could not be saved — try Print PDF|PDF సేవ్ కాలేదు — ప్రింట్ PDF ప్రయత్నించండి|PDF नहीं सहेजी जा सकी — प्रिंट PDF आज़माएं
 Save as PDF|PDFగా సేవ్ చేయండి|PDF में सहेजें
 NEXT STEP|తదుపరి అడుగు|अगला कदम
 Start now.|ఇప్పుడే మొదలుపెట్టండి.|अभी शुरू करें।
