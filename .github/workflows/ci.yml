@@ -30,3 +30,6 @@ jobs:
         run: PYTHONPATH=. python3 scripts/ui_smoke.py
       - name: Public demo browser isolation and download
         run: PYTHONPATH=. python3 scripts/public_demo_smoke.py
+
+      - name: Guided first-visit usability and download
+        run: PYTHONPATH=. python3 scripts/guided_ui_smoke.py

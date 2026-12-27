@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as root:
                 other=browser.new_context(viewport={"width":w,"height":h})
                 page=first.new_page();visitor=other.new_page()
                 errors=[];page.on("pageerror",lambda err:errors.append(str(err)))
-                page.goto(server.origin);visitor.goto(server.origin)
+                page.goto(server.origin+"/?advanced=1");visitor.goto(server.origin+"/?advanced=1")
                 expect(page.locator(".public-notice")).to_contain_text("NO API CREDITS")
                 expect(page.locator(".voice-console")).to_be_hidden()
                 expect(page.locator("#mode option[value=live]")).to_have_attribute("disabled","")

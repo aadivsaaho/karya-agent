@@ -29,10 +29,10 @@ class LiveTests(unittest.TestCase):
     def test_no_key_fallback(self):
         self.key.unlink();s,h,b=self.req('/');self.assertEqual(s,200);self.assertIn(b'NO API CREDITS',b);self.assertIn('microphone=()',h['Permissions-Policy']);self.assertEqual(self.req('/api/voice/transcribe',wav(),self.cookie)[0],403)
     def test_strict_audio_and_origin(self):
-        strict_pcm(wav(192000));self.assertRaises(ValueError,strict_pcm,wav(192001));self.assertRaises(ValueError,strict_pcm,{**wav(),'mime':'audio/webm'})
+        strict_pcm(wav(480000));self.assertRaises(ValueError,strict_pcm,wav(480001));self.assertRaises(ValueError,strict_pcm,{**wav(),'mime':'audio/webm'})
         with patch('voice.transcribe') as stt:
             self.assertEqual(self.req('/api/voice/transcribe',wav(),self.cookie,origin='https://evil.test')[0],403)
-            self.assertEqual(self.req('/api/voice/transcribe',wav(192001),self.cookie)[0],400);stt.assert_not_called()
+            self.assertEqual(self.req('/api/voice/transcribe',wav(480001),self.cookie)[0],400);stt.assert_not_called()
     def test_two_each_and_no_key_leak(self):
         plan={'goal':'Prepare a useful study agenda','mode':'prism'}
         with patch('voice.transcribe',return_value={'transcript':'test'}) as stt,patch('sarvam.plan',side_effect=lambda g,k:demo_candidates(g)) as planner,patch('sarvam.critique',side_effect=lambda g,actions,k:{a.id:{'goal_fit':0.8,'needs_context':0.2} for a in actions}) as prism,patch('voice.speak',return_value={'audio':'dummy','mime':'audio/mpeg'}) as tts:
@@ -47,6 +47,28 @@ class LiveTests(unittest.TestCase):
             self.assertEqual((stt.call_count,planner.call_count,prism.call_count,tts.call_count),(2,2,2,2))
             other=self.req('/')[1]['Set-Cookie'].split(';')[0];self.assertEqual(self.req('/api/artifact/'+rid+'/0',cookie=other)[0],404)
             self.assertNotIn(b'dummy-not-a-real-key',self.req('/api/status',cookie=self.cookie)[2]);self.assertNotEqual(os.getenv('SARVAM_API_KEY'),'dummy-not-a-real-key')
+    def test_transliteration_is_bounded_and_explicit(self):
+        payload={'text':'నమస్తే','source':'te-IN','target':'en-IN','consent':True}
+        with patch('voice.transliterate',return_value={'text':'namaste'}) as convert:
+            self.assertEqual(self.req('/api/voice/transliterate',{**payload,'consent':False},self.cookie)[0],400)
+            self.assertEqual(self.req('/api/voice/transliterate',payload,self.cookie,origin='https://evil.test')[0],403)
+            convert.assert_not_called()
+            for _ in range(2):self.assertEqual(self.req('/api/voice/transliterate',payload,self.cookie)[0],200)
+            self.assertEqual(self.req('/api/voice/transliterate',payload,self.cookie)[0],400)
+            self.assertEqual(convert.call_count,2)
+            self.assertEqual(json.loads(self.req('/api/status',cookie=self.cookie)[2])['remaining']['translit'],0)
+
+    def test_public_research_sources_are_preserved_in_artifact(self):
+        sources=[{'title':'Ramanujan','url':'https://en.wikipedia.org/?curid=47717','summary':'Public background','source':'Wikipedia background','kind':'background'}]
+        plan={'goal':'Prepare a useful project outline','mode':'prism','research_query':'Ramanujan','research_kind':'background','research_consent':True}
+        with patch('research.lookup',return_value=sources) as lookup,patch('sarvam.plan',side_effect=lambda g,k,**kw:demo_candidates(g)) as model,patch('sarvam.critique',side_effect=lambda g,actions,k:{a.id:{'goal_fit':.8,'needs_context':.2} for a in actions}):
+            self.assertEqual(self.req('/api/plan',{**plan,'research_consent':False},self.cookie)[0],400)
+            lookup.assert_not_called();model.assert_not_called()
+            s,h,b=self.req('/api/plan',plan,self.cookie);self.assertEqual(s,200,b);run=json.loads(b);self.assertEqual(run['research_sources'],sources)
+            self.assertIn(sources[0]['url'],run['options'][0]['content']);self.assertEqual(model.call_args.kwargs['sources'],sources)
+            s,h,b=self.req('/api/execute',{'run':run['id'],'action':run['options'][0]['id'],'approve':True},self.cookie);self.assertEqual(s,200,b)
+            s,h,b=self.req('/api/artifact/'+run['id']+'/'+run['options'][0]['id'],cookie=self.cookie);self.assertEqual(s,200);self.assertIn(sources[0]['url'].encode(),b)
+
     def test_atomic_global_limit_persists(self):
         q=Quota(self.root/'global.sqlite')
         def attempt(i):

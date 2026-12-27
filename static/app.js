@@ -2,11 +2,27 @@
 const $=s=>document.querySelector(s);
 let run=null,selected=null,busy=false,formChanged=false,voicePending=false,goalRevision=0;
 const mode=$('#mode'),err=$('#error');
+let view=0,expert=false,translitAvailable=false,scriptLang=null,scriptDirty=false,scriptView='native',nativeAvailable=true;document.body.dataset.view='0';document.body.dataset.input='text';setInputSource('text');
+const panels=['#intent','#strategy','#approval','#outcome'];
+function setView(v,scroll=true){const changed=view!==v;view=v;document.body.dataset.view=String(v);if(changed&&!expert&&v>0){const panel=$(panels[v-1]);panel?.classList.remove('page-enter');requestAnimationFrame(()=>panel?.classList.add('page-enter'))}show($('#editTask'),v>1);if(scroll&&!expert){window.scrollTo({top:0,behavior:'auto'});if(v>0)window.setTimeout(()=>$(panels[v-1])?.querySelector('h2')?.focus({preventScroll:true}),0)}}
+function setInputSource(source){document.body.dataset.inputSource=source;$('#typeTask').setAttribute('aria-pressed',String(source==='text'));$('#voiceTask').setAttribute('aria-pressed',String(source==='voice'))}
+function openDetail(id){const el=$(id);if(el)el.open=true}
+function expertMode(v){expert=v;document.body.classList.toggle('expert',v);$('#expertView').checked=v;if(v){['.advancedSettings','#reviewDetails','#voiceAdvanced','#failureDetails'].forEach(openDetail);document.querySelectorAll('#strategy details').forEach(el=>el.open=true)}}
+$('#expertView').onchange=()=>expertMode($('#expertView').checked);
+function editTask(){if(busy||speechBusy||recorder)return;show($('#intent'));setView(1);stage(1)}
+$('#editTask').onclick=editTask;$('#backToTask').onclick=editTask;$('#backToOptions').onclick=()=>{show($('#strategy'));setView(2);stage(2)};$('.hero-cta').onclick=e=>{e.preventDefault();editTask()};
+$('#typeTask').onclick=()=>{if(recorder||speechBusy)return;setInputSource('text');document.body.dataset.input='text';$('#goal').focus();navigate($('#goal'))};
+$('#voiceTask').onclick=()=>{if(recorder||speechBusy||busy)return;setInputSource('voice');document.body.dataset.input='voice';navigate($('.voice-console'));if(!expert){$('#voiceLang').value='unknown';if(!$('#recordVoice').disabled)$('#recordVoice').click()}};
+document.querySelectorAll('[data-voice-retry]').forEach(b=>b.onclick=()=>{if(recorder||speechBusy||busy)return;setInputSource('voice');document.body.dataset.input='voice';$('#voiceLang').value=b.dataset.voiceRetry;$('#wrongLanguage').open=false;navigate($('.voice-console'));if(!$('#recordVoice').disabled)$('#recordVoice').click()});
+const examples={email:'I have kept delaying a polite email to my teacher asking for an extension on my college assignment. Draft it without inventing a reason.',student:'I need to prepare a college project about Srinivasa Ramanujan. Give me an outline, research questions, steps, and a first small task.',travel:'I want to plan a temple trip from Hyderabad. Help me prepare an itinerary outline, a budget template and a packing checklist. Mark current timings and fares as unverified.'};document.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{editTask();clearWorkshop();clearVoiceReview();$('#goal').value=examples[b.dataset.example];refreshCharacterCounts();goalRevision++;formChanged=true;setInputSource('text');document.body.dataset.input='text';$('#goal').focus()});
+$('#newTask').onclick=()=>{if(busy||speechBusy)return;run=null;selected=null;$('#goal').value='';$('#researchQuery').value='';$('#researchConsent').checked=false;clearWorkshop();clearVoiceReview();clearAudio();localStorage.removeItem('karya-last-run');setInputSource('text');document.body.dataset.input='text';renderModeBadge();panels.slice(1).forEach(x=>show($(x),false));editTask();};
+if(new URLSearchParams(location.search).get('advanced')==='1')expertMode(true);
 function text(n,v){n.textContent=v}
+function refreshCharacterCounts(){for(const [input,count] of [['#goal','#goalCount'],['#romanGoal','#romanCount']]){const el=$(input),out=$(count);if(el&&out)text(out,`${el.value.length} / ${el.maxLength}`)}}
 function show(n,v=true){n.hidden=!v}
 const reducedMotion=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const navigate=n=>n.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'});
-function stage(n){document.querySelectorAll('[data-step]').forEach(el=>{const i=Number(el.dataset.step);if(i===n)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');if(i<n)el.setAttribute('data-done','');else el.removeAttribute('data-done')})}
+const navigate=n=>{if(!expert&&['intent','strategy','approval','outcome'].includes(n?.id)){window.scrollTo({top:0,behavior:'auto'});return}n.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'})};
+function stage(n){setView(n,false);document.querySelectorAll('[data-step]').forEach(el=>{const i=Number(el.dataset.step);if(i===n)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');if(i<n)el.setAttribute('data-done','');else el.removeAttribute('data-done')})}
 function error(msg){text(err,msg);show(err,!!msg)}
 async function post(path,data){
  const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -28,41 +44,43 @@ async function post(path,data){
  return body;
 }
 const node=(tag,cls,content)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(content!==undefined)text(n,content);return n};
-$('#sample').onclick=()=>{clearWorkshop();clearVoiceReview();goalRevision++;$('#goal').value='I have postponed writing a proposal for my college project. I need a concise first draft that identifies the problem, who benefits, and the next action. My project is an app for students to organize study sessions.';$('#goal').focus()};
+$('#sample').onclick=()=>{clearWorkshop();clearVoiceReview();goalRevision++;$('#goal').value='I have postponed writing a proposal for my college project. I need a concise first draft that identifies the problem, who benefits, and the next action. My project is an app for students to organize study sessions.';refreshCharacterCounts();$('#goal').focus()};
 // The badge identifies the displayed result, not the next selected engine.
 function renderModeBadge(){
  const label=!run?'NO RESULT':run.mode==='demo'?'LOCAL DEMO':run.mode==='prism'?(run.critique?'105B + PRISM':'105B · NO PRISM'):'SARVAM 105B';
  const badge=$('#modeBadge');text(badge,label);badge.setAttribute('aria-label','Displayed result: '+label);
 }
 mode.onchange=()=>{formChanged=true};
-$('#goal').oninput=()=>{resetWorkshopConfirmation();formChanged=true;goalRevision++;if(voicePending){resetCriticalReview();updateVoiceNumbers()}};
-$('#sampleTe').onclick=()=>{clearWorkshop();clearVoiceReview();goalRevision++;formChanged=true;$('#goal').value="Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed.";$('#goal').focus()};
+$('#goal').oninput=()=>{refreshCharacterCounts();resetWorkshopConfirmation();formChanged=true;goalRevision++;if(voicePending){resetCriticalReview();updateVoiceNumbers();if(scriptLang){scriptDirty=!!$('#romanGoal').value;refreshScriptView();text($('#syncNote'),scriptDirty?'Text edited. Update the other writing style before confirming.':'')}}};
+$('#outputLang').onchange=()=>{formChanged=true};mode.addEventListener('change',()=>{if(mode.value==='demo'){$('#outputLang').value='auto';$('#outputLang').disabled=true}else $('#outputLang').disabled=false});
+$('#sampleTe').onclick=()=>{clearWorkshop();clearVoiceReview();goalRevision++;formChanged=true;$('#goal').value="Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed.";refreshCharacterCounts();$('#goal').focus()};
 $('#sample').addEventListener('click',()=>{formChanged=true});
 renderModeBadge();
 const voiceLang=$('#voiceLang'), voiceStatus=$('#voiceStatus'), recordVoice=$('#recordVoice'), transcribeVoice=$('#transcribeVoice'), speakReply=$('#speakReply'), autoSpeak=$('#autoSpeak'), voiceAudio=$('#voiceAudio');
-let recordingCapped=false;
+let recordingCapped=false,recordTicker=null,recordStarted=0,sendOnStop=false;
 let limitedLive=false, voiceAvailable=false, recorder=null, mediaStream=null, recorded=null, recordingTimer=null, recordingLanguage='unknown', speechBusy=false, replyLanguage='en-IN', audioUrl=null, cachedReply=null;
 function voiceControls(){
  const active=!!recorder;
  recordVoice.disabled=!voiceAvailable||speechBusy||busy||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder;
- transcribeVoice.disabled=!voiceAvailable||speechBusy||busy||active||!recorded;
- autoSpeak.disabled=!voiceAvailable;
+ transcribeVoice.disabled=!voiceAvailable||speechBusy||busy||active||!recorded; text(transcribeVoice,expert?'Transcribe':'Show text');
+ autoSpeak.disabled=!voiceAvailable;$('#voiceTask').disabled=!voiceAvailable||(!expert&&(active||speechBusy||busy));$('#typeTask').disabled=!expert&&(active||speechBusy||busy);
  speakReply.disabled=!voiceAvailable||speechBusy||active||!run;
 }
 function voiceNote(msg){text(voiceStatus,msg)}
 const reviewFields=[...document.querySelectorAll('[data-review]')];
 const reviewStates=()=>Object.fromEntries(reviewFields.map(el=>[el.dataset.review,el.value]));
 const resolvedReview=()=>reviewFields.every(el=>['verified','not_applicable'].includes(el.value));
-const voiceReviewReady=()=>!voicePending||(resolvedReview()&&$('#voiceConfirmed').checked);
+const voiceReviewReady=()=>!voicePending||(!scriptDirty&&resolvedReview()&&$('#voiceConfirmed').checked);
+$('#quickReview').onclick=()=>{if(speechBusy||busy)return;if(scriptDirty){text($('#syncNote'),'Sync the edited transcript first.');return}reviewFields.forEach(el=>{el.value='verified'});refreshReview();$('#voiceConfirmed').checked=true;$('#voiceConfirmed').focus();text($('#criticalProgress'),'You confirmed all five relevant detail categories.');navigate($('#plan'))};
 function refreshReview(){
  const count=reviewFields.filter(el=>['verified','not_applicable'].includes(el.value)).length;
  text($('#criticalProgress'),count+' of '+reviewFields.length+' categories reviewed. '+(count===reviewFields.length?'Confirm the goal below.':'Correct or review unresolved details before planning.'));
- $('#voiceConfirmed').disabled=!resolvedReview();
+ $('#voiceConfirmed').disabled=!resolvedReview()||scriptDirty;
  if(!resolvedReview())$('#voiceConfirmed').checked=false;
 }
 function resetCriticalReview(){reviewFields.forEach(el=>{el.value=''});$('#voiceConfirmed').checked=false;refreshReview()}
 reviewFields.forEach(el=>el.addEventListener('change',()=>{$('#voiceConfirmed').checked=false;refreshReview()}));
-function clearVoiceReview(){voicePending=false;resetCriticalReview();show($('#voiceReview'),false);show($('#voiceTiming'),false);text($('#voiceWords'),'')}
+function clearVoiceReview(){voicePending=false;scriptLang=null;scriptDirty=false;show($('#romanBox'),false);$('#romanGoal').value='';scriptView='native';nativeAvailable=true;refreshScriptView();resetCriticalReview();show($('#voiceReview'),false);show($('#voiceTiming'),false);text($('#voiceWords'),'')}
 const workshopUse=$('#workshopUse'), workshopFields=$('#workshopFields');
 const workshopInputs=['#workshopDay','#workshopCount','#workshopMinutes','#workshopLang','#workshopFree','#workshopUnknown'];
 function resetWorkshopConfirmation(){ $('#workshopConfirmed').checked=false; }
@@ -87,7 +105,8 @@ function restoreWorkshop(v){
  $('#workshopDay').value=v.day;$('#workshopCount').value=v.headcount;$('#workshopMinutes').value=v.duration;$('#workshopLang').value=v.language;$('#workshopFree').checked=v.free_budget;$('#workshopUnknown').checked=v.unknown_venue;$('#workshopConfirmed').checked=v.confirmed;
 }
 function reviewMatchesPlan(){
- if(!workshopMatchesPlan())return false;
+ const rt=run?.events?.[0]?.meta?.research_topic;const rq=$("#researchQuery").value.trim();if(rq!==(rt?.query||"")||(rt&&(!$("#researchConsent").checked||$("#researchKind").value!==rt.kind)))return false;
+ if(!workshopMatchesPlan()||($('#outputLang').value!==(run?.events?.[0]?.meta?.output_language||'auto')))return false;
  if(!voicePending)return true;
  const planned=run?.events?.[0]?.meta?.critical_review;
  return voiceReviewReady()&&!!planned&&reviewFields.every(el=>planned[el.dataset.review]===el.value);
@@ -101,18 +120,18 @@ function displayVoiceReview(d){
  voicePending=true;resetCriticalReview();show($('#voiceReview'));updateVoiceNumbers();
  const probability=d.language_probability;
  const label=d.language?'Detected language: '+d.language+'. ':'Detected language unavailable. ';
- text($('#voiceReviewInfo'),label+(typeof probability==='number'?'Language detection score: '+Math.round(probability*100)+'% (not transcription accuracy). ':'')+'Review this transcript before planning.');
+ const simpleNames={'en-IN':'English','te-IN':'Telugu','hi-IN':'Hindi'};text($('#voiceReviewInfo'),expert?label+(typeof probability==='number'?'Language detection score: '+Math.round(probability*100)+'% (not transcription accuracy). ':'')+'Review this transcript before planning.':simpleNames[d.language]?'Heard '+simpleNames[d.language]+'. Check your text.':'Check the language and your text.');$('#wrongLanguage').open=false;
  const words=Array.isArray(d.words)?d.words:[];
  text($('#voiceWords'),words.map(w=>w.text+' ['+w.start.toFixed(2)+'–'+w.end.toFixed(2)+']').join(' · '));show($('#voiceTiming'),words.length>0);
 }
 function selectedReplyLanguage(){return voiceLang.value==='unknown'?replyLanguage:voiceLang.value}
 function clearAudio(){voiceAudio.pause();voiceAudio.removeAttribute('src');if(audioUrl)URL.revokeObjectURL(audioUrl);audioUrl=null;show(voiceAudio,false)}
 voiceLang.onchange=()=>{cachedReply=null;clearAudio();voiceControls()};
-function stopStream(){if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;clearTimeout(recordingTimer)}
+function stopStream(){clearInterval(recordTicker);recordTicker=null;show($('#recordIndicator'),false);recordVoice.classList.remove('recording');if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;clearTimeout(recordingTimer)}
 recordVoice.onclick=async()=>{
  if(!voiceAvailable||speechBusy||busy)return;
- if(recorder){if(recorder.state==='recording')recorder.stop();return}
- clearAudio();recorded=null;recordingCapped=false;recordingLanguage=voiceLang.value;voiceControls();recordVoice.disabled=true;
+ if(recorder){if(recorder.state==='recording'){sendOnStop=!expert;recorder.stop()}return}
+ clearAudio();recorded=null;recordingCapped=false;sendOnStop=false;recordingLanguage=voiceLang.value;voiceControls();recordVoice.disabled=true;
  try{
   mediaStream=await navigator.mediaDevices.getUserMedia({audio:true});
   const formats=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm'];
@@ -121,17 +140,17 @@ recordVoice.onclick=async()=>{
   recorder=new MediaRecorder(mediaStream,{mimeType:mime,audioBitsPerSecond:48000});
   const chunks=[];
   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-  recorder.onerror=()=>{stopStream();recorder=null;recorded=null;text(recordVoice,'Record voice');voiceNote('Recording failed. You can type instead.');voiceControls()};
+  recorder.onerror=()=>{stopStream();recorder=null;recorded=null;text(recordVoice,expert?'Record voice':'Record');voiceNote('Recording failed. You can type instead.');voiceControls()};
   recorder.onstop=()=>{
    const actualType=recorder?.mimeType||mime;
    stopStream();recorder=null;
    const blob=new Blob(chunks,{type:actualType});
    recorded=blob.size>0&&blob.size<=400000?blob:null;
-   text(recordVoice,'Record voice');voiceNote(recorded?(recordingCapped?'Recording reached the time limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Select Transcribe to send it to Sarvam (one call).'):'Recording empty or too large. Try a shorter clip.');voiceControls();
+   text(recordVoice,expert?'Record voice':'Record');voiceNote(recorded?(recordingCapped?'Recording reached the time limit. The ending may be cut off; review carefully or record a shorter goal.':'Recording ready. Tap Show text.'):'Recording empty or too large. Try a shorter clip.');voiceControls();if(sendOnStop&&recorded){sendOnStop=false;transcribeVoice.click()}
   };
-  recorder.start();text(recordVoice,'Stop recording');voiceNote(limitedLive?'Recording… maximum 12 seconds.':'Recording… maximum 20 seconds.');voiceControls();
-  recordingTimer=setTimeout(()=>{if(recorder?.state==='recording'){recordingCapped=true;recorder.stop()}},limitedLive?12000:20000);
- }catch(e){stopStream();recorder=null;text(recordVoice,'Record voice');voiceNote('Microphone unavailable. Allow microphone permission or type your goal.');voiceControls()}
+  recorder.start();recordStarted=Date.now();recordVoice.classList.add('recording');show($('#recordIndicator'));const tick=()=>{const n=Math.floor((Date.now()-recordStarted)/1000);text($('#recordElapsed'),Math.floor(n/60)+':'+String(n%60).padStart(2,'0'));};tick();recordTicker=setInterval(tick,250);text(recordVoice,expert?'Stop recording':'Stop');voiceNote(limitedLive?'Recording… maximum 30 seconds.':'Recording… maximum 20 seconds.');voiceControls();
+  recordingTimer=setTimeout(()=>{if(recorder?.state==='recording'){recordingCapped=true;recorder.stop()}},limitedLive?30000:20000);
+ }catch(e){stopStream();recorder=null;text(recordVoice,expert?'Record voice':'Record');voiceNote('Microphone unavailable. Allow microphone permission or type your goal.');voiceControls()}
 };
 function asBase64(buf){const bytes=new Uint8Array(buf);let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw)}
 async function canonicalShortWav(blob){
@@ -140,7 +159,7 @@ async function canonicalShortWav(blob){
  if(!Decoder||!Offline)throw new Error('Short live audio is unsupported on this browser. Use text mode.');
  const ctx=new Decoder();let source;
  try{source=await ctx.decodeAudioData(await blob.arrayBuffer())}finally{await ctx.close()}
- const n=Math.max(1,Math.min(192000,Math.floor(source.duration*16000)));
+ const n=Math.max(1,Math.min(480000,Math.floor(source.duration*16000)));
  const offline=new Offline(1,n,16000), node=offline.createBufferSource();node.buffer=source;node.connect(offline.destination);node.start();
  const samples=(await offline.startRendering()).getChannelData(0), out=new ArrayBuffer(44+2*n), view=new DataView(out);
  const tag=(i,t)=>{for(let j=0;j<t.length;j++)view.setUint8(i+j,t.charCodeAt(j))};
@@ -160,11 +179,12 @@ transcribeVoice.onclick=async()=>{
   const d=await post('/api/voice/transcribe',{audio:asBase64(await blob.arrayBuffer()),mime:blob.type,language:recordingLanguage,keyterms:hints,consent:true});
   replyLanguage=d.reply_language;recorded=null;
   if(revision!==goalRevision){voiceNote('Your goal changed during transcription. Choose whether to use the new transcript.');const accepted=window.confirm('Replace your edited goal with this transcript?\n\n'+d.transcript);if(!accepted)return}
-  $('#goal').value=d.transcript;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);
-  voiceNote(recordingCapped?'Transcript ready. Recording reached its limit; check the ending for missing details.':'Transcript ready. Review or edit it before exploring strategies.');
-  $('#goal').focus();
+  clearVoiceReview();$('#goal').value=d.transcript;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);
+  voiceNote(recordingCapped?'Text ready. Recording reached its limit; check the ending.':'Text ready. Check or edit what you said.');
+  document.body.dataset.input='text';$('#goal').focus();navigate($('#goalEditor'));
+  if(translitAvailable&&['te-IN','hi-IN'].includes(d.language||recordingLanguage)){scriptLang=d.language||recordingLanguage;const sourcePattern=scriptLang==='te-IN'?/[\u0C00-\u0C7F]/:/[\u0900-\u097F]/;nativeAvailable=sourcePattern.test(d.transcript);scriptView=nativeAvailable?'native':'roman';if(!nativeAvailable)$('#romanGoal').value=d.transcript;show($('#romanBox'));refreshScriptView();text($('#syncNote'),nativeAvailable?'':'The speech service returned English letters. Check the words or switch to the original script.');}
  }catch(e){voiceNote(e.message+' You can still type or edit your goal.')}
- finally{speechBusy=false;voiceControls()}
+ finally{speechBusy=false;voiceControls();refreshScriptView()}
 };
 async function speakCurrent(){
  if(!run||!voiceAvailable||speechBusy||recorder)return;
@@ -186,9 +206,9 @@ function voiceResultChanged(){cachedReply=null;clearAudio();voiceControls();if(a
 voiceControls();
 $('#plan').onclick=async()=>{
  if(busy||speechBusy||recorder)return;error('');if(!voiceReviewReady()){error('Confirm every critical-detail category and the voice goal before planning.');(reviewFields.find(el=>!['verified','not_applicable'].includes(el.value))||$('#voiceConfirmed')).focus();return}const goal=$('#goal').value.trim(); if(!goal){error('Describe your goal first.');return}if(!workshopReady()){error('Complete and confirm the reviewed workshop details first.');$('#workshopConfirmed').focus();return}
- const btn=$('#plan');formChanged=true;busy=true;voiceControls();btn.disabled=true;$('#execute').disabled=true;text(btn,'Exploring alternatives…');
- try{run=await post('/api/plan',{goal,mode:mode.value,intent_source:voicePending?'voice':'text',transcript_reviewed:voicePending&&voiceReviewReady(),critical_review:voicePending?reviewStates():undefined,workshop_review:workshopRecord()});selected=null;coachState=null;coachRun=null;coachStarted=false;coachBlocker='';show($('#actionCoach'),false);KaryaAction.save(sessionStorage,null);renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
- catch(e){error(e.message+(run?' Previous result remains displayed; no new plan was accepted.':''))}finally{busy=false;voiceControls();btn.disabled=false;$('#execute').disabled=false;text(btn,'Explore strategies →')}
+ if(/(?:under (?:the )?water.*help|cannot breathe|can.t breathe|drowning|medical emergency)/i.test(goal)){text($('#clarifyHint'),'KARYA is for digital drafts and planning, not emergency assistance. If someone is in danger, contact local emergency services now. To try KARYA, describe a digital task.');return}if(goal.length<16||/^(?:please\s+)?(?:help me\s+)?(?:prepare|make|create|plan|do)\s+(?:a\s+|my\s+|the\s+)?(?:project|assignment|plan|report|email|presentation)(?:\s+(?:today|tomorrow|please|for me))?[.!?]*$/i.test(goal)){text($('#clarifyHint'),'One quick question: what is the topic or recipient, and what should the finished draft contain? Add that here and continue.');$('#goal').focus();return}text($('#clarifyHint'),'');const btn=$('#plan');formChanged=true;busy=true;voiceControls();btn.disabled=true;$('#execute').disabled=true;text(btn,'Exploring alternatives…');
+ try{run=await post('/api/plan',{goal,mode:mode.value,intent_source:voicePending?'voice':'text',transcript_reviewed:voicePending&&voiceReviewReady(),critical_review:voicePending?reviewStates():undefined,workshop_review:workshopRecord(),output_language:$('#outputLang').value,research_query:$('#researchQuery').value.trim()||undefined,research_kind:$('#researchKind').value,research_consent:$('#researchConsent').checked});selected=null;coachState=null;coachRun=null;coachStarted=false;coachBlocker='';show($('#actionCoach'),false);KaryaAction.save(sessionStorage,null);renderModeBadge();localStorage.setItem("karya-last-run",run.id);show($('#strategy'));show($('#approval'),false);show($('#outcome'),false);stage(2);renderOptions();navigate($('#strategy'));voiceResultChanged();}
+ catch(e){error(e.message+(run?' Previous result remains displayed; no new plan was accepted.':''))}finally{busy=false;voiceControls();btn.disabled=false;$('#execute').disabled=false;text(btn,'Continue — create my result →')}
 };
 function recommendation(){
  if(run.receipt)return null;
@@ -197,15 +217,16 @@ function recommendation(){
  return available.find(o=>latest?.kind==='replanned'&&o.id===latest.meta.recommended)||available[0]||null;
 }
 function renderOptions(){
+ const rs=run.research_sources||[];show($('#researchSources'),!!rs.length);$('#sourceList').replaceChildren();for(const item of rs){const li=node('li');const a=node('a','',item.title);a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';li.append(a,node('p','tiny',item.source));$('#sourceList').append(li)}
  const root=$('#cards');root.replaceChildren();text($('#reviewWarning'),run.warning||'');show($('#reviewWarning'),!!run.warning);
  const recommended=recommendation();
- text($('#strategyReason'),run.receipt?'Run finished. Start a new plan for additional work.':recommended?(run.attempted.length?'The execution ledger recommends a remaining route. Review it as a separate deliverable; it may only partly address your goal.':'The recommended route has the highest ranked two-step utility, which weighs estimated benefit, time, risk and possible recovery. Review the actual deliverable before approving.'):'No routes remain. Start a new plan.');
+ text($('#strategyReason'),run.receipt?'Your result is saved.':recommended?(run.attempted.length?'The first attempt did not finish. Check whether this other version meets your goal.':''):'No drafts remain. Start another task.');
  run.options.forEach((o,i)=>{
   const attempted=run.attempted.includes(o.id),verified=!!run.receipt&&run.events.some(e=>e.kind==='verified'&&e.meta.action===o.id);
   const current=recommended?.id===o.id;
   const card=node('button','option'+(current?' is-recommended':''));card.type='button';card.setAttribute('aria-pressed',selected===o.id?'true':'false');card.disabled=attempted||!!run.receipt;
-  const label=verified?'VERIFIED ROUTE':attempted?'ATTEMPTED ROUTE':run.receipt?'RUN COMPLETE':current?(run.attempted.length?'RECOMMENDED RECOVERY':'RECOMMENDED ROUTE'):'ALTERNATE ROUTE';
-  const route=node('div','route-label',String(i+1).padStart(2,'0')+' / '+label);card.append(route);const top=node('div','option-top');top.append(node('span','',o.title),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);
+  const label=expert?(verified?'VERIFIED ROUTE':attempted?'ATTEMPTED ROUTE':run.receipt?'RUN COMPLETE':current?(run.attempted.length?'RECOMMENDED RECOVERY':'RECOMMENDED ROUTE'):'ALTERNATE ROUTE'):(verified?'SAVED DRAFT':attempted?'TRIED DRAFT':run.receipt?'TASK COMPLETE':current?'RECOMMENDED DRAFT':'ANOTHER VERSION');
+  const route=node('div','route-label',String(i+1).padStart(2,'0')+' / '+label);card.append(route);const top=node('div','option-top');top.append(node('span','',o.title),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);card.append(node('p','option-intro',o.content.split('\n').filter(x=>x.trim()).slice(0,2).join(' ').slice(0,180)));
   const metrics=node('div','metrics');[['Estimated usefulness',Math.round(o.probability*100)+'%'],['Review/prep',o.minutes+' min'],['Risk score',Math.round(o.risk*100)+'/100']].forEach(([k,v])=>{const m=node('div');m.append(node('strong','',v),node('span','',k));metrics.append(m)});card.append(metrics);
   const bar=node('div','bar');const fill=node('span');fill.style.width=Math.round(o.probability*100)+'%';bar.append(fill);card.append(bar);
   const fallback=!card.disabled&&run.options.find(x=>x.id===o.fallback_id&&!run.attempted.includes(x.id));
@@ -216,13 +237,14 @@ function renderOptions(){
   card.onclick=()=>choose(o);root.append(card);
  });
 }
-function choose(o){if(run?.receipt||run?.attempted.includes(o.id))return;if(busy||speechBusy||!reviewMatchesPlan()||$('#goal').value.trim()!==run?.goal){error('Review the current goal and explore strategies before approving a route.');return}selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));text($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
+function choose(o){if(run?.receipt||run?.attempted.includes(o.id))return;if(busy||speechBusy||!reviewMatchesPlan()||$('#goal').value.trim()!==run?.goal){error('Review the current goal and explore strategies before approving a route.');return}selected=o.id;renderOptions();text($('#actionTitle'),o.title);text($('#caveat'),o.caveat+' This creates a local file only.'+(o.prism&&o.prism.needs_context>=.6?' Prism suggests important context may be missing. Review carefully.':''));renderDocument($('#preview'),o.content);show($('#failWrap'),run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
 $('#execute').onclick=async()=>{
  if(busy||speechBusy||recorder||selected===null||!run)return;if(!reviewMatchesPlan()||$('#goal').value.trim()!==run.goal){error('The current goal changed. Review it and explore strategies again.');return}const b=$('#execute');busy=true;voiceControls();$('#plan').disabled=true;error('');b.disabled=true;text(b,'Executing…');
- try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();stage(run.receipt?4:2);navigate($('#outcome'));voiceResultChanged()}
+ try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();stage(run.receipt?4:2);if(!run.receipt){text($('#strategyReason'),'The first attempt did not finish. Review another version.');navigate($('#strategy'))}else navigate($('#outcome'));voiceResultChanged()}
  catch(e){error(e.message);navigate($('#error'))}
- finally{busy=false;voiceControls();$('#plan').disabled=false;b.disabled=false;text(b,'Approve & create local artifact →')}
+ finally{busy=false;voiceControls();$('#plan').disabled=false;b.disabled=false;text(b,'Approve & save result →')}
 };
+function renderDocument(root,content){root.replaceChildren();let list=null;const lineNode=(tag,t)=>{const el=node(tag);const re=/https:\/\/(?:doi\.org|en\.wikipedia\.org)\/[^\s]+/g;let at=0;for(const match of t.matchAll(re)){el.append(document.createTextNode(t.slice(at,match.index)));const a=node('a','',match[0]);a.href=match[0];a.target='_blank';a.rel='noopener noreferrer';el.append(a);at=match.index+match[0].length}el.append(document.createTextNode(t.slice(at)));return el};for(const line of content.split('\n')){const t=line.trim();if(!t){list=null;continue}if(/^#{1,6}\s/.test(t)){list=null;root.append(lineNode('h3',t.replace(/^#{1,6}\s+/,'')))}else if(/^[-*]\s|^\d+[.)]\s/.test(t)){if(!list){list=node('ul');root.append(list)}list.append(lineNode('li',t.replace(/^(?:[-*]|\d+[.)])\s+/,'')))}else{list=null;root.append(lineNode('p',t))}}}
 function eventDescription(e){const m=e.meta||{};const option=id=>run.options.find(x=>x.id===id)?.title||"Selected route";switch(e.kind){case "planned":return m.candidates+" candidate strategies · "+(m.critical_review?"Five critical categories reviewed · ":m.transcript_reviewed?"Voice transcript reviewed · ":"")+(m.workshop_review?"Reviewed workshop details · ":"")+(m.mode==="demo"?"local demo":m.mode==="prism"?(m.prism_reviewed?"Sarvam planning + Prism review":"Sarvam planning · Prism unavailable"):"Sarvam planning");case "approved": return option(m.action)+" · approval recorded";case "failed":return (m.simulated?"Simulated tool failure":"Tool failed")+" · no verified outcome";case "replanned":return "Alternative: "+option(m.recommended)+" · approval required";case "verified":return m.size+" bytes · artifact hash matched";default:return e.kind}}
 // The coach is local-only. Never add its self-reports to the execution ledger.
 let coachRun=null,coachState=null,coachStarted=false,coachBlocker='',coachStorage=true;
@@ -291,16 +313,56 @@ $('#coachClear').onclick=()=>coachEvent(()=>{
  // Do not allow retrospective timing of an action already marked started.
 });
 function renderTrace(){
- show($('#outcome'));text($('#integrity'),run.valid_chain?'CHAIN VERIFIED':'CHECK FAILED');text($('#head'),run.head);$('#auditDownload').href='/api/audit/'+run.id;
+ show($('#outcome'));text($('#integrity'),run.valid_chain?(expert?'CHAIN VERIFIED':''):'Result check failed');show($('#integrity'),!run.valid_chain||expert);text($('#head'),run.head);$('#auditDownload').href='/api/audit/'+run.id;
  const receipt=$('#receipt');receipt.replaceChildren();
- if(run.receipt){const d=node('div','success');d.append(node('strong','','Verified local artifact'),node('p','',run.receipt.verification+' · '+run.receipt.bytes+' bytes'));const a=node('a','','Download artifact ↓');a.href=run.receipt.download;d.append(a,node('p','tiny','SHA-256: '+run.receipt.sha256));if(run.events.some(e=>e.kind==='failed'))d.append(node('p','muted','Recovery artifact only. The failed route produced no verified result; check whether this file meets the original goal.'));receipt.append(d)}
+ if(run.receipt){const d=node('div','success');d.append(node('strong','',expert?'Verified local artifact':'Your draft is saved'),node('p','technical-receipt',run.receipt.verification+' · '+run.receipt.bytes+' bytes'));const a=node('a','',expert?'Download artifact ↓':'Download text ↓');a.href=run.receipt.download;d.append(a,node('p','tiny','SHA-256: '+run.receipt.sha256));if(run.events.some(e=>e.kind==='failed'))d.append(node('p','muted','Recovery artifact only. The failed route produced no verified result; check whether this file meets the original goal.'));const v=run.events.find(x=>x.kind==='verified');const o=run.options.find(x=>x.id===v?.meta.action);if(o){const article=node('article','document-preview final-document');renderDocument(article,o.content);receipt.append(article);const copy=node('button','text-button','Copy text');copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(o.content);text(copy,'Copied')}catch(e){text(copy,'Copy unavailable — use download')}};const print=node('button','text-button','Save as PDF');print.type='button';print.onclick=()=>window.print();const download=node('button','text-button','Download formatted document');download.type='button';download.onclick=()=>downloadStyled(o.content,o.title);d.append(copy,download,print)}receipt.prepend(d)}
  else {const last=run.events.at(-1),rec=last.kind==='replanned'?run.options.find(o=>o.id===last.meta.recommended):null;receipt.append(node('p','warning',rec?'Action failed. Recommended recovery: '+rec.title+'. Review and approve a remaining route.':'No verified artifact produced.'))}
  coachRender();
  const trace=$('#trace');trace.replaceChildren();
  run.events.forEach(e=>{const li=node('li','event');li.append(node('b','',String(e.seq).padStart(2,'0')+' · '+e.kind.toUpperCase()),node('span','',eventDescription(e)));trace.append(li)});
 }
-function renderLiveQuota(s){const q=$('#limitedQuota');if(!q||!s.remaining)return;const r=s.remaining;text(q,`Remaining in this session: Saaras ${r.saaras} · 105B ${r['105b']} · Prism ${r.prism} · Bulbul ${r.bulbul}. Shared budget also applies.`)}
+function renderLiveQuota(s){const q=$('#limitedQuota');if(!q||!s.remaining)return;const r=s.remaining;text(q,`Remaining in this session: Saaras ${r.saaras} · 105B ${r['105b']} · Prism ${r.prism} · Bulbul ${r.bulbul}${r.translit!==undefined?' · Script sync '+r.translit:''}. Shared budget also applies.`)}
 function refreshLiveQuota(){fetch('/api/status').then(r=>r.json()).then(renderLiveQuota).catch(()=>{})}
-fetch('/api/status').then(r=>r.json()).then(s=>{renderLiveQuota(s);limitedLive=!!s.limited_live;voiceAvailable=!!s.voice_available;text($('#voiceBadge'),voiceAvailable?'OPTIONAL / LIVE':s.public_demo?'PUBLIC DEMO · OFF':'KEY REQUIRED');voiceControls();if(!s.live_available){mode.options[1].textContent=s.public_demo?'Sarvam 105B — disabled in public demo':'Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}}).catch(()=>error('Local service unavailable'));
+fetch('/api/status').then(r=>r.json()).then(s=>{renderLiveQuota(s);limitedLive=!!s.limited_live;text($('#recordHelpLimit'),`Record up to ${limitedLive?30:20} seconds. Allow microphone access to start.`);text($('#voiceMax'),`Max ${limitedLive?30:20} sec`);voiceAvailable=!!s.voice_available;translitAvailable=!!s.transliteration_available;text($('#voiceBadge'),voiceAvailable?'OPTIONAL / LIVE':s.public_demo?'PUBLIC DEMO · OFF':'KEY REQUIRED');voiceControls();if(mode.value==='demo')$('#outputLang').disabled=true;if(!s.live_available){text($('#providerBrand'),'Sarvam AI integration · offline preview');show($('#researchDetails'),false);$('#outputLang').value='auto';$('#outputLang').disabled=true;mode.value='demo';mode.options[1].textContent=s.public_demo?'Sarvam 105B — disabled in public demo':'Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}}).catch(()=>error('Local service unavailable'));
 
-const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d){if(!run&&!formChanged){KaryaAction.save(sessionStorage,null);localStorage.removeItem("karya-last-run")}return}if(formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;const meta=d.events?.[0]?.meta;restoreWorkshop(meta?.workshop_review);if(meta?.intent_source==='voice'){displayVoiceReview({language:null});text($('#voiceReviewInfo'),'Restored reviewed voice goal. Original audio and word timings are not stored.');if(meta.critical_review){reviewFields.forEach(el=>{el.value=meta.critical_review[el.dataset.review]||''});refreshReview();$('#voiceConfirmed').checked=resolvedReview()}}renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls()}).catch(()=>{});}
+const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d){if(!run&&!formChanged){KaryaAction.save(sessionStorage,null);localStorage.removeItem("karya-last-run")}return}if(formChanged||run)return;run=d;$("#goal").value=d.goal;mode.value=d.mode;$('#outputLang').value=d.events?.[0]?.meta?.output_language||'auto';const meta=d.events?.[0]?.meta;if(meta?.research_topic){$('#researchQuery').value=meta.research_topic.query;$('#researchKind').value=meta.research_topic.kind;$('#researchConsent').checked=true}restoreWorkshop(meta?.workshop_review);if(meta?.intent_source==='voice'){displayVoiceReview({language:null});text($('#voiceReviewInfo'),'Restored reviewed voice goal. Original audio and word timings are not stored.');if(meta.critical_review){reviewFields.forEach(el=>{el.value=meta.critical_review[el.dataset.review]||''});refreshReview();$('#voiceConfirmed').checked=resolvedReview()}}renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls()}).catch(()=>{});}
+
+/* Literal, offline native-to-Latin script conversion. It never translates or invents words. */
+function romanizeNative(value,lang){
+ const te=lang==='te-IN';const vowels=te?{'అ':'a','ఆ':'aa','ఇ':'i','ఈ':'ee','ఉ':'u','ఊ':'oo','ఋ':'ru','ౠ':'roo','ఎ':'e','ఏ':'ee','ఐ':'ai','ఒ':'o','ఓ':'oo','ఔ':'au'}:{'अ':'a','आ':'aa','इ':'i','ई':'ee','उ':'u','ऊ':'oo','ऋ':'ri','ॠ':'rii','ऍ':'e','ऎ':'e','ए':'e','ऐ':'ai','ऑ':'o','ऒ':'o','ओ':'o','औ':'au'};
+ const marks=te?{'ా':'aa','ి':'i','ీ':'ee','ు':'u','ూ':'oo','ృ':'ru','ౄ':'roo','ె':'e','ే':'ee','ై':'ai','ొ':'o','ో':'oo','ౌ':'au'}:{'ा':'aa','ि':'i','ी':'ee','ु':'u','ू':'oo','ृ':'ri','ॄ':'rii','ॅ':'e','ॆ':'e','े':'e','ै':'ai','ॉ':'o','ॊ':'o','ो':'o','ौ':'au'};
+ const consonants=te?{'క':'k','ఖ':'kh','గ':'g','ఘ':'gh','ఙ':'ng','చ':'ch','ఛ':'chh','జ':'j','ఝ':'jh','ఞ':'ny','ట':'t','ఠ':'th','డ':'d','ఢ':'dh','ణ':'n','త':'t','థ':'th','ద':'d','ధ':'dh','న':'n','ప':'p','ఫ':'ph','బ':'b','భ':'bh','మ':'m','య':'y','ర':'r','ఱ':'r','ల':'l','ళ':'l','వ':'v','శ':'sh','ష':'sh','స':'s','హ':'h'}:{'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'ng','च':'ch','छ':'chh','ज':'j','झ':'jh','ञ':'ny','ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n','प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','ळ':'l','व':'v','श':'sh','ष':'sh','स':'s','ह':'h','क़':'q','ख़':'kh','ग़':'gh','ज़':'z','ड़':'r','ढ़':'rh','फ़':'f','य़':'y'};
+ const nukta={'क':'q','ख':'kh','ग':'gh','ज':'z','ड':'r','ढ':'rh','फ':'f','य':'y'};const chars=[...value.normalize('NFC')];let out='',pending=false,lastConsonant='',lastLatin='';
+ function finish(boundary=false){if(pending&&(te||!boundary))out+='a';pending=false}
+ for(let i=0;i<chars.length;i++){const c=chars[i],next=chars[i+1]||'';
+  if(Object.hasOwn(consonants,c)){finish();lastConsonant=c;lastLatin=consonants[c];out+=lastLatin;pending=true;continue}
+  if(Object.hasOwn(marks,c)){pending=false;out+=marks[c];continue}
+  if(Object.hasOwn(vowels,c)){finish();out+=vowels[c];continue}
+  if(c===(te?'్':'्')){pending=false;continue}
+  if(!te&&c==='़'&&pending&&nukta[lastConsonant]){out=out.slice(0,-lastLatin.length)+nukta[lastConsonant];lastLatin=nukta[lastConsonant];continue}
+  if(c===(te?'ం':'ं')||c===(te?'ఁ':'ँ')||c===(te?'ఀ':'ँ')){finish();out+=te?(Object.hasOwn(consonants,next)&&!'పఫబభమ'.includes(next)?'n':'m'):'n';continue}
+  if(c===(te?'ః':'ः')){finish();out+='h';continue}
+  if(c==='\u200c'||c==='\u200d')continue;
+  const n=c.codePointAt(0)-(te?0x0c66:0x0966);if(n>=0&&n<=9){finish(true);out+=String(n);continue}
+  finish(true);out+=c;
+ }
+ finish(true);return out
+}
+function refreshScriptView(){refreshCharacterCounts();const visible=!!scriptLang;show($('#scriptControl'),visible&&!expert);$('#goalEditor').dataset.script=scriptView;$('#goalEditor').dataset.scriptState=scriptDirty?'needs-sync':$('#romanGoal').value?'ready':'unconverted';if(!visible)return;const target=scriptView==='native'?'English letters':scriptLang==='te-IN'?'Telugu script':'Hindi script';const needsConversion=scriptDirty||(scriptView==='native'&&!$('#romanGoal').value)||(scriptView==='roman'&&!nativeAvailable);text($('#scriptSwitch'),needsConversion?(scriptDirty?'Update & switch: ':'Show: ')+target+(scriptView==='roman'?' (Sarvam)':''):'⇄ '+target);$('#scriptSwitch').disabled=speechBusy||busy}
+$('#scriptSwitch').onclick=async()=>{if(!scriptLang||busy||speechBusy)return;const toNative=scriptView==='roman';if(scriptDirty||(!toNative&&!$('#romanGoal').value)||(toNative&&!nativeAvailable)){await syncScript(toNative);if(scriptDirty||(!toNative&&!$('#romanGoal').value)||(toNative&&!nativeAvailable))return}scriptView=toNative?'native':'roman';refreshScriptView();(toNative?$('#goal'):$('#romanGoal')).focus()};
+$('#romanGoal').oninput=()=>{refreshCharacterCounts();if(!nativeAvailable){$('#goal').value=$('#romanGoal').value;goalRevision++;formChanged=true;resetWorkshopConfirmation();updateVoiceNumbers();scriptDirty=false}else scriptDirty=true;refreshScriptView();$('#voiceConfirmed').checked=false;refreshReview();text($('#syncNote'),scriptDirty?'Text edited. Update the other writing style before confirming.':'Check your edited words before confirming.')};
+async function syncScript(toNative){if(!scriptLang||!translitAvailable||speechBusy||busy)return;const src=toNative?$('#romanGoal'):$('#goal'),dst=toNative?$('#goal'):$('#romanGoal');const value=src.value.trim(),oldDst=dst.value;if(!value||value.length>1000){text($('#syncNote'),'Use up to 1,000 characters for script sync.');return}speechBusy=true;voiceControls();refreshScriptView();text($('#syncNote'),'Updating writing style…');try{const d=toNative?await post('/api/voice/transliterate',{text:value,source:'en-IN',target:scriptLang,consent:true}):{text:romanizeNative(value,scriptLang)};if(!toNative&&/[\u0900-\u097f\u0c00-\u0c7f]/.test(d.text)){text($('#syncNote'),'Some letters need review. Your original text is unchanged.');return}if(src.value.trim()!==value||dst.value!==oldDst){scriptDirty=true;text($('#syncNote'),'A transcript changed during sync; review and sync again.');return}dst.value=d.text;if(toNative){nativeAvailable=true;goalRevision++;formChanged=true;resetWorkshopConfirmation();updateVoiceNumbers()}scriptDirty=false;resetCriticalReview();text($('#syncNote'),'Writing style updated. Review your text and confirm important details.')}catch(e){text($('#syncNote'),e.message+' You can continue with your original verified task.');if(!toNative&&!$('#romanGoal').value)scriptDirty=false}finally{speechBusy=false;voiceControls();refreshScriptView()}}
+$('#syncNative').onclick=()=>syncScript(true);$('#syncRoman').onclick=()=>syncScript(false);
+
+$("#discardRoman").onclick=()=>{if(speechBusy||busy)return;scriptDirty=false;scriptLang=null;$("#romanGoal").value="";show($("#romanBox"),false);scriptView="native";nativeAvailable=true;refreshScriptView();resetCriticalReview()};
+
+// Hand-written Roman-script introductions are local: no provider calls.
+const introTranslations={
+ en:{copy:"Keep saying ‘I’ll do it later’? KARYA helps you move postponed digital work forward. Speak or type what you need, then review a ready-to-edit draft, a clear plan or an actionable checklist. Save it and take your next step.",start:"Let’s get started",examples:[["Email or letter","Draft a follow-up to my teacher.","Get a ready-to-edit message."],["College project","Prepare a Ramanujan project.","Get a structured outline and next steps."],["Travel preparation","Help me plan a temple trip.","Get a preparation plan and packing checklist."]]},
+ te:{copy:"Digital pani vadida vestunnara? Meeku em kavalo KARYA ki cheppandi. Ippude modalu pettadaniki oka draft, spashtamaina plan leda checklist pondandi.",start:"Modaledadam",examples:[["Email leda letter","Maa teacher ki follow-up email rayandi.","Edit chesukogaligina email draft vastundi."],["College project","Ramanujan gurinchi project plan cheyandi.","Project outline, next steps vastayi."],["Trip preparation","Oka gudiki trip plan cheyandi.","Travel tayari plan, packing checklist vastayi."]]},
+ hi:{copy:"Koi digital kaam taal rahe hain? KARYA ko batayein ki aapko kya chahiye. Aaj shuru karne ke liye ek draft, saaf plan ya checklist paayein.",start:"Chaliye shuru karein",examples:[["Email ya letter","Teacher ko follow-up email likhein.","Edit karne layak email draft milega."],["College project","Ramanujan par project plan banayein.","Project outline aur agle kadam milenge."],["Yatra ki taiyari","Mandir ki yatra ka plan banayein.","Taiyari ka plan aur packing checklist milegi."]]}};
+const nativeIntro={te:{copy:'డిజిటల్ పనిని రోజూ వాయిదా వేస్తున్నారా? మీకు ఏమి కావాలో కార్యకు మాట్లాడి లేదా టైప్ చేసి చెప్పండి. ఉపయోగపడే డ్రాఫ్ట్, స్పష్టమైన ప్రణాళిక లేదా చెక్‌లిస్ట్‌ను సమీక్షించి సేవ్ చేసుకోండి. ఈరోజే మొదటి అడుగు వేయండి.',start:'మొదలెడదాం',examples:[['ఈమెయిల్ లేదా లేఖ','మా ఉపాధ్యాయుడికి ఫాలో-అప్ ఈమెయిల్ రాయండి.','మార్చుకోగలిగే డ్రాఫ్ట్ పొందండి.'],['కాలేజీ ప్రాజెక్ట్','రామానుజన్ గురించి ప్రాజెక్ట్ సిద్ధం చేయండి.','ప్రాజెక్ట్ రూపురేఖలు, తదుపరి అడుగులు.'],['ప్రయాణ తయారీ','దేవాలయ యాత్రకు ప్రణాళిక చేయండి.','తయారీ ప్రణాళిక, ప్యాకింగ్ చెక్‌లిస్ట్.']]},hi:{copy:'क्या आप डिजिटल काम बार-बार टाल रहे हैं? कार्य को बोलकर या लिखकर बताएं कि क्या चाहिए। उपयोगी ड्राफ्ट, स्पष्ट योजना या चेकलिस्ट देखें, संपादित करें और सहेजें। आज ही पहला कदम उठाएं।',start:'चलिए शुरू करें',examples:[['ईमेल या पत्र','मेरे शिक्षक को फ़ॉलो-अप ईमेल लिखें।','संपादित करने योग्य ड्राफ्ट।'],['कॉलेज प्रोजेक्ट','रामानुजन पर प्रोजेक्ट की तैयारी करें।','प्रोजेक्ट रूपरेखा और अगले कदम।'],['यात्रा की तैयारी','मंदिर यात्रा की योजना बनाएं।','तैयारी योजना और पैकिंग चेकलिस्ट।']]}};
+const aboutTranslations={"en":["Know more about KARYA","KARYA helps you turn digital work you have been putting off into something you can actually use. Tell it what you need, review the result, and save it.","More ways to use KARYA",["Job preparation: Interview preparation plans and application letters.","Studies: Project outlines, study plans and assignment checklists.","Work: Email drafts, meeting agendas and project steps.","Research: Research questions, background information and public paper links.","Everyday planning: Trip itinerary outlines, estimated budget templates and packing lists."],"Review, edit and download your result. KARYA prepares digital work; it does not send emails, book tickets or perform physical tasks."],"te":["KARYA gurinchi inka telusukondi","Meeru vaayida vestunna digital panini upayogapade result ga maarchadaniki KARYA sahaayam chestundi. Mee pani cheppandi, result chusi save chesukondi.","KARYA ni inka ela vaadavachu?",["Job preparation: Interview plan, application letter.","Chaduvu: Project outline, study plan, assignment checklist.","Office pani: Emails, meeting agenda, project steps.","Research: Research questions, background information, papers links.","Daily planning: Trip plan, anchana budget, packing checklist."],"Result ni chusi, edit chesi download chesukondi. KARYA digital pani siddham chestundi; emails pampadu, tickets book cheyadu, physical panulu cheyadu."],"hi":["KARYA ke baare mein aur jaanein","KARYA aapke talte hue digital kaam ko istemaal karne layak draft ya plan mein badalta hai. Apna kaam batayein, result dekhein aur save karein.","KARYA ke aur istemaal",["Job preparation: Interview plan aur application letter.","Padhai: Project outline, study plan aur assignment checklist.","Office kaam: Email drafts, meeting agenda aur project steps.","Research: Research questions, background information aur paper links.","Rozmarra planning: Trip plan, andazee budget aur packing list."],"Result dekhein, edit karein aur download karein. KARYA digital kaam taiyar karta hai; email bhejta nahi, ticket book nahi karta, physical kaam nahi karta."],"teNative":["కార్య గురించి ఇంకా తెలుసుకోండి","మీరు వాయిదా వేస్తున్న డిజిటల్ పనిని ఉపయోగపడే ఫలితంగా మార్చడానికి కార్య సహాయపడుతుంది. మీ పని చెప్పండి, ఫలితాన్ని చూసి సేవ్ చేసుకోండి.","కార్యను ఇంకా ఎలా వాడవచ్చు?",["ఉద్యోగ సన్నద్ధత: ఇంటర్వ్యూ ప్రణాళిక, దరఖాస్తు లేఖ.","చదువు: ప్రాజెక్ట్ రూపురేఖలు, చదువు ప్రణాళిక, అసైన్‌మెంట్ జాబితా.","ఆఫీస్ పని: ఈమెయిల్ డ్రాఫ్ట్‌లు, సమావేశ అజెండా, ప్రాజెక్ట్ దశలు.","పరిశోధన: ప్రశ్నలు, నేపథ్య సమాచారం, పరిశోధనా పత్రాల లింకులు.","రోజువారీ ప్రణాళిక: ప్రయాణం, అంచనా బడ్జెట్, ప్యాకింగ్ జాబితా."],"ఫలితాన్ని చూసి, సవరించి డౌన్‌లోడ్ చేసుకోండి. కార్య డిజిటల్ పనిని సిద్ధం చేస్తుంది; ఈమెయిల్స్ పంపదు, టికెట్లు బుక్ చేయదు, భౌతిక పనులు చేయదు."],"hiNative":["कार्य के बारे में और जानें","कार्य आपके टाले हुए डिजिटल काम को इस्तेमाल करने लायक ड्राफ्ट या योजना में बदलने में मदद करता है। अपना काम बताएं, परिणाम देखें और सेव करें।","कार्य का और कैसे उपयोग करें?",["नौकरी की तैयारी: इंटरव्यू योजना और आवेदन पत्र।","पढ़ाई: प्रोजेक्ट रूपरेखा, अध्ययन योजना और असाइनमेंट सूची।","ऑफिस का काम: ईमेल ड्राफ्ट, मीटिंग एजेंडा और प्रोजेक्ट के चरण।","शोध: शोध प्रश्न, पृष्ठभूमि की जानकारी और शोधपत्रों के लिंक।","रोज़मर्रा की योजना: यात्रा, अनुमानित बजट और पैकिंग सूची।"],"परिणाम देखें, संपादित करें और डाउनलोड करें। कार्य डिजिटल काम तैयार करता है; ईमेल नहीं भेजता, टिकट बुक नहीं करता और भौतिक काम नहीं करता।"]};
+function renderAbout(lang){const key=$('#introScript').value==='native'&&lang!=='en'?lang+'Native':lang;const d=aboutTranslations[key]||aboutTranslations.en;text($('#aboutKaryaTitle'),d[0]);text($('#aboutKaryaIntro'),d[1]);text($('#aboutKaryaExamplesTitle'),d[2]);$('#aboutKaryaExamples').replaceChildren(...d[3].map(v=>{const li=document.createElement('li');li.textContent=v;return li}));text($('#aboutKaryaScope'),d[4])}
+function renderIntro(){const lang=$('#introLang').value;$('#introScript').disabled=lang==='en';if(lang==='en')$('#introScript').value='roman';const d=$('#introScript').value==='native'&&nativeIntro[lang]?nativeIntro[lang]:introTranslations[lang]||introTranslations.en;text($('#introCopy'),d.copy);renderAbout(lang);const a=$('.hero-cta');a.firstChild.textContent=d.start+' ';document.querySelectorAll('.example').forEach((b,i)=>{text(b.querySelector('strong'),d.examples[i][0]);text(b.querySelector('span'),d.examples[i][1]);text(b.querySelector('small'),d.examples[i][2])})};$('#introLang').onchange=renderIntro;$('#introScript').onchange=renderIntro;renderIntro();
+function downloadStyled(content,title){const root=document.createElement('article');renderDocument(root,content);const doc=document.implementation.createHTMLDocument(title);const m=doc.createElement('meta');m.charset='utf-8';doc.head.append(m);const style=doc.createElement('style');style.textContent='html{color-scheme:light;}body{max-width:760px;padding:34px;margin:auto;background:#eae3d5;color:#28241c;font:16px/1.7 system-ui,sans-serif}header{color:#5e4c2b;border-bottom:2px solid #ae955f;margin-bottom:24px;padding-bottom:15px}h1{font-size:26px}h3{color:#6d552d;border-bottom:1px solid #bdaa81;padding-bottom:6px;break-after:avoid}li,p{margin:9px 0} @media print{body{background:white;padding:0;margin:0}header{color:#28241c}}';doc.head.append(style);const header=doc.createElement('header');const brand=doc.createElement('strong');brand.textContent='KARYA';const heading=doc.createElement('h1');heading.textContent=title;header.append(brand,heading);doc.body.append(header,doc.importNode(root,true));const blob=new Blob(['<!doctype html>',doc.documentElement.outerHTML],{type:'text/html;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='karya-draft.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)}
