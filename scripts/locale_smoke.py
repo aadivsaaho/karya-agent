@@ -24,6 +24,8 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     expect(page.locator('#smartContextQuestions li').first).to_have_text(needle)
                     expect(page.locator('#smartContextQuestions li').first).not_to_have_text('Which subject or project topic?')
                     expect(page.locator('#strategy')).to_be_hidden()
+                    explicit_unknown='నేను BSc కంప్యూటర్ సైన్స్ మొదటి సంవత్సరం విద్యార్థిని. డిసెంబర్ 29 ఉదయం 10 గంటలకు 4 మంది గ్రూపుతో కాలేజీలో AI ప్రాజెక్ట్ సమర్పించాలి. 6 స్లైడ్ల ప్రెజెంటేషన్ రూపురేఖలు, ప్రతి సభ్యుని బాధ్యతలు, చెక్‌లిస్ట్ కావాలి. అంశం ఇంకా నిర్ణయించలేదు.'
+                    page.locator('#goal').fill(explicit_unknown);expect(page.locator('#smartContext')).to_be_hidden();expect(page.locator('#goal')).to_have_value(explicit_unknown)
                     goal='Create a polite email to my teacher asking for an extension. No reason confirmed.'
                     page.locator('#goal').fill(goal)
                     expect(page.locator('#smartContext')).to_be_hidden()
