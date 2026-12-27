@@ -6,7 +6,7 @@ An approval-driven, multilingual execution assistant that helps people stop post
 
 **Track:** Stop Procrastinating · [Open the live app](https://aadivsaaho.pythonanywhere.com/) · [Quality learning log](docs/QUALITY_LEARNING_LOG.md)
 
-## Try KARYA in under a minute
+## Try KARYA
 1. Open the [live app](https://aadivsaaho.pythonanywhere.com/) on a phone or desktop.
 2. Choose **Type your task** or **Speak your task**. State the result you need and the facts that matter. If important details are missing, optional inline questions help you clarify without another page.
 3. Choose a draft, review it and approve saving it.
