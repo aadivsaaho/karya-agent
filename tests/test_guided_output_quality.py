@@ -130,3 +130,15 @@ class GuidedOutputQuality(unittest.TestCase):
         with self.assertRaises(SarvamError) as caught:
             parse_with_format_contract(envelope,{"markdown":True,"table":True,"supplier_comparison":True,"decision_only":True,"unknown_decision_inputs":True})
         self.assertEqual(caught.exception.diagnostics["category"],"format_contract")
+
+    def test_observed_final_supplier_retest_is_complete_and_unchanged(self):
+        from pathlib import Path
+        from sarvam import parse_with_format_contract, has_supplier_comparison_table, unsupported_decision_feasibility
+        fixture=json.loads((Path(__file__).parent/"fixtures/roman_table_final_dec27.json").read_text())
+        rows=[{**r,"p":.8-i*.1,"benefit":.7,"minutes":5,"risk":.2} for i,r in enumerate(fixture["outputs"])]
+        for r in rows:
+            self.assertTrue(has_supplier_comparison_table(r["content"]))
+            self.assertFalse(unsupported_decision_feasibility(r["content"]))
+        envelope={"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":rows},ensure_ascii=False)}}]}
+        actions=parse_with_format_contract(envelope,{"markdown":True,"table":True,"supplier_comparison":True,"decision_only":True,"unknown_decision_inputs":True})
+        self.assertEqual([a.content for a in actions],[r["content"] for r in rows])
