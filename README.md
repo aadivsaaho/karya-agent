@@ -2,17 +2,38 @@
 
 <img src="static/mark.svg" width="64" alt="KARYA strategic route mark">
 
-An intelligent, approval-driven AI agent that turns human intentions into completed actions. Powered by Sarvam AI.
+An approval-driven, multilingual execution assistant that helps people stop postponing everyday digital work: turn a spoken or typed goal into a complete editable draft, save the reviewed result, and take one small next action. Powered by Sarvam AI.
+
+**Track:** Stop Procrastinating · [Open the live app](https://aadivsaaho.pythonanywhere.com/) · [Quality learning log](docs/QUALITY_LEARNING_LOG.md)
 
 ## Try KARYA in under a minute
 1. Open the [live app](https://aadivsaaho.pythonanywhere.com/) on a phone or desktop.
-2. Choose **Type your task** or **Speak your task**. State the result you need and the facts that matter.
+2. Choose **Type your task** or **Speak your task**. State the result you need and the facts that matter. If important details are missing, optional inline questions help you clarify without another page.
 3. Choose a draft, review it and approve saving it.
-4. Open, copy or download the saved result. A verification receipt establishes file integrity, not completion of an external task.
+4. Open, copy or download the saved result as text, formatted HTML or Save as PDF through your browser. Start with the concrete action drawn from the approved artifact; ask for a smaller step if you get stuck. A verification receipt establishes file integrity, not completion of an external task.
 
 Example: “My Ramanujan presentation is tomorrow at 10 AM. Prepare a five-slide outline, five-minute speaking points and a 45-minute preparation plan.” Voice understanding can make errors: review the text, especially dates, amounts and names. The shared free live trial is bounded; if unavailable, the labelled free sample path remains usable.
 
-**Day 3 first-use reality:** a friend could not independently finish the original cluttered UI. The response was a simpler guided flow, a compact voice review, fewer technical labels and a clear next step. The approved redesign is live as of commit [a599f3f](https://github.com/aadivsaaho/karya-agent/commit/a599f3f42dc08c325a6721ee09d8c815196e9947); [browser checks](https://github.com/aadivsaaho/karya-agent/actions/runs/52113416273) passed. New human verification after this redesign is still pending.
+**Day 3 first-use reality:** a friend could not independently finish the original cluttered UI. The response was a simpler guided flow, a compact voice review, fewer technical labels and a clear next step. The approved redesign is live as of commit [a599f3f](https://github.com/aadivsaaho/karya-agent/commit/a599f3f42dc08c325a6721ee09d8c815196e9947); [browser checks](https://github.com/aadivsaaho/karya-agent/actions/runs/52113416273) passed. New independent human verification after this redesign is still pending.
+
+## Latest verified release — 27 December, 21:21 IST
+
+**Deployed build:** [`6f3c243`](https://github.com/aadivsaaho/karya-agent/commit/6f3c243b4ac966feb205709c282db82fb568e1f7). Both language-and-accuracy [PR #10](https://github.com/aadivsaaho/karya-agent/pull/10) and document polish [PR #11](https://github.com/aadivsaaho/karya-agent/pull/11) passed full no-credit CI and are running on PythonAnywhere. The current [CI](https://github.com/aadivsaaho/karya-agent/actions/runs/52132404508) passed 101 Python tests, 19 JavaScript tests and browser coverage on mobile and desktop, including eight guided locale cases, exact artifact downloads, formatted document export and safe handling of model markup. The UI preference now carries through the guided flow and back to English without rewriting user input or approved content.
+
+**What the real Sarvam runs verified:** [Telugu and Hindi specialist plans](https://github.com/aadivsaaho/karya-agent/actions/runs/52129204701) independently covered the requested facts and deliverables in both options. [Targeted English procurement retest](https://github.com/aadivsaaho/karya-agent/actions/runs/52130024226) returned both requested tables and checklists; a residual inverted advisory deadline was corrected by a narrow local rule, replayed against the actual returned synthetic content, without changing artifact bytes. See the [failure → fix → retest record](docs/QUALITY_LEARNING_LOG.md) for the complete sequence and limitations.
+
+**Actual production workflow:** a synthetic Telugu BSc student task (six slides, four members, 29 December 10 AM, zero budget, topic unconfirmed) was entered through the public UI. Live 105B + Prism path generated drafts; the recommended option was reviewed, approved and saved, and the 2,990-byte UTF-8 download was read and checked. The result preserved the requested facts and all three deliverables. The UI language was switched on the result screen and blocker recovery was checked. This is a controlled test, not a claim about a real student's completed project or natural accent accuracy. The later document-only polish was re-verified without model requests.
+
+## Sarvam is the core workflow
+
+| Product | Purpose in KARYA | Evidence |
+|---|---|---|
+| Sarvam 105B | From a typed or reviewed voice goal to two independently usable drafts or plans. | [Actual planner retest](https://github.com/aadivsaaho/karya-agent/actions/runs/52129204701) |
+| Prism | Advisory judgments on goal fit and important missing context; never treated as proven task success. | [Live 105B + Prism smoke](https://github.com/aadivsaaho/karya-agent/actions/runs/51714550388) |
+| Saaras v4 | Speech-to-editable text with explicit review of important facts. | [Controlled Telugu voice result](https://github.com/aadivsaaho/karya-agent/actions/runs/51935651530) |
+| Bulbul | Optional spoken summaries in a supported language. | [Controlled English voice chain](https://github.com/aadivsaaho/karya-agent/actions/runs/51935885477) |
+
+The user stays in control: KARYA saves only the reviewed local artifact, and does not actually send messages, submit coursework, place orders or make bookings.
 
 ## Download / Try / Verify
 
@@ -26,7 +47,7 @@ Example: “My Ramanujan presentation is tomorrow at 10 AM. Prepare a five-slide
 - **Actual speech pipeline:** Three separate controlled synthetic Bulbul → Saaras → 105B runs each finished with an approved verified file: [Hindi](https://github.com/aadivsaaho/karya-agent/actions/runs/51933544044), [Telugu](https://github.com/aadivsaaho/karya-agent/actions/runs/51935651530), [English](https://github.com/aadivsaaho/karya-agent/actions/runs/51935885477). These are not natural-speaker accuracy measurements.
 - **Evidence details:** [Latest integration review](docs/INTEGRATION_REVIEW.md#latest-main-verification-and-accepted-dynamic-live-route) explains these evidence boundaries and earlier failures. The linked GitHub run pages show their status; step logs can require sign-in. No external-action or human-productivity claim is made.
 
-- **Try:** from the checkout, run `KARYA_DATA="$(mktemp -d)" python server.py` and open http://127.0.0.1:8765 on the same device. Choose **Local Demo → Workshop example → Explore strategies → 45-minute workshop agenda → Approve & create local artifact → Download artifact**. No API key or credits are needed. The temporary directory isolates the demonstration from previous runs.
+- **Try:** from the checkout, run `KARYA_DATA="$(mktemp -d)" python server.py` and open http://127.0.0.1:8765 on the same device. Choose the no-key **Local demo**, enter or select the workshop example, continue to the result choices, select the agenda, then **Approve & save result → Download text**. No API key or credits are needed. The temporary directory isolates the demonstration from previous runs.
 - **Inspect the actual result:** [Read the generated agenda](evidence/KARYA_Local_Demo_Agenda.md) and [matching audit export](evidence/KARYA_Local_Demo_Audit.json). Both files were downloaded from one explicitly approved fictional Local Demo run on a mobile viewport: 15 beginners, free access, 45 minutes (5 + 10 + 20 + 10), venue explicitly unconfirmed. This is deterministic, not a live Sarvam response or proof that the workshop took place. The audit contains planned → approved → verified events and a matching SHA-256 receipt. Optional self-contained check: `python verify_audit.py evidence/KARYA_Local_Demo_Audit.json --artifact evidence/KARYA_Local_Demo_Agenda.md` (not externally anchored).
 - **Try recovery separately:** start a new workshop plan, inject the labeled demo failure on the agenda route, then review and approve the readiness checklist. The failed route remains unavailable; only the current recovery recommendation is highlighted. The checklist is a separate useful artifact, not the agenda. A completed run has no actionable routes.
 - **Verify:** [Day 2 browser and download tests](https://github.com/aadivsaaho/karya-agent/actions/runs/51895627609) validated synthetic Local Demo output and recovery. Earlier [live Sarvam 105B + Prism smoke](https://github.com/aadivsaaho/karya-agent/actions/runs/51714550388) returned valid candidate strategies, independent review, and a real approved local file with matching audit. [Browser proof](https://github.com/aadivsaaho/karya-agent/actions/runs/51736849385) tested the voice-enabled design and consent flow. [Live synthetic voice smoke](https://github.com/aadivsaaho/karya-agent/actions/runs/51737193892) verified three controlled Bulbul-to-Saaras round trips. See [latest Day 1 browser CI](https://github.com/aadivsaaho/karya-agent/actions/runs/51780671375) and [integration review](docs/INTEGRATION_REVIEW.md) for evidence boundaries.
@@ -57,7 +78,7 @@ The benchmark uses seeded artificial cases. It compares direct greedy selection 
 
 ## Design language
 
-KARYA uses an original black, warm ivory and bright khaki brand, a compact guided workflow, an original vector mark, clear result provenance and a verification ledger. The interface is English by default with optional Telugu and Hindi native or Roman-script introduction. Live speech and text support English, Telugu and Hindi; the voice path uses stop-then-transcribe, not streaming. The script switch preserves the native text locally when presenting Roman letters; changing Roman text back to native script may require an explicit Sarvam call.
+KARYA uses an original black, warm ivory and bright khaki brand, a compact guided workflow, an original vector mark, clear result provenance and a verification ledger. The interface is English by default, with optional Telugu and Hindi native or Roman-script guided UI through the result. Some technical and dynamic microcopy may remain English; generated content is preserved as the user's chosen artifact language, not translated when UI language switches. Live speech and text support English, Telugu and Hindi; the voice path uses stop-then-transcribe, not streaming. The script switch preserves the native text locally when presenting Roman letters; changing Roman text back to native script may require an explicit Sarvam call.
 
 ## Architecture
 - **Model adapter:** candidate outputs bounded and validated; only markdown, checklist, and local draft email tools are allowed. No external messages or other external actions.
