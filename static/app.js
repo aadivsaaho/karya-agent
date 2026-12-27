@@ -23,7 +23,7 @@ function show(n,v=true){n.hidden=!v}
 const reducedMotion=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const navigate=n=>{if(!expert&&['intent','strategy','approval','outcome'].includes(n?.id)){window.scrollTo({top:0,behavior:'auto'});return}n.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'})};
 function stage(n){setView(n,false);document.querySelectorAll('[data-step]').forEach(el=>{const i=Number(el.dataset.step);if(i===n)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');if(i<n)el.setAttribute('data-done','');else el.removeAttribute('data-done')})}
-function error(msg){const target=view===2?$('#chooseError'):view===3?$('#reviewError'):err;for(const el of [err,$('#chooseError'),$('#reviewError')]){text(el,el===target?msg:'');show(el,el===target&&!!msg)}if(!msg)show($('#fallbackDemo'),false);return target}
+function error(msg){const target=expert?err:view===2?$('#chooseError'):view===3?$('#reviewError'):err;for(const el of [err,$('#chooseError'),$('#reviewError')]){text(el,el===target?msg:'');show(el,el===target&&!!msg)}if(!msg)show($('#fallbackDemo'),false);return target}
 async function post(path,data){
  const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  let body;
