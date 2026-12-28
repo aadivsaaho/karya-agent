@@ -321,3 +321,11 @@ body:not(.expert) #receipt .success:has(.result-language-inline) .result-receipt
 body:not(.expert) #receipt .result-language-inline{margin-top:0;padding-top:6px}
 body:not(.expert) #receipt .result-language-inline legend{font-size:14px;font-weight:700;line-height:1.35;max-width:100%;overflow-wrap:break-word}
 #receipt .result-language-status[data-error=true]{color:#f2d4a1}
+
+/* Compact action coach; preserve self-reported status and all optional controls. */
+#actionCoach h3{margin:0 0 7px;font-size:clamp(18px,2.5vw,23px)}
+#actionCoach #coachStep{margin:0 0 10px;line-height:1.5}
+#actionCoach #coachExcerpt{margin:8px 0 12px}
+#actionCoach #coachStatus:empty{display:none}
+#actionCoach #coachBlocker{margin-block:10px 5px;min-height:44px}
+#actionCoach>details{margin-top:10px;padding-top:10px}
