@@ -145,6 +145,45 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(validate_preview("Venue confirmed.","hi-IN","स्थान तय हुआ है।"),"स्थान तय हुआ है।")
         self.assertEqual(validate_preview("Venue confirmed.","te-IN","వేదిక ఖరారు చేశారు."),"వేదిక ఖరారు చేశారు.")
 
+    def test_actual_live_workshop_missing_blank_lines_repaired_without_content_changes(self):
+        # Actual one-call provider output from run 52259743643, job 161610399321.
+        source=english_workshop_candidates()[0].content
+        self.assertEqual(digest(source.encode()),"066e2c7db4e783a6414fa4fb4cae50181e6c7386d25eb06bf9b578ed0765b0b1")
+        actual="# కోడింగ్ క్లబ్: బిగినర్ వర్క్‌షాప్ ఎజెండా\nశనివారం | 15 మంది బిగినర్స్ | ఉచితం\n- 5 నిమిషాలు: పరిచయాలు మరియు లక్ష్యాలు\n- 10 నిమిషాలు: చిన్న కోడ్ డెమోన్‌స్ట్రేషన్\n- 20 నిమిషాలు: జంటలుగా లేదా చిన్న గ్రూపులుగా ప్రాక్టీస్\n- 10 నిమిషాలు: ప్రశ్నలు మరియు తదుపరి దశలు\nమొత్తం: 45 నిమిషాలు.\nవేదిక: ఇంకా నిర్ధారించబడలేదు.\nతదుపరి దశ: వేదిక మరియు అందుబాటులో ఉన్న పరికరాలను నిర్ధారించడం."
+        restored="# కోడింగ్ క్లబ్: బిగినర్ వర్క్‌షాప్ ఎజెండా\n\nశనివారం | 15 మంది బిగినర్స్ | ఉచితం\n\n- 5 నిమిషాలు: పరిచయాలు మరియు లక్ష్యాలు\n- 10 నిమిషాలు: చిన్న కోడ్ డెమోన్‌స్ట్రేషన్\n- 20 నిమిషాలు: జంటలుగా లేదా చిన్న గ్రూపులుగా ప్రాక్టీస్\n- 10 నిమిషాలు: ప్రశ్నలు మరియు తదుపరి దశలు\n\nమొత్తం: 45 నిమిషాలు.\nవేదిక: ఇంకా నిర్ధారించబడలేదు.\nతదుపరి దశ: వేదిక మరియు అందుబాటులో ఉన్న పరికరాలను నిర్ధారించడం."
+        self.assertEqual(validate_preview(source,"te-IN",actual),restored)
+        self.assertEqual([line for line in restored.splitlines() if line.strip()],actual.splitlines())
+        self.assertEqual(validate_preview(source,"te-IN",restored),restored) # idempotent cache read
+        self.assertEqual(validate_preview(source,"te-IN",actual.replace("\n","\n\n",1)),restored)
+        lines=actual.splitlines()
+        invalid=[
+            actual.replace("15 మంది","16 మంది"),
+            actual.replace("నిర్ధారించబడలేదు","నిర్ధారించబడింది"),
+            "\n".join(lines[:4]+lines[5:]), # missing 20-minute substantive line
+            actual+"\nమరొక పని చేయండి.", # added substantive line
+            "\n".join(lines[:2]+[lines[3],lines[2]]+lines[4:]), # numeric bullets swapped
+            actual.replace("ఉచితం","ఉచితం https://example.org"),
+        ]
+        for bad in invalid:
+            with self.subTest(bad=bad):
+                with self.assertRaises(SarvamError):validate_preview(source,"te-IN",bad)
+        def fake(req,timeout):
+            return io.BytesIO(json.dumps({"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"content":actual})}}]}).encode())
+        self.assertEqual(translate(source,"te-IN","fake-key",fake),restored)
+        with tempfile.TemporaryDirectory() as temp:
+            store=Store(temp);run=store.create("Fictional workshop","demo",english_workshop_candidates())
+            saved=store.execute(run["id"],"0",True);reserve=Mock()
+            with patch("result_translation.translate",return_value=actual) as provider:
+                preview=store.result_preview(run["id"],"te-IN","fake-key",reserve)
+                self.assertEqual(preview["content"],restored)
+                self.assertEqual(preview["sha256"],digest(restored.encode()))
+                self.assertEqual(preview["source_sha256"],saved["receipt"]["sha256"])
+                cached=store.result_preview(run["id"],"te-IN","fake-key",reserve)
+                self.assertTrue(cached["cached"]);self.assertEqual(cached["content"],restored)
+                reserve.assert_called_once();provider.assert_called_once()
+            self.assertEqual(store.artifact(run["id"],"0"),source.encode())
+            self.assertEqual(store.get_run(run["id"])["receipt"],saved["receipt"])
+
     def test_source_length_cap_keeps_original_and_same_language_without_reservation(self):
         with tempfile.TemporaryDirectory() as temp:
             store=Store(temp)
