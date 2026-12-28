@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as root, patch.dict(os.environ,{'SARVAM_API_K
                 page.on('request',lambda r:executions.append(r.post_data_json) if r.method=='POST' and r.url.endswith('/api/execute') else None)
                 page.goto(base);expect(page.locator('#mode option[value=prism]')).to_be_enabled()
                 page.locator('#introLang').select_option(lang)
-                if lang!='en':page.locator('#introScript').select_option(script)
+                if lang!='en':page.locator('[data-intro-script="'+script+'"]').click()
                 page.locator('.hero-cta').click()
                 page.locator('#mode').evaluate("el=>{el.value='prism';el.dispatchEvent(new Event('change'))}")
                 page.locator('#goal').fill(GOAL);page.locator('#typedConfirmed').check()
