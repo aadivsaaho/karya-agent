@@ -301,3 +301,9 @@ body:not(.expert) #voiceReview{margin-top:18px}
 body:not(.expert) #voiceReview #reviewDetails{margin:12px 0 14px}
 body:not(.expert) #voiceReview #quickReview{margin:0;display:block}
 #voiceReviewWarning{margin:8px 0 0;line-height:1.4}
+
+/* Guided Choose cards show their actual distinct titles, not duplicate stage labels.
+   Keep the route label available to assistive technology and the advanced view. */
+body:not(.expert) #cards .route-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0}
+body:not(.expert) #cards .option{min-height:64px;padding:15px 16px}
+body:not(.expert) #cards .option-intro{margin:7px 0 0}
