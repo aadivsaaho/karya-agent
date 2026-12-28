@@ -36,18 +36,31 @@ with tempfile.TemporaryDirectory() as r, patch.dict(os.environ,{'SARVAM_API_KEY'
     expect(page.locator('#goalEditor label[for=goal] .visually-hidden')).to_have_css('width','1px')
     page.locator('#taskHelp summary').click();expect(page.locator('#scopeNote')).to_be_visible();assert len(page.locator('#scopeNote').inner_text())>140
     page.locator('#taskHelp summary').click();page.locator('#introLang').select_option('en')
-    expect(page.locator('[data-output-lang]')).to_have_count(4);expect(page.locator('[data-output-lang=auto]')).to_have_attribute('aria-pressed','true')
-    for value in ('te-IN','hi-IN','en-IN','auto','te-IN'):
-     btn=page.locator(f'[data-output-lang="{value}"]');expect(btn).to_be_enabled();btn.click();expect(btn).to_have_attribute('aria-pressed','true');expect(page.locator('#outputLang')).to_have_value(value)
+    expect(page.locator('#intent .output-language')).to_be_hidden();expect(page.locator('#typedReview')).to_be_visible();expect(page.locator('#plan')).to_be_disabled();expect(page.locator('#outputLang')).to_have_value('auto')
     page.locator('#goal').focus();page.locator('#goal').fill('Prepare an outline of six slides about Ramanujan for four BSc students, by Friday at 10 AM.')
-    page.locator('#plan').scroll_into_view_if_needed()
+    page.locator('#typedConfirmed').check();page.locator('#plan').scroll_into_view_if_needed()
     # The fixed return control must not block the primary button after scrolling.
     assert page.locator('#plan').evaluate('(el)=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el||el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))}')
-    page.locator('#plan').click();expect(page.locator('#error')).to_be_visible();assert requests[-1]['output_language']=='te-IN'
+    page.locator('#plan').click();expect(page.locator('#error')).to_be_visible();assert requests[-1]['output_language']=='auto'
     assert not errors,errors
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
     page.locator('#backToWelcome').click();expect(page.locator('.hero')).to_be_visible()
+    # Budget snapshot prevents microphone permission prompt while typing stays possible.
+    page.unroute(base+'/api/status')
+    page.route(base+'/api/status',lambda r:r.fulfill(json={'live_available':True,'voice_available':True,'transliteration_available':True,'limited_live':True,'max_options':4,'remaining':{'saaras':0,'105b':2,'prism':2,'bulbul':2,'translit':2,'research':2}}))
+    page.reload();page.locator('.hero-cta').click()
+    expect(page.locator('#voiceQuotaNotice')).to_be_visible();expect(page.locator('#budgetEmptyNotice')).to_be_hidden()
+    page.locator('#voiceTask').click();expect(page.locator('#voiceQuotaNotice')).to_be_visible()
+    expect(page.locator('#recordIndicator')).to_be_hidden();page.locator('#goal').fill('A test task with a known empty voice budget');expect(page.locator('#typedReview')).to_be_visible()
+    page.unroute(base+'/api/status')
+    page.route(base+'/api/status',lambda r:r.fulfill(json={'live_available':True,'voice_available':True,'transliteration_available':True,'limited_live':True,'max_options':4,'remaining':{'saaras':0,'105b':0,'prism':0,'bulbul':0,'translit':0,'research':2}}))
+    page.reload();page.locator('.hero-cta').click();expect(page.locator('#budgetEmptyNotice')).to_be_visible()
+    page.locator('#goal').fill('Keep my original request unless I choose to replace it')
+    page.once('dialog',lambda d:d.dismiss());page.locator('#freeWorkshop').click();expect(page.locator('#goal')).to_have_value('Keep my original request unless I choose to replace it')
+    page.once('dialog',lambda d:d.accept());page.locator('#freeWorkshop').click();expect(page.locator('#mode')).to_have_value('demo')
+    expect(page.locator('#goal')).to_have_value(re.compile('45-minute free workshop'))
+    expect(page.locator('#typedConfirmed')).not_to_be_checked()
     if w==390:page.screenshot(path='/tmp/karya-welcome-carousel.png',full_page=True,animations='disabled')
-    print('PASS',w,h,'five cards, swipe, same-language prefill, four output buttons, payload, fixed Back',flush=True);page.close()
+    print('PASS',w,h,'five cards, swipe, same-language prefill, typed confirmation, default output payload, fixed Back',flush=True);page.close()
    b.close()
  finally:srv.shutdown();srv.server_close()
