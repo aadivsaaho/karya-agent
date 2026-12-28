@@ -50,7 +50,9 @@ def student_presentation_contract(goal):
     if len(slides)!=1 or len(members)!=1:return None
     n=next(iter(slides));m=next(iter(members))
     if not (2<=n<=12 and 2<=m<=10):return None
-    duration_given=bool(re.search(r"(?<!\w)"+_N+r"\s*"+_TIME_UNIT,s,re.I))
+    # A prep/rehearsal duration is not a presentation duration.
+    time_amount=_N+r"\s*[- ]?\s*"+_TIME_UNIT
+    duration_given=bool(re.search(_DURATION+r"\s*(?:is|will be|:|=)?\s*"+time_amount+r"|"+time_amount+r"\s+(?:long\s+)?(?:presentation|ప్రెజెంటేషన్|प्रस्तुति)|(?:presentation|ప్రెజెంటేషన్|प्रस्तुति)\s+(?:will be|is|lasts|for)\s+"+time_amount,s,re.I))
     duration_unknown=bool(re.search(_DURATION+r".{0,35}"+_UNKNOWN+r"|"+_UNKNOWN+r".{0,35}"+_DURATION,s,re.I))
     # Do not infer a duration from the scheduled starting time.
     return {"slides":n,"members":m,"duration_unprovided":duration_unknown or not duration_given}
