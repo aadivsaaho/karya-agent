@@ -231,5 +231,111 @@ with tempfile.TemporaryDirectory() as root:
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1');assert not failures, failures
             page.close()
             print('PASS: guided empty/vague/emergency, consent checks, no-credit fallback, visible save error, copy, print, download, reset',flush=True)
+            # Opt-in guide: genuine browser microphone controls with intercepted
+            # speech responses, real local approval/export, no provider requests.
+            from engine import demo_candidates
+            guide_audio=base64.b64encode(b"ID3"+bytes(32)).decode()
+            spoken_cases=[
+                (320,500,'en','What can KARYA do?','Prepare a study plan for my exam on Friday. Create an outline and a checklist.','create my result','choose second','approve and save result','save as pdf'),
+                (390,844,'te','కార్య ఏం చేయగలదు?','నా పరీక్ష కోసం శుక్రవారం చదువు ప్రణాళిక, రూపురేఖలు, చెక్‌లిస్ట్ తయారు చేయండి.','ఫలితం తయారు చేయండి','రెండో డ్రాఫ్ట్ ఎంచుకోండి','ఆమోదించి సేవ్ చేయండి','pdf డౌన్‌లోడ్ చేయండి'),
+                (1366,900,'hi','कार्य क्या कर सकता है?','शुक्रवार की परीक्षा के लिए अध्ययन योजना, रूपरेखा और चेकलिस्ट बनाएं।','नतीजा तैयार करें','दूसरा मसौदा चुनें','मंज़ूर करके सहेजें','पीडीएफ डाउनलोड करें')]
+            for w,h,lang,question,task,continue_cmd,choose_cmd,approve_cmd,pdf_cmd in spoken_cases:
+                page=browser.new_page(viewport={'width':w,'height':h},accept_downloads=True)
+                errors=[];calls=[];speech=[];executions=[];plans=[];hold_guide=[];held_guide=[];hold_plan=[];held_plan=[]
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                page.route(base+'/api/status',lambda r:r.fulfill(json={'live_available':True,'voice_available':True,'translation_available':True,'transliteration_available':False,'limited_live':False,'public_demo':False,'max_options':4}))
+                def stt_local(route):
+                    b=route.request.post_data_json;calls.append('stt')
+                    assert b['consent'] is True and b['audio'] and b['mime']
+                    transcript=speech.pop(0)
+                    code={'en':'en-IN','te':'te-IN','hi':'hi-IN'}[lang]
+                    route.fulfill(json={'transcript':transcript,'language':code,'reply_language':code,'language_probability':.92,'words':[]})
+                def guide_local(route):
+                    b=route.request.post_data_json;calls.append('guide')
+                    assert set(b)=={'answer','language','consent'} and b['consent'] is True
+                    if hold_guide:held_guide.append(route)
+                    else:route.fulfill(json={'audio':guide_audio,'mime':'audio/mpeg','text':'synthetic guide audio'})
+                def summary_local(route):
+                    b=route.request.post_data_json;calls.append('speak');assert b['consent'] is True
+                    route.fulfill(json={'audio':guide_audio,'mime':'audio/mpeg','text':'synthetic result summary'})
+                page.route(base+'/api/voice/transcribe',stt_local);page.route(base+'/api/voice/guide',guide_local);page.route(base+'/api/voice/speak',summary_local)
+                def guide_plan(route):
+                    plans.append(route.request.post_data_json)
+                    if hold_plan:held_plan.append(route)
+                    else:route.continue_()
+                page.route(base+'/api/plan',guide_plan)
+                page.route(base+'/api/execute',lambda r:(executions.append(r.request.post_data_json),r.continue_()))
+                with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-guide-fixture','KARYA_MAX_CALLS_PER_DAY':'50','KARYA_MAX_VOICE_CALLS_PER_DAY':'12'}),patch('sarvam.plan',side_effect=lambda g,k,*args,**kwargs:demo_candidates(g)) as planner,patch('sarvam.critique',side_effect=lambda g,actions,k:{a.id:{'goal_fit':.8,'needs_context':.1} for a in actions}) as prism:
+                    page.goto(base);expect(page.locator('#guideBody')).to_be_hidden();assert not calls
+                    page.locator('#introLang').select_option(lang)
+                    if lang!='en':page.locator('[data-intro-script=native]').click()
+                    page.locator('#guideToggle').click();expect(page.locator('#guideBody')).to_be_visible();assert not calls
+                    expect(page.locator('#guideListen')).to_be_enabled()
+                    page.locator('#guideListen').click();expect(page.locator('#guideAudio')).to_be_visible();assert calls==['guide']
+                    page.locator('#guideListen').click();assert calls==['guide']
+                    # A stale guide audio response cannot reopen/play after OFF.
+                    page.locator('[data-guide-answer=details]').click();hold_guide.append(True)
+                    page.locator('#guideListen').click();expect(page.locator('#guideListen')).to_be_disabled()
+                    assert len(held_guide)==1 and calls==['guide','guide']
+                    page.locator('#guideToggle').click();expect(page.locator('#guideBody')).to_be_hidden()
+                    hold_guide.clear();held_guide.pop().fulfill(json={'audio':guide_audio,'mime':'audio/mpeg','text':'late synthetic audio'})
+                    page.locator('#guideToggle').click();expect(page.locator('#guideAudio')).to_be_hidden();assert calls==['guide','guide']
+                    # OFF while recording discards locally: no request and tracks stop.
+                    page.locator('#guideMic').click();expect(page.locator('#guideMic')).to_have_text(page.evaluate("KaryaLocale.translated('Stop and show text')"))
+                    page.locator('#guideToggle').click();expect(page.locator('#guideBody')).to_be_hidden();assert calls==['guide','guide']
+                    page.locator('#guideToggle').click();expect(page.locator('#guideMic')).to_be_enabled()
+                    def say(value):
+                        count=len(calls);speech.append(value)
+                        page.locator('#guideMic').click();expect(page.locator('#guideMic')).to_have_text(page.evaluate("KaryaLocale.translated('Stop and show text')"))
+                        page.wait_for_timeout(350)
+                        page.locator('#guideMic').click();expect(page.locator('#guideWords')).to_have_value(value)
+                        expect(page.locator('#guideConfirm')).to_be_enabled()
+                        assert len(calls)==count+1 and calls[-1]=='stt'
+                        page.locator('#guideConfirm').click()
+                    say(question);expect(page.locator('#guideAnswer')).to_be_visible();expect(page.locator('#guideApply')).to_be_hidden()
+                    page.locator('#guideWords').fill('What is the weather in London?');page.locator('#guideConfirm').click()
+                    expect(page.locator('#guideApply')).to_be_hidden();assert not plans and not executions
+                    # A spoken full task can be handed into the existing voice review.
+                    say(task);expect(page.locator('#guideUseTask')).to_be_visible();page.locator('#guideUseTask').click()
+                    expect(page.locator('#intent')).to_be_visible();expect(page.locator('#voiceReview')).to_be_visible()
+                    expect(page.locator('#saarasProof')).to_be_visible();expect(page.locator('#goal')).to_have_value(task)
+                    assert not plans
+                    page.locator('#mode').evaluate("el=>{el.value='prism';el.dispatchEvent(new Event('change'))}")
+                    page.locator('#quickReview').click();expect(page.locator('#voiceConfirmed')).to_be_checked()
+                    say(continue_cmd);expect(page.locator('#guideApply')).to_be_visible();assert not plans
+                    expected_plans=1
+                    if w==320:
+                        hold_plan.append(True);page.locator('#guideApply').click();expect(page.locator('#plan')).to_be_disabled()
+                        assert len(held_plan)==1
+                        page.locator('#guideToggle').click();expect(page.locator('#guideBody')).to_be_hidden()
+                        hold_plan.clear();held_plan.pop().continue_()
+                        expect(page.locator('#plan')).to_be_enabled();expect(page.locator('#strategy')).to_be_hidden()
+                        expect(page.locator('#clarifyHint')).to_have_text('The guide was turned off. The planning response was not shown; your task is unchanged.')
+                        assert not executions
+                        page.locator('#backToWelcome').click();expect(page.locator('.hero')).to_be_visible()
+                        page.locator('#guideToggle').click();page.locator('.hero-cta').click()
+                        expect(page.locator('#voiceConfirmed')).to_be_checked()
+                        say(continue_cmd);expect(page.locator('#guideApply')).to_be_visible();expected_plans=2
+                    page.locator('#guideApply').click();expect(page.locator('#strategy')).to_be_visible()
+                    assert len(plans)==expected_plans and plans[-1]['intent_source']=='voice' and plans[-1]['transcript_reviewed'] is True
+                    expect(page.locator('#planningProof')).to_be_visible();expect(page.locator('#prismProof')).to_be_visible()
+                    expect(page.locator('#guideListenCurrent')).to_be_enabled();page.locator('#guideListenCurrent').click();expect(page.locator('#guideSpeechAudioSlot #voiceAudio')).to_be_visible()
+                    say(choose_cmd);expect(page.locator('#guideApply')).to_be_visible();page.locator('#guideApply').click();expect(page.locator('#approval')).to_be_visible()
+                    expect(page.locator('#cards .option').nth(1)).to_have_attribute('aria-pressed','true')
+                    page.locator('#guideWords').fill('yes');page.locator('#guideConfirm').click();expect(page.locator('#guideApply')).to_be_hidden();assert not executions
+                    say(approve_cmd);expect(page.locator('#guideApply')).to_be_visible();page.locator('#guideApply').click();assert not executions
+                    page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible();assert len(executions)==1 and executions[0]['approve'] is True
+                    expect(page.locator('#resultSpeech')).to_be_visible();expect(page.locator('#receipt .success button')).to_have_count(4)
+                    page.locator('#resultSpeak').click();expect(page.locator('#resultAudioSlot #voiceAudio')).to_be_visible();n=calls.count('speak')
+                    page.locator('#resultSpeak').click();assert calls.count('speak')==n
+                    say(pdf_cmd);expect(page.locator('#guideApply')).to_be_visible()
+                    with page.expect_download() as pdf:page.locator('#guideApply').click()
+                    assert pdf.value.path().read_bytes().startswith(b'%PDF')
+                    assert len(executions)==1 and len(plans)==expected_plans and not speech
+                    expect(page.locator('#actionCoach')).to_be_visible();assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                    page.locator('#guideToggle').click();expect(page.locator('#guideBody')).to_be_hidden()
+                    assert not errors,errors
+                    capture(page,'VOICE_GUIDE_'+str(w));page.close()
+                print(f'PASS {w}: bounded voice guide, consent, actual microphone UI with synthetic transcript, safe commands/approval, mocked Bulbul replay, real PDF',flush=True)
             browser.close()
     finally:server.shutdown();server.server_close();t.join()
