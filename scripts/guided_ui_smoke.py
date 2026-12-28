@@ -463,6 +463,13 @@ with tempfile.TemporaryDirectory() as root:
                         document.addEventListener('play',e=>{if(e.target.id==='guideAudio')
                             window.hfWatch.push(['audio',window.hfTracks.every(t=>t.readyState==='ended')])},true);
                     })()"""
+                    import time
+                    def hf_wait(page,expr,milliseconds=30000):
+                        deadline=time.monotonic()+milliseconds/1000
+                        while time.monotonic()<deadline:
+                            if page.evaluate(expr):return
+                            page.wait_for_timeout(100)
+                        raise AssertionError("Foreground wait failed: "+expr+"; events="+str(page.evaluate('hfWatch'))+"; status="+page.locator('#guideStatus').inner_text()+"; audio error="+str(page.evaluate("document.querySelector('#guideAudio').error?.code")))
                     cases=[(320,500,'en',['What is this?','Use these words','Explain simply','Use these words','What is this?']),
                            (390,844,'te',['ఇది ఏంటి?','yes']),(1366,900,'hi',[])]
                     for w,h,lang,transcripts in cases:
@@ -484,10 +491,10 @@ with tempfile.TemporaryDirectory() as root:
                             if w==320:
                                 # Initial audio must finish before mic opens. Re-arm only
                                 # after exact spoken confirmation and actual answer playback.
-                                page.wait_for_function('hfTracks.length>=2')
+                                hf_wait(page,'hfTracks.length>=2')
                                 expect(page.locator('#guideWords')).to_have_value('What is this?')
                                 assert len(uploads)==1
-                                page.wait_for_function('hfTracks.length>=5',timeout=20000)
+                                hf_wait(page,'hfTracks.length>=5',20000)
                                 expect(page.locator('#guideHandsFree')).to_have_attribute('aria-pressed','false',timeout=10000)
                                 assert len(uploads)==5 and len(speech)==2,(len(uploads),len(speech))
                                 expect(page.locator('#guideWords')).to_have_value('What is this?')
@@ -501,14 +508,14 @@ with tempfile.TemporaryDirectory() as root:
                                 expect(page.locator('#guideConfirm')).to_be_enabled()
                                 # Silence sends nothing. Stop while mic actually open.
                                 page.evaluate('window.hfVadSilent=true');page.locator('#guideHandsFree').click()
-                                page.wait_for_function('hfTracks.length>=3')
+                                hf_wait(page,'hfTracks.length>=3')
                                 expect(page.locator('#guideHandsFree')).to_have_attribute('aria-pressed','false',timeout=12000)
                                 assert len(uploads)==2
                                 expect(page.locator('#guideStatus')).to_have_text(page.evaluate("KaryaLocale.translated('No clear speech detected. Nothing was sent.')"))
                             else:
                                 # Actual mic is open; blur cancellation closes every
                                 # track and never sends the discarded recording.
-                                page.wait_for_function('hfTracks.some(t=>t.readyState==="live")')
+                                hf_wait(page,'hfTracks.some(t=>t.readyState==="live")')
                                 page.evaluate("window.dispatchEvent(new Event('blur'))")
                                 expect(page.locator('#guideHandsFree')).to_have_attribute('aria-pressed','false')
                                 page.wait_for_timeout(1800);assert not uploads
