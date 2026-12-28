@@ -2,6 +2,10 @@
 (function(){
 'use strict';
 const rows=`
+I compared dates, amounts and anything marked unknown with the original.|అసలు డ్రాఫ్ట్‌తో తేదీలు, మొత్తాలు, తెలియని వివరాలను పోల్చాను.|मैंने मूल मसौदे से तारीखें, रकम और अज्ञात जानकारी मिलाई है।
+Compare with original saved draft|అసలు సేవ్ చేసిన డ్రాఫ్ట్‌తో పోల్చండి|मूल सहेजे मसौदे से तुलना करें
+Another step is in progress. Your draft is unchanged.|మరో పని జరుగుతోంది. మీ డ్రాఫ్ట్ మారలేదు.|एक और काम जारी है। आपका मसौदा नहीं बदला।
+
 I checked the translated details and dates.|అనువదించిన వివరాలు, తేదీలు చెక్ చేశాను.|मैंने अनुवादित विवरण और तारीखें जांच ली हैं।
 Choosing another language sends only this saved draft to Sarvam and uses the shared live budget. Your original saved file stays unchanged.|మరో భాష ఎంచుకుంటే సేవ్ చేసిన డ్రాఫ్ట్ మాత్రమే Sarvamకు వెళ్తుంది. షేర్డ్ క్రెడిట్స్ వాడుతుంది. అసలు ఫైలు మారదు.|दूसरी भाषा चुनने पर केवल सहेजा हुआ मसौदा Sarvam को जाएगा। साझा क्रेडिट इस्तेमाल होंगे। मूल फ़ाइल नहीं बदलेगी।
 Live translation unavailable. Your original saved draft remains available.|లైవ్ అనువాదం అందుబాటులో లేదు. అసలు డ్రాఫ్ట్ ఇంకా అందుబాటులో ఉంది.|लाइव अनुवाद उपलब्ध नहीं है। मूल मसौदा उपलब्ध है।
