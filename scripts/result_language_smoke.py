@@ -6,7 +6,7 @@ from server import make_server
 from unittest.mock import patch
 
 GOAL='Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed.'
-TE='## కార్యశాల ప్రణాళిక\n- [ ] శనివారం 15 మంది విద్యార్థులు\n- [ ] 45 నిమిషాలు; వేదిక ఇంకా నిర్ధారణ కాలేదు'
+TE="# కోడింగ్ క్లబ్: ప్రారంభ కార్యశాల ప్రణాళిక\n\nశనివారం | 15 మంది ప్రారంభ విద్యార్థులు | ఉచితం\n\n- 5 నిమిషాలు: పరిచయాలు, లక్ష్యాలు\n- 10 నిమిషాలు: చిన్న కోడ్ డెమో\n- 20 నిమిషాలు: జంటలు లేదా చిన్న బృందాలలో సాధన\n- 10 నిమిషాలు: ప్రశ్నలు, తదుపరి అడుగులు\n\nమొత్తం: 45 నిమిషాలు.\nవేదిక: ఇంకా ఖరారు చేయలేదు.\nతదుపరి అడుగు: వేదిక, అందుబాటులో ఉన్న పరికరాలను నిర్ధారించండి.\n"
 def digest(s):return hashlib.sha256(s.encode('utf-8')).hexdigest()
 
 with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KEY':''}):
@@ -26,7 +26,8 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                     req=route.request.post_data_json;requests.append(req)
                     assert req['run']==source['id'] and req['consent'] is True and set(req)=={'run','language','consent'}
                     if req['language']=='hi-IN':
-                        route.fulfill(status=429,json={'error':'Synthetic budget exhausted'})
+                        if w==1366:route.fulfill(status=429,json={'error':'Synthetic budget exhausted'})
+                        else:route.fulfill(status=502,json={'error':'Translation did not preserve explicit uncertainty; original unchanged.','diagnostics':{'category':'translation_validation'}})
                     else:
                         content=TE if req['language']=='te-IN' else 'Unverified wrong-hash fixture'
                         payload={'content':content,'kind':'translation_preview','language':req['language'],'source_sha256':source['receipt']['sha256'],'sha256':digest(content) if req['language']=='te-IN' else '0'*64,'cached':False}
@@ -46,6 +47,11 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 expect(page.locator('.result-language-note')).to_have_text('New languages send this saved draft to Sarvam and use live API quota. The original stays saved.')
                 expect(page.locator('#receipt .success button')).to_have_count(4)
                 expect(page.locator('#receipt .technical-receipt')).to_be_attached()
+                # Download the canonical PDF before translation; a derivative must
+                # be generated from the visible translated document, not a stale copy.
+                with page.expect_download() as original_pdf:
+                    page.get_by_role('button',name='Save as PDF',exact=True).click()
+                original_pdf_bytes=Path(original_pdf.value.path()).read_bytes()
                 if w==1366:
                     with page.expect_request(lambda r:r.url.endswith('/api/result/translate')):
                         page.locator('[data-result-language="te-IN"]').click()
@@ -58,6 +64,9 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 else:page.locator('[data-result-language="te-IN"]').click()
                 expect(article).to_contain_text('కార్యశాల ప్రణాళిక')
                 expect(article).to_have_attribute('data-translation-language','te-IN')
+                for part in ['శనివారం','15 మంది','5 నిమిషాలు','10 నిమిషాలు','20 నిమిషాలు','45 నిమిషాలు','వేదిక: ఇంకా ఖరారు చేయలేదు.','తదుపరి అడుగు:']:
+                    expect(article).to_contain_text(part)
+                expect(article).not_to_contain_text('Venue: not confirmed.')
                 expect(page.locator('[data-result-language="te-IN"]')).to_be_checked()
                 assert len(requests)==1
                 expect(page.get_by_role('button',name='Download formatted document',exact=True)).to_be_disabled()
@@ -74,13 +83,14 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 assert html.value.suggested_filename=='karya-translated-te-IN.html' and 'KARYA' in html_body and 'కార్యశాల ప్రణాళిక' in html_body and source['receipt']['sha256'] in html_body and digest(TE) in html_body
                 with page.expect_download() as pdf:
                     page.get_by_role('button',name='Save as PDF',exact=True).click()
-                assert pdf.value.suggested_filename=='karya-translated-te-IN.pdf' and Path(pdf.value.path()).read_bytes().startswith(b'%PDF-1.4')
+                translated_pdf_bytes=Path(pdf.value.path()).read_bytes()
+                assert pdf.value.suggested_filename=='karya-translated-te-IN.pdf' and translated_pdf_bytes.startswith(b'%PDF-1.4') and translated_pdf_bytes!=original_pdf_bytes
                 before=article.inner_text()
                 page.locator('#backToWelcome').click();expect(page.locator('#approval')).to_be_visible()
                 page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible()
                 assert article.inner_text()==before and len(requests)==1
                 page.locator('[data-result-language="hi-IN"]').click()
-                expect(page.locator('.result-language-status')).to_contain_text('Translation unavailable or unverified')
+                expect(page.locator('.result-language-status')).to_contain_text('Live translation quota reached' if w==1366 else 'an unconfirmed detail was not preserved')
                 expect(page.locator('[data-result-language="te-IN"]')).to_be_checked()
                 assert article.inner_text()==before
                 expect(page.locator('.result-language-review input')).to_be_checked()
@@ -112,6 +122,22 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
             expect(page.locator('[data-result-language="te-IN"]')).to_be_disabled()
             expect(page.locator('.result-language-status')).to_contain_text('Original saved draft remains available',ignore_case=True)
             expect(page.get_by_role('button',name='Download formatted document',exact=True)).to_be_enabled()
+            page.close()
+            # The browser respects the advertised one-call source limit before
+            # any request. A 331-character fixed sample exceeds this synthetic
+            # 100-character status limit; original exports remain available.
+            page=browser.new_page(viewport={'width':390,'height':844})
+            requests=[]
+            page.route(base+'/api/status',lambda route:route.fulfill(json={'live_available':True,'voice_available':False,'transliteration_available':False,'translation_available':True,'translation_max_source_chars':100,'public_demo':False,'limited_live':False,'max_options':4}))
+            page.route(base+'/api/result/translate',lambda route:(requests.append(route.request),route.abort()))
+            page.goto(base);page.locator('.hero-cta').click();page.locator('#goal').fill(GOAL);page.locator('#typedConfirmed').check();page.locator('#plan').click()
+            page.locator('#cards .is-recommended').click();page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible()
+            expect(page.locator('.result-language-status')).to_contain_text('100-character live translation limit')
+            expect(page.locator('[data-result-language="te-IN"]')).to_be_disabled()
+            expect(page.locator('[data-result-language="hi-IN"]')).to_be_disabled()
+            expect(page.locator('[data-result-language="auto"]')).to_be_checked()
+            expect(page.get_by_role('button',name='Download formatted document',exact=True)).to_be_enabled()
+            assert not requests
             page.close();browser.close()
     finally:
         server.shutdown();server.server_close()
