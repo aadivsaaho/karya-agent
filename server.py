@@ -1,6 +1,6 @@
 """Local KARYA server; no third-party framework needed."""
 from __future__ import annotations
-import argparse, json, os, re, secrets, sqlite3, threading, time
+import argparse, json, os, re, secrets, sqlite3, sys, threading, time
 from datetime import datetime,timezone
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
@@ -13,6 +13,27 @@ ROOT=Path(__file__).resolve().parent
 STATIC=ROOT/"static"
 DATA=Path(os.environ.get("KARYA_DATA",str(ROOT/"data"))).resolve()
 CRITICAL_REVIEW_KEYS=frozenset({"quantity","time","budget","context","output"})
+
+# A failure-only operational signal. Never log goal, provider response text,
+# diagnostic details, completion/request/session IDs, credentials or headers.
+_PLAN_FAILURE_CATEGORIES=frozenset({
+    "provider_error","http_error","transport_error","missing_key","oversized_response",
+    "invalid_schema","invalid_envelope","invalid_content","invalid_json","invalid_drafts",
+    "token_cap","filtered","unexpected_finish","refusal_or_tool_call","format_contract",
+    "deadline_contract","feasibility_contract","local_operation","service_unavailable",
+})
+
+def log_plan_failure(status,diagnostics=None):
+    d=diagnostics if isinstance(diagnostics,dict) else {}
+    value=d.get("category")
+    category=value if isinstance(value,str) and value in _PLAN_FAILURE_CATEGORIES else "unknown"
+    upstream=d.get("http_status")
+    upstream=upstream if type(upstream) is int and 400<=upstream<=599 else "-"
+    status=status if type(status) is int and status in (500,502,503) else "-"
+    try:
+        print(f"KARYA_PLAN_FAILURE step=plan status={status} category={category} upstream_http={upstream}",file=sys.stderr,flush=True)
+    except (OSError,ValueError):pass
+
 
 def validate_critical_review(value):
     """Client-declared human review, never automatic recognition accuracy."""
@@ -327,9 +348,13 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/execute":
                 return self.json(200,self.server.store.execute(string(b.get("run"),64),string(b.get("action"),8),b.get("approve"),b.get("fail_demo") is True,b.get("context_acknowledged")))
             self.json(404,{"error":"Not found"})
-        except sarvam.SarvamError as e: self.json(502,{"error":str(e),"diagnostics":e.diagnostics})
+        except sarvam.SarvamError as e:
+            if self.path=="/api/plan":log_plan_failure(502,e.diagnostics)
+            self.json(502,{"error":str(e),"diagnostics":e.diagnostics})
         except (ValueError,TypeError,KeyError,OverflowError) as e: self.json(400,{"error":str(e)[:200]})
-        except (OSError,sqlite3.Error): self.json(500,{"error":"Local operation failed; verify available storage"})
+        except (OSError,sqlite3.Error):
+            if self.path=="/api/plan":log_plan_failure(500,{"category":"local_operation"})
+            self.json(500,{"error":"Local operation failed; verify available storage"})
 
 def make_server(port=8765,data=DATA):
     server=ThreadingHTTPServer(("127.0.0.1",port),Handler)
