@@ -129,12 +129,44 @@ def summary(run,lang):
         "hi-IN":f"मुझे {count} रास्ते मिले। {routes}। मसौदा देखकर स्क्रीन पर मंज़ूरी दें, तभी फ़ाइल सहेजी जाएगी।"}
     return string(phrases[lang],MAX_SPEECH)
 
+def selected_review_summary(run,choice,head,lang):
+    """Speak only stored exact title/caveat and a bounded original excerpt.
+    A long warning/title is never truncated and treated as fully heard."""
+    if lang not in SPOKEN_LANGUAGES or head!=run.get("head") or run.get("receipt") or choice in run.get("attempted",[]):raise ValueError("Choose the current unapproved draft")
+    options=run.get("options",[])
+    option=next((o for o in options if o.get("id")==choice),None)
+    if option is None:raise ValueError("Choose the current unapproved draft")
+    number=options.index(option)+1
+    title=option.get("title","");caveat=option.get("caveat","");warning=run.get("warning") or ""
+    if not isinstance(title,str) or not title.strip() or not isinstance(caveat,str) or not isinstance(warning,str):raise ValueError("Invalid stored draft context")
+    labels={
+        "en-IN":("Option","Important context may be missing. Acknowledge this before saving.","Read the full draft on screen.","Preview excerpt:","The full context is on screen; review it before approving."),
+        "te-IN":("ఎంపిక","ముఖ్యమైన వివరాలు లేకపోవచ్చు. సేవ్ చేయడానికి ముందు నిర్ధారించండి.","పూర్తి డ్రాఫ్ట్ స్క్రీన్‌పై చూడండి.","డ్రాఫ్ట్‌లోని భాగం:","పూర్తి వివరాలు స్క్రీన్‌పై ఉన్నాయి; ఆమోదానికి ముందు చూడండి."),
+        "hi-IN":("विकल्प","ज़रूरी जानकारी छूटी हो सकती है। सहेजने से पहले स्वीकार करें।","पूरा मसौदा स्क्रीन पर पढ़ें।","मसौदे का अंश:","पूरी जानकारी स्क्रीन पर है; मंज़ूरी से पहले जाँचें।"),
+    }[lang]
+    prefix=f"{labels[0]} {number}: {title.strip()}."
+    uncertain=bool(option.get("prism") and option["prism"].get("needs_context",0)>=.6)
+    required=" ".join(x for x in (prefix,caveat.strip(),warning.strip(),labels[1] if uncertain else "",labels[2]) if x)
+    if len(required)>MAX_SPEECH:
+        return (prefix+" "+labels[4] if len(prefix)+1+len(labels[4])<=MAX_SPEECH else labels[4]),False
+    # Include only a literal contiguous excerpt of the selected stored content.
+    # No paraphrase, invented facts, or implication of full audio review.
+    content=str(option.get("content",""))
+    excerpt=next((line.strip() for line in content.splitlines() if line.strip() and not line.strip().startswith("#")),"")
+    room=MAX_SPEECH-len(required)-len(labels[3])-2
+    if room>=20 and excerpt:
+        part=excerpt[:room]
+        if len(excerpt)>len(part) and " " in part:part=part.rsplit(" ",1)[0]
+        if part:required+=" "+labels[3]+" "+part
+    return required,True
+
 GUIDE_ANSWERS={
     "welcome":{"en-IN":"KARYA helps you start postponed digital work. Tell us your task, deadline and requirements. Review two drafts, approve one, and save your file.","te-IN":"కార్య వాయిదా పడిన డిజిటల్ పనిని మొదలుపెట్టడంలో సహాయపడుతుంది. పని, గడువు, అవసరాలు చెప్పండి. డ్రాఫ్టులను చూసి ఒకటి ఆమోదించి ఫైల్ సేవ్ చేయండి.","hi-IN":"कार्य टाले हुए डिजिटल काम को शुरू करने में मदद करता है। काम, समयसीमा और ज़रूरतें बताएं। मसौदे जाँचकर एक मंज़ूर करें और फ़ाइल सहेजें।"},
     "details":{"en-IN":"Tell us what you need, the date and time, who it is for, your limits and the finished output you want. Say when a detail is unknown.","te-IN":"ఏం కావాలి, తేదీ, సమయం, ఎవరి కోసం, పరిమితులు, చివరి ఫలితం చెప్పండి. తెలియని వివరాన్ని తెలియదని చెప్పండి.","hi-IN":"क्या चाहिए, तारीख और समय, किसके लिए, सीमाएँ और अंतिम परिणाम बताएं। कोई जानकारी अज्ञात हो तो बताएं।"},
     "languages":{"en-IN":"Speak or type in Telugu, Hindi or English. Check your transcript before planning. Choose a result language separately if needed.","te-IN":"తెలుగు, హిందీ లేదా ఇంగ్లీషులో చెప్పండి లేదా టైప్ చేయండి. ప్లాన్ ముందు మాటలను చూసుకోండి. అవసరమైతే ఫలిత భాషను విడిగా ఎంచుకోండి.","hi-IN":"तेलुगु, हिंदी या अंग्रेज़ी में बोलें या लिखें। योजना से पहले लिखे शब्द जाँचें। ज़रूरत हो तो परिणाम की भाषा अलग चुनें।"},
     "approve":{"en-IN":"You choose and review a draft. Only your explicit approval saves a local file. You can download the document or PDF; nothing is sent or scheduled automatically.","te-IN":"డ్రాఫ్ట్ ఎంచుకుని చూసుకోండి. మీ స్పష్టమైన ఆమోదంతోనే స్థానిక ఫైల్ సేవ్ అవుతుంది. డాక్యుమెంట్ లేదా PDF డౌన్‌లోడ్ చేసుకోవచ్చు; ఏదీ ఆటోమేటిక్‌గా పంపదు లేదా షెడ్యూల్ చేయదు.","hi-IN":"मसौदा चुनकर जाँचें। केवल आपकी स्पष्ट मंज़ूरी से स्थानीय फ़ाइल सहेजी जाती है। दस्तावेज़ या PDF डाउनलोड करें; कुछ अपने आप भेजा या तय नहीं होता।"},
     "credits":{"en-IN":"Live speech and AI use the shared credit budget only when requested. Replaying a prepared voice guide answer uses no new call. The fixed workshop sample is free, not AI-generated.","te-IN":"లైవ్ మాటలు, AI మీరు కోరినప్పుడే షేర్డ్ క్రెడిట్లు వాడతాయి. సిద్ధమైన గైడ్ జవాబు మళ్లీ వినడానికి కొత్త కాల్ లేదు. స్థిర వర్క్‌షాప్ ఉదాహరణ ఉచితం, AI తయారు చేసింది కాదు.","hi-IN":"लाइव आवाज़ और AI अनुरोध पर साझा क्रेडिट इस्तेमाल करते हैं। तैयार गाइड जवाब दोबारा सुनने पर नई कॉल नहीं होती। तय वर्कशॉप उदाहरण मुफ़्त है, AI ने नहीं बनाया।"},
+    "work_confirm":{"en-IN":"Review the task on screen, including quantities, time, budget, context and the result you need. Only if these five details are correct, speak the two exact confirmation phrases shown.","te-IN":"స్క్రీన్‌పై పని, పరిమాణం, సమయం, బడ్జెట్, వివరాలు, కావాల్సిన ఫలితాన్ని చూడండి. ఐదు వివరాలు సరైనప్పుడు మాత్రమే చూపిన రెండు నిర్ధారణ వాక్యాలు చెప్పండి.","hi-IN":"स्क्रीन पर काम, संख्या, समय, बजट, संदर्भ और चाहिए वाला परिणाम जाँचें। पाँचों जानकारी सही होने पर ही दिखाई गई दो पुष्टि वाले वाक्य बोलें।"},
     "tell":{"en-IN":"Tell me the digital task you keep postponing. What is it about, when is it due, and what finished result do you need? Speak or type, then review the details.","te-IN":"మీరు వాయిదా వేస్తున్న డిజిటల్ పని ఏది? విషయం, గడువు, కావాల్సిన ఫలితం చెప్పండి లేదా టైప్ చేయండి. తర్వాత వివరాలు సమీక్షించండి.","hi-IN":"आप कौन सा डिजिटल काम टाल रहे हैं? विषय, समयसीमा और चाहिए वाला परिणाम बोलें या लिखें। फिर विवरण जाँचें।"},
     "choose":{"en-IN":"Drafts are ready to compare. Listen to the route summary, read the choices, or say choose first or choose second. Review the selected draft before approval.","te-IN":"డ్రాఫ్టులు పోల్చడానికి సిద్ధంగా ఉన్నాయి. సారాంశం వినండి, ఎంపికలు చదవండి, లేదా మొదటి లేదా రెండో డ్రాఫ్ట్ ఎంచుకోండి అని చెప్పండి. ఆమోదానికి ముందు చూసుకోండి.","hi-IN":"मसौदे तुलना के लिए तैयार हैं। सारांश सुनें, विकल्प पढ़ें, या पहला या दूसरा मसौदा चुनें। मंज़ूरी से पहले जाँचें।"},
     "review":{"en-IN":"Read the selected draft and check the dates, names and details. If ready, tap Approve and save result. Saying yes does not save anything.","te-IN":"ఎంచుకున్న డ్రాఫ్ట్‌లో తేదీలు, పేర్లు, వివరాలు చూసుకోండి. సిద్ధమైతే ఆమోదించి సేవ్ చేయండి బటన్ నొక్కండి. అవును అని చెప్పడం వల్ల సేవ్ కాదు.","hi-IN":"चुने मसौदे की तारीखें, नाम और विवरण जाँचें। तैयार हों तो मंज़ूर करके सहेजें बटन दबाएं। हाँ कहने से कुछ नहीं सहेजता।"},
