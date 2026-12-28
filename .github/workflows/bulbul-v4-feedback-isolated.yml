@@ -1,4 +1,4 @@
-name: Isolated Bulbul v4 feedback preflight
+name: Isolated approved Bulbul v4 feedback
 on:
   push:
     branches: [review/bulbul-v4-feedback-isolated]
@@ -6,31 +6,28 @@ on:
 permissions:
   contents: read
 jobs:
-  preflight:
+  feedback:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Run approved three-call Bulbul v4 feedback once'
     runs-on: ubuntu-22.04
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Validate synthetic summaries and compile isolated harness
+      - name: Validate fixed test inputs before model requests
         run: |
           python3 -m py_compile scripts/bulbul_v4_feedback_isolated.py
           PYTHONPATH=. python3 scripts/bulbul_v4_feedback_isolated.py --preflight
-      - name: Find documented Telugu persona IDs in released official SDK
-        run: |
-          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: sarvamai==0.1.53a1 -d /tmp/sarvam-sdk
-          python3 - <<'PY'
-          import pathlib,re,zipfile
-          wheel,=pathlib.Path('/tmp/sarvam-sdk').glob('*.whl')
-          ids=set()
-          with zipfile.ZipFile(wheel) as z:
-              for name in z.namelist():
-                  if name.endswith('.py'):
-                      raw=z.read(name).decode('utf-8',errors='ignore')
-                      ids.update(re.findall(r'["\']([a-z0-9]+_te_[a-z0-9_]+)["\']',raw))
-          assert ids, 'No Telugu personas found in released SDK types'
-          print('Official SDK Telugu persona IDs:', ', '.join(sorted(ids)))
-          PY
-      - name: Confirm no provider work scheduled
-        run: echo "No API key, no model request, no deployment."
+          command -v ffmpeg
+      - name: Three bounded TTS calls, stop on first failure
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: PYTHONPATH=. python3 scripts/bulbul_v4_feedback_isolated.py --live-confirmed-telugu-voice bindu_te_customer
+      - name: Preserve synthetic audio and objective evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bulbul-v4-synthetic-feedback
+          path: tts-feedback-evidence/
+          if-no-files-found: warn
+          retention-days: 1
