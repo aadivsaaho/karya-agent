@@ -411,7 +411,7 @@ def _travel_arrival_after_departure(itinerary):
     """One-day context + chronological final return can imply same-day arrival."""
     if len(itinerary)<3:return False
     combined="\n".join(itinerary)
-    if re.search(r"\b(?:next\s+(?:day|morning|Monday)|the\s+following\s+(?:day|morning)|day\s+2|Monday|overnight\s+(?:stay|trip|stop))\b",combined,re.I):
+    if re.search(r"\b(?:next\s+(?:day|morning|Monday)|the\s+following\s+(?:day|morning)|day\s+2|tomorrow|Monday|overnight\s+(?:stay|trip|stop))\b",combined,re.I):
         return False
     final=itinerary[-1]
     explicit_return=re.search(r"(?:return|arrive\s+back|reach\s+back).*hyderabad|hyderabad.*(?:return|arrive\s+back|reach\s+back)",final,re.I)
