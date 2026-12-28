@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as root:
                 assert formatted.value.suggested_filename=='karya-draft.html';assert 'KARYA' in Path(formatted.value.path()).read_text(encoding='utf-8')
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1');assert not errors,errors
                 expect(page.locator('#actionCoach')).to_be_visible()
-                expect(page.locator('#actionCoach h3')).to_have_text('Start now.')
+                expect(page.locator('#actionCoach h3')).to_have_text('Next step')
                 assert page.evaluate("sessionStorage.getItem('karya-action-v1')") is None
                 page.locator('#coachBlocker').select_option('information');expect(page.locator('#coachRecovery')).to_contain_text('Leave it marked unknown')
                 page.locator('#actionCoach > details > summary').click();expect(page.locator('#coachEnable')).to_be_visible()
