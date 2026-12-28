@@ -155,7 +155,8 @@ def validate_preview(source,target,content):
         raise SarvamError("Translation echoed the source rather than using the requested language; original unchanged.","translation_validation")
     value=script_text(content)
     letters=sum(c.isalpha() for c in value)
-    if letters and script_letter_count(value,target)*2<letters:
+    source_letters=sum(c.isalpha() for c in script_text(source))
+    if (source_letters and not letters) or (letters and script_letter_count(value,target)*2<letters):
         raise SarvamError("Translation did not use the requested writing script; original unchanged.","translation_validation")
     return content
 
