@@ -181,3 +181,14 @@ class StudentPresentation(unittest.TestCase):
         self.assertIn("slide_outline",student_presentation_issues(alternate.replace("### Slide 5: ","### Slide 4: "),SPEC))
         self.assertIn("team_roles",student_presentation_issues(alternate.replace("### Student 3: ","### Student 2: "),SPEC))
         self.assertIn("slide_outline",student_presentation_issues(alternate.replace("### Slide 5: Summarize conclusions and questions.","### Slide 5"),SPEC))
+
+    def test_prior_actual_native_telugu_pair_remains_accepted(self):
+        fixture=json.loads((Path(__file__).parent/"fixtures/student_native_live_dec28.json").read_text())
+        rows=fixture["outputs"]
+        spec=student_presentation_contract(fixture["goal"])
+        self.assertEqual(spec,SPEC)
+        with patch("sarvam.structured_request") as req:
+            for lang in ("auto","te-IN"):
+                plan(fixture["goal"],"dummy",output_language=lang)
+                parsed=req.call_args.args[4](response(rows[0]["content"],rows[1]["content"]))
+                self.assertEqual([item.content for item in parsed],[row["content"] for row in rows])
