@@ -185,11 +185,7 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     else:expect(page.locator('#autoSpeak')).to_be_disabled()
                 page.locator('.hero-cta').click()
                 expect(page.locator('#voiceQuotaPolicy')).to_be_visible()
-                for lang,script,needle in [('te','native',re.compile('[\\u0c00-\\u0c7f]')),('hi','native',re.compile('[\\u0900-\\u097f]')),('te','roman',re.compile('^[^\\u0c00-\\u0c7f\\u0900-\\u097f]+
-    finally:server.shutdown(); server.server_close()
-)),('hi','roman',re.compile('^[^\\u0c00-\\u0c7f\\u0900-\\u097f]+
-    finally:server.shutdown(); server.server_close()
-))]:
+                for lang,script,needle in [('te','native',re.compile('[\\u0c00-\\u0c7f]')),('hi','native',re.compile('[\\u0900-\\u097f]')),('te','roman',re.compile('^[^\\u0c00-\\u0c7f\\u0900-\\u097f]+$')),('hi','roman',re.compile('^[^\\u0c00-\\u0c7f\\u0900-\\u097f]+$'))]:
                     page.locator('#introLang').select_option(lang);page.locator('#introScript').select_option(script)
                     expected=page.evaluate('(s)=>KaryaLocale.translated(s)',wording)
                     expect(page.locator('#voiceQuotaPolicy')).to_have_text(expected);expect(page.locator('#voiceQuotaPolicy')).to_have_text(needle)
