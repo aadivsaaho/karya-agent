@@ -24,7 +24,7 @@ def check_mobile(page):
     expect(page.locator("#cards .is-recommended")).to_contain_text("45-minute workshop agenda")
     page.locator("#cards .is-recommended").click()
     expect(page.locator("#preview")).to_be_visible()
-    expect(page.locator('[data-step="3"]')).to_have_attribute("aria-current","step")
+    expect(page.locator('[data-step="2"]')).to_have_attribute("aria-current","step")
     page.locator("#fail").check()
     page.locator("#execute").click()
     expect(page.locator("#receipt")).to_contain_text("Recommended recovery")
