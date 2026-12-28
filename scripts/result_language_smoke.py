@@ -135,6 +135,49 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 # The actual canonical artifact is unchanged despite translated view.
                 real=page.request.get(base+source['receipt']['download']).body()
                 assert hashlib.sha256(real).hexdigest()==source['receipt']['sha256']
+                # Compact next-step coach stays grounded in the exact approved route.
+                expect(page.locator('#actionCoach')).to_be_visible()
+                expect(page.locator('#actionCoach h3')).to_have_text('Next step')
+                expect(page.locator('#actionCoach .kicker')).to_have_count(0)
+                expect(page.locator('#coachStep')).to_contain_text('two minutes')
+                first_action=page.evaluate("KaryaAction.firstItem(run.options.find(o=>o.id===run.events.find(e=>e.kind==='verified').meta.action))")
+                assert first_action
+                expect(page.locator('#coachExcerpt')).to_contain_text(first_action)
+                expect(page.locator('#coachStart')).to_have_text('Mark when you start')
+                expect(page.locator('#coachStatus')).to_be_hidden()
+                expect(page.locator('#coachBlocker')).to_have_value('')
+                expect(page.locator('#coachBlocker option').first).to_have_text('Select if blocked')
+                expect(page.locator('#actionCoach > details > summary')).to_have_text('Progress (optional)')
+                assert page.evaluate("sessionStorage.getItem('karya-action-v1')") is None
+                for lang in ('te','hi','en'):
+                    page.locator('#introLang').select_option(lang)
+                    if lang!='en':page.locator('[data-intro-script=native]').click()
+                    for selector,copy in [('#actionCoach h3','Next step'),('#coachStart','Mark when you start'),('#coachBlocker option:first-child','Select if blocked'),('#actionCoach > details > summary','Progress (optional)')]:
+                        expect(page.locator(selector)).to_have_text(page.evaluate('KaryaLocale.translated('+json.dumps(copy)+')'))
+                    expect(page.locator('#coachExcerpt')).to_contain_text(first_action)
+                    if lang=='te':
+                        page.locator('#actionCoach h3').scroll_into_view_if_needed()
+                        print(f'KARYA_COMPACT_COACH_TE_{w}_JPEG='+base64.b64encode(page.screenshot(type='jpeg',quality=60,animations='disabled')).decode(),flush=True)
+                page.locator('#coachBlocker').select_option('information')
+                expect(page.locator('#coachRecovery')).to_contain_text('Leave it marked unknown')
+                assert page.evaluate("sessionStorage.getItem('karya-action-v1')") is None
+                page.locator('#actionCoach > details > summary').click()
+                page.locator('#coachEnable').click()
+                expect(page.locator('#coachMetrics')).to_be_visible()
+                expect(page.locator('#coachElapsed')).to_have_text('Not started')
+                expect(page.locator('#coachOutcome option[value=complete]')).to_be_disabled()
+                page.locator('#coachStart').click()
+                expect(page.locator('#coachStart')).to_be_disabled()
+                expect(page.locator('#coachStatus')).to_have_text('You reported starting; not proof of completion.')
+                page.locator('#coachOutcome').select_option('partial')
+                expect(page.locator('#coachProgress')).to_have_text('Partly complete')
+                page.locator('#coachClear').click()
+                assert page.evaluate("sessionStorage.getItem('karya-action-v1')") is None
+                expect(page.locator('#coachBlocker')).to_have_value('')
+                expect(page.locator('#coachStart')).to_be_disabled()
+                page.locator('#newTask').click();expect(page.locator('#intent')).to_be_visible()
+                assert page.evaluate('run') is None
+                assert len(requests)==3 and len(plans)==1
                 assert not errors,errors
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                 print(f'PASS {w}: result-language preview cached, bad hash and 429 retain prior view, review gates translated HTML/PDF, original receipt bytes intact',flush=True)
