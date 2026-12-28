@@ -78,6 +78,47 @@ with tempfile.TemporaryDirectory() as root:
                 stt.return_value={'transcript':'Prepare a study plan for tomorrow','language':'en-IN','reply_language':'en-IN','words':[]}
                 page=browser.new_page(viewport={'width':390,'height':844});page.goto(base);page.locator('.hero-cta').click();expect(page.locator('#voiceTask')).to_be_enabled();page.locator('#voiceTask').click();expect(page.locator('#recordIndicator')).to_be_visible();page.wait_for_timeout(850);page.locator('#recordVoice').click();expect(page.locator('#goal')).to_have_value('Prepare a study plan for tomorrow');expect(page.locator('#scriptControl')).to_be_hidden();assert stt.call_count==3 and translit.call_count==0;expect(page.locator('[data-voice-retry="te-IN"]')).to_be_hidden();page.locator('#reviewDetails > summary').click();page.locator('#wrongLanguage summary').click();expect(page.locator('[data-voice-retry="te-IN"]')).to_be_visible();stt.return_value={'transcript':'Repati chaduvu kosam oka pranalika tayaru cheyandi','language':'te-IN','reply_language':'te-IN','words':[]};translit.return_value={'text':'రేపటి చదువు కోసం ఒక ప్రణాళిక తయారు చేయండి'};page.on('dialog',lambda d:d.accept());page.locator('[data-voice-retry="te-IN"]').click();expect(page.locator('#recordIndicator')).to_be_visible();page.wait_for_timeout(850);page.locator('#recordVoice').click();expect(page.locator('#romanGoal')).to_have_value('Repati chaduvu kosam oka pranalika tayaru cheyandi');expect(page.locator('#romanGoal')).to_be_visible();expect(page.locator('#goal')).to_be_hidden();expect(page.locator('#scriptSwitch')).to_be_enabled();expect(page.locator('#syncNote')).to_contain_text('returned English letters');assert stt.call_count==4 and stt.call_args.args[0]['language']=='te-IN' and translit.call_count==0;expect(page.locator('[data-voice-retry="te-IN"]')).to_be_hidden();page.locator('#scriptSwitch').click();expect(page.locator('#goal')).to_be_visible();expect(page.locator('#goal')).to_have_value('రేపటి చదువు కోసం ఒక ప్రణాళిక తయారు చేయండి');assert translit.call_count==1 and translit.call_args.args[0]['source']=='en-IN' and translit.call_args.args[0]['target']=='te-IN';page.close()
 
+                # Founder screenshot 1: preserve useful context and the real review gate,
+                # while keeping successful transcript UI compact on narrow mobile screens.
+                cases=[
+                    ('en','en-IN','English','I need a college project tomorrow'),
+                    ('te','te-IN','Telugu','నాకు రేపు కాలేజీ ప్రాజెక్టు చేయాలి'),
+                    ('hi','hi-IN','Hindi','कल कॉलेज प्रोजेक्ट बनाना है'),
+                ]
+                for w,h in [(320,500),(390,844)]:
+                    for lang,detected,name,transcript in cases:
+                        stt.return_value={'transcript':transcript,'language':detected,'reply_language':detected,'language_probability':.82,'words':[]}
+                        page=browser.new_page(viewport={'width':w,'height':h});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                        page.goto(base);page.locator('#introLang').select_option(lang);page.locator('.hero-cta').click()
+                        page.locator('#voiceTask').click();expect(page.locator('#recordIndicator')).to_be_visible();page.wait_for_timeout(850);page.locator('#recordVoice').click()
+                        expect(page.locator('#goal')).to_have_value(transcript);expect(page.locator('#voiceReview')).to_be_visible()
+                        expect(page.locator('#smartContext')).to_be_visible();expect(page.locator('#smartContextQuestions li')).to_have_count(2)
+                        expect(page.locator('#voiceReview > strong')).to_have_text(page.evaluate("KaryaLocale.translated('Review what you said')"))
+                        expect(page.locator('#voiceReviewWarning')).to_be_hidden();expect(page.locator('#voiceReviewInfo')).to_be_hidden();expect(page.locator('#voiceReview .review-short')).to_be_hidden()
+                        summary=page.locator('#reviewDetails > summary');confirm=page.locator('#quickReview')
+                        assert summary.bounding_box()['y']+summary.bounding_box()['height']<confirm.bounding_box()['y']
+                        expect(page.locator('#voiceConfirmed')).not_to_be_checked()
+                        summary.click();expect(page.locator('#voiceReviewInfo')).to_be_visible()
+                        expected=page.evaluate("(s)=>KaryaLocale.translated(s)",f'Detected language: {name}.')
+                        expect(page.locator('#voiceReviewInfo')).to_have_text(expected);expect(page.locator('#voiceDetectionScore')).to_contain_text('82%')
+                        expect(page.locator('#voiceReview .review-short')).to_be_visible();expect(page.locator('#wrongLanguage summary')).to_be_visible()
+                        summary.click()
+                        if lang!='en':
+                            page.locator('#scriptSwitch').click();expect(page.locator('#romanGoal')).to_be_visible()
+                            expect(page.locator('#syncNote')).to_have_text('');expect(page.locator('#syncNote')).to_be_hidden();expect(page.locator('#voiceConfirmed')).not_to_be_checked()
+                            page.locator('#scriptSwitch').click();expect(page.locator('#goal')).to_have_value(transcript)
+                        confirm.scroll_into_view_if_needed()
+                        assert confirm.evaluate("""el=>{const r=el.getBoundingClientRect();const t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return t===el||el.contains(t)}""")
+                        confirm.click();expect(page.locator('#voiceConfirmed')).to_be_checked()
+                        page.locator('#goal').fill(transcript+' 10');expect(page.locator('#voiceConfirmed')).not_to_be_checked()
+                        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1') and not errors
+                        page.close();print('PASS compact transcript review',w,h,lang,'context retained, disclosure before confirm, safety gate',flush=True)
+                # An unrecognized language remains a visible, actionable warning rather than silent success.
+                stt.return_value={'transcript':'Prepare a study plan for tomorrow','language':'unknown','reply_language':'en-IN','words':[]}
+                page=browser.new_page(viewport={'width':320,'height':500});page.goto(base);page.locator('.hero-cta').click();page.locator('#voiceTask').click();expect(page.locator('#recordIndicator')).to_be_visible();page.wait_for_timeout(850);page.locator('#recordVoice').click()
+                expect(page.locator('#voiceReviewWarning')).to_be_visible();expect(page.locator('#voiceReviewWarning')).to_have_text('Check the detected language in Review details, or record again.')
+                expect(page.locator('#voiceConfirmed')).not_to_be_checked();page.close()
+
             # No-credit failure-path audit of the guided hosted experience.
             page=browser.new_page(viewport={'width':390,'height':844},accept_downloads=True)
             failures=[];page.on('pageerror',lambda e:failures.append(str(e)))
