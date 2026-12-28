@@ -57,6 +57,33 @@ class TranslationTests(unittest.TestCase):
         with self.assertRaises(SarvamError):validate_preview("By 29 December and on 30 November","te-IN","30 డిసెంబర్ లోపు మరియు 29 నవంబర్ నాడు")
         with self.assertRaises(SarvamError):validate_preview("10:30 AM and 6:00 PM","te-IN","6:00 PM మరియు 10:30 AM సమయాలు")
 
+    def test_actual_native_echo_and_script_label_inflation(self):
+        # Actual controlled TE->EN call, run 52235816729: model echoed
+        # this source verbatim instead of translating it.
+        actual="# ట్రిప్ చెక్‌లిస్ట్\n- [ ] 29 డిసెంబర్ లోపు 10:30 AM టైమింగ్‌ను నిర్ధారించండి\n- [ ] ₹2,000 బడ్జెట్‌ను సెట్ చేయండి\n- [ ] ఛార్జీని ధృవీకరించండి; తెలియదు\nhttps://example.org/info"
+        def response(content):
+            def fake(req,timeout):
+                body=json.loads(req.data)
+                self.assertEqual(body["messages"][1]["content"],actual)
+                prompt=body["messages"][0]["content"]
+                self.assertIn("TARGET LANGUAGE: English",prompt)
+                self.assertIn("source is predominantly written in Telugu",prompt)
+                self.assertIn("Never echo the source unchanged",prompt)
+                return io.BytesIO(json.dumps({"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"content":content})}}]}).encode())
+            return fake
+        with self.assertRaises(SarvamError):translate(actual,"en-IN","fake-key",response(actual))
+        self.assertEqual(translate(actual,"en-IN","fake-key",response(SRC)),SRC)
+        # The guard cannot be fooled by substantial preserved URL text or
+        # by changing one native character while leaving the rest native.
+        native="# ప్రయాణం\n- [ ] వివరాలు తనిఖీ చేయండి\nKARYA PDF URL INR AM\nhttps://example.org/english-translation-words-should-not-count"
+        for target in ("en-IN","hi-IN"):
+            with self.assertRaises(SarvamError):validate_preview(native,target,native)
+            with self.assertRaises(SarvamError):validate_preview(native,target,native.replace("ప్రయాణం","ప్రయాణము"))
+        english="# Trip\n- [ ] Check details\nKARYA PDF URL INR AM\nhttps://example.org/english-translation-words-should-not-count"
+        hindi="# यात्रा\n- [ ] विवरण जाँचें\nKARYA PDF URL INR AM\nhttps://example.org/english-translation-words-should-not-count"
+        self.assertEqual(validate_preview(native,"en-IN",english),english)
+        self.assertEqual(validate_preview(native,"hi-IN",hindi),hindi)
+
     def test_public_session_verified_source_cache_and_budget(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)
