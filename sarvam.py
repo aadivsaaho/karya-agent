@@ -8,7 +8,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from engine import validate_candidates, number, ALLOWED_TOOLS
 from presentation_contract import (student_presentation_contract,student_presentation_prompt,student_presentation_issues,
-                                   presentation_language_hint,presentation_allow_mixed_language)
+                                   presentation_language_hint,presentation_allow_mixed_language,student_presentation_pair_distinct)
 
 ENDPOINT="https://api.sarvam.ai/v2/chat/completions"
 # Keep the provider's structure small and straightforward. Numeric bounds,
@@ -545,6 +545,8 @@ def parse_with_format_contract(data,contract):
                      if any("first_action_language" in row["issues"] for row in failed) else
                      "A presentation alternative omits explicitly requested slide topics, individual team responsibilities, checklist items, or a usable first action, or invents an unconfirmed duration; no action executed.")
             raise SarvamError(message,"format_contract",{"presentation_issues":failed})
+        if not student_presentation_pair_distinct([a.content for a in actions]):
+            raise SarvamError("Presentation alternatives repeat the same substantive slide outline and team responsibilities; no action executed.","format_contract",{"presentation_pair_issue":"duplicate_outline_roles"})
     # The provider once inverted a by-date into "do not commit before DATE"
     # in its advisory caveat even though the artifact itself was correct.
     # Correct only that exact unsupported clause *before* user review; keep
