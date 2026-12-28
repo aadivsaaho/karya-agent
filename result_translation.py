@@ -39,6 +39,19 @@ def script_letter_count(text,lang):
         return sum(a<=ord(c)<=b and c.isalpha() for c in text)
     return sum("LATIN" in unicodedata.name(c,"") and c.isalpha() for c in text)
 
+def deadline_relation(line,language):
+    """Narrow check for named-date English by/on expressions, not all temporal semantics."""
+    months=r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+    pattern=rf"\b(by|on)\s+(?:\d{{1,2}}\s+{months}|{months}\s+\d{{1,2}})\b"
+    if language=="en-IN":
+        match=re.search(pattern,line,re.I)
+        return match[1].lower() if match else None
+    if language=="te-IN":
+        if re.search(r"లోపు|కల్లా|వరకు|ముందు",line):return "by"
+    if language=="hi-IN":
+        if re.search(r"तक|से पहले|से पूर्व",line):return "by"
+    return None
+
 def validate_preview(source,target,content):
     if target not in LANGUAGES:raise ValueError("Unsupported result language")
     if not isinstance(content,str) or not 1<=len(content)<=MAX_PREVIEW or not meaningful_text(content):
@@ -49,6 +62,15 @@ def validate_preview(source,target,content):
     if len(s)!=len(t) or any(shape(a)!=shape(b) or number_tokens(a)!=number_tokens(b)
                              or urls(a)!=urls(b) or currency_tokens(a)!=currency_tokens(b) for a,b in zip(s,t)):
         raise SarvamError("Translation changed a number, link, currency or document structure; original unchanged.","translation_validation")
+    # If an English line contains an explicit named date, preserve the "by/on" relation.
+    # Requiring a clear deadline marker is conservative; an unacceptable paraphrase is
+    # rejected rather than silently changing the user's task. This does not prove meaning.
+    for a,b in zip(s,t):
+        relation=deadline_relation(a,"en-IN")
+        if target!="en-IN" and relation=="by" and deadline_relation(b,target)!="by":
+            raise SarvamError("Translation did not preserve an explicit by-date; original unchanged.","translation_validation")
+        if target!="en-IN" and relation=="on" and deadline_relation(b,target)=="by":
+            raise SarvamError("Translation turned an on-date into a deadline; original unchanged.","translation_validation")
     # The guard checks a material amount of expected script, not semantic accuracy.
     letters=sum(c.isalpha() for c in content)
     if letters and script_letter_count(content,target)<max(1,letters//4):
