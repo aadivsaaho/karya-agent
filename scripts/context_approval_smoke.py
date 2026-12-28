@@ -42,9 +42,9 @@ with tempfile.TemporaryDirectory() as root, patch.dict(os.environ,{'SARVAM_API_K
                 expect(panel.locator('strong')).to_have_text(translated)
                 if lang!='en':assert translated!=LABEL
                 check.check();expect(button).to_be_enabled()
-                page.locator('#backToOptions').click();route(run,'1')
+                page.locator('#backToWelcome').click();route(run,'1')
                 expect(panel).to_be_hidden();expect(button).to_be_enabled()
-                page.locator('#backToOptions').click();route(run,'0')
+                page.locator('#backToWelcome').click();route(run,'0')
                 expect(panel).to_be_visible();expect(check).not_to_be_checked();expect(button).to_be_disabled()
                 check.check();page.locator('#editTask').click()
                 page.locator('#goal').fill(EDITED);expect(page.locator('#typedConfirmed')).not_to_be_checked()
