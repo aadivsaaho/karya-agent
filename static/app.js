@@ -644,6 +644,23 @@ refreshTypedReview();
  const shell=$('#guideShell'),body=$('#guideBody'),toggle=$('#guideToggle'),words=$('#guideWords'),mic=$('#guideMic'),confirm=$('#guideConfirm'),apply=$('#guideApply'),useTask=$('#guideUseTask'),listen=$('#guideListen'),listenCurrent=$('#guideListenCurrent'),audio=$('#guideAudio'),status=$('#guideStatus');
  let on=false,stageView=0,epoch=0,stream=null,capture=null,starting=false,pending=false,timer=null,chosen=null,heard=null,command=null,cache=new Map();
  let confirmedWords=null,aiTurns=0,aiAnswer=null,aiToken=null,aiLanguage=null,detailField=null,detailGoal=null;
+ const handsfreeButton=$('#guideHandsFree'),handsfreeState=$('#guideHandsFreeState');
+ let handsfree=null,handsfreeTimer=null,vad=null;
+ const foreground=()=>document.visibilityState==='visible'&&document.hasFocus();
+ const handsfreeReady=()=>on&&voiceAvailable&&!saarasExhausted&&!!(window.AudioContext||window.webkitAudioContext)&&!!navigator.mediaDevices?.getUserMedia&&!!window.MediaRecorder;
+ function releaseVad(){if(vad){clearInterval(vad.interval);try{vad.source.disconnect();vad.analyser.disconnect()}catch(_){}vad=null}}
+ function releaseHandsfree(){clearTimeout(handsfreeTimer);handsfreeTimer=null;releaseVad();if(handsfree){clearTimeout(handsfree.sessionTimer);handsfree.context.close().catch(()=>{});handsfree=null}text(handsfreeState,'')}
+ function pauseHandsfree(message='Hands-free guide is paused. Use the on-screen controls to continue.'){if(!handsfree)return;cancel();note(message);refresh()}
+ function queueHandsfree(phase){const hf=handsfree;if(!hf)return;clearTimeout(handsfreeTimer);
+  if(hf.turns>=5){pauseHandsfree('Voice guide limit reached. Check the displayed words and use the on-screen controls.');return}
+  if(!foreground()||!handsfreeReady()||blocked()){pauseHandsfree();return}
+  handsfreeTimer=setTimeout(()=>{if(handsfree!==hf)return;if(!foreground()||!handsfreeReady()||blocked()||active()||!audio.paused||!voiceAudio.paused){pauseHandsfree();return}startMic(phase)},350)
+ }
+ function startVad(acquired,turn,phase){const hf=handsfree;if(!hf||hf.context.state!=='running')throw new Error('Unavailable microphone detection');const source=hf.context.createMediaStreamSource(acquired),analyser=hf.context.createAnalyser();analyser.fftSize=1024;source.connect(analyser);const buffer=new Float32Array(analyser.fftSize),started=performance.now();let voiced=0,lastVoice=0;
+  const interval=setInterval(()=>{if(handsfree!==hf||!foreground()||capture!==turn||turn.rec.state!=='recording'){releaseVad();if(handsfree===hf&&!foreground())pauseHandsfree();return}try{analyser.getFloatTimeDomainData(buffer);const rms=Math.sqrt(buffer.reduce((sum,x)=>sum+x*x,0)/buffer.length);const now=performance.now();if(rms>.025){voiced++;lastVoice=now}if(voiced>=3&&now-lastVoice>=900){turn.send=true;turn.rec.stop()}else if(now-started>=7000&&voiced<3){turn.send=false;turn.rec.stop()}}catch(_){pauseHandsfree()}},100);
+  vad={source,analyser,interval};
+  text(handsfreeState,phase==='confirm'?'Check the displayed words. Say “Use these words” or stop and edit them.':'Listening. Speak one short question or task; silence stops recording.');
+ }
  const aiBox=$('#guideAiControls'),aiAsk=$('#guideAskAi'),aiOutput=$('#guideAiAnswer'),aiProof=$('#guideAiProof'),aiSpeak=$('#guideAiSpeak'),aiContext=$('#guideAiContext'),aiContextLabel=$('#guideAiContextLabel'),addDetail=$('#guideAddDetail'),skipDetail=$('#guideSkipDetail');
  const aiLeft=()=>Math.max(0,Math.min(3-aiTurns,guideAiRemaining??3));
  const clearAi=()=>{confirmedWords=null;aiAnswer=null;aiToken=null;aiLanguage=null;detailField=null;detailGoal=null;aiContext.checked=false;show(aiOutput,false);show(aiProof,false);show(aiSpeak,false);show(addDetail,false);show(skipDetail,false);show(aiBox,false)};
@@ -655,14 +672,15 @@ refreshTypedReview();
  const blocked=()=>busy||speechBusy||!!recorder||resultNavigationBusy();
  function stopTracks(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
  function stopAudio(){audio.pause();voiceAudio.pause()}
- function cancel(){epoch++;clearTimeout(timer);timer=null;if(capture){capture.send=false;try{if(capture.rec.state!=='inactive')capture.rec.stop()}catch(_){}capture=null}stopTracks();starting=false;pending=false;stopAudio()}
+ function cancel(){epoch++;releaseHandsfree();clearTimeout(timer);timer=null;if(capture){capture.send=false;try{if(capture.rec.state!=='inactive')capture.rec.stop()}catch(_){}capture=null}stopTracks();starting=false;pending=false;stopAudio()}
  function resetTurn(){words.value='';heard=null;command=null;confirmedWords=null;show(apply,false);show(useTask,false);show(addDetail,false);show(aiBox,false);note('')}
  function displayAnswer(id){chosen=id;text($('#guideAnswer'),answers[id]);show($('#guideAnswer'));show(listen);show($('#guideAudioNote'));audio.pause();show(audio,false);refresh()}
- function refresh(){const available=on&&!active()&&!blocked();
+ function refresh(){const available=on&&!active()&&!blocked()&&!handsfree;
+  show($('#guideHandsFreeControls'),on);handsfreeButton.disabled=!handsfree&&(!available||!handsfreeReady());handsfreeButton.setAttribute('aria-pressed',String(!!handsfree));text(handsfreeButton,handsfree?'Stop hands-free guide':'Start hands-free guide');
   mic.disabled=!on||!voiceAvailable||saarasExhausted||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder||starting||pending||blocked();
-  if(capture)mic.disabled=false;
+  if(capture)mic.disabled=false;if(handsfree)mic.disabled=true;
   text(mic,capture?'Stop and show text':stageView===0?'Record question':'Record command');
-  words.disabled=active();confirm.disabled=!available||!words.value.trim();
+  words.disabled=active()||!!handsfree;confirm.disabled=!available||!words.value.trim();
   apply.disabled=!available;useTask.disabled=!available;$('#guideSpeakTask').disabled=!available||!voiceAvailable||saarasExhausted;$('#guideTypeTask').disabled=!available;
   const key=chosen+'|'+lang();listen.disabled=!available||!chosen||(!cache.has(key)&&(!voiceAvailable||bulbulExhausted));
   const actual=!!run&&run.mode!=='demo'&&(stageView===2||stageView===3||stageView===4);show(listenCurrent,actual);
@@ -676,7 +694,7 @@ refreshTypedReview();
  }
  function stage(v){if(v!==stageView){cancel();resetTurn();clearAi()}stageView=v;shell.dataset.guideOn=String(on);show(body,on);show($('#guideFAQ'),stageView===0);show($('#guideStageText'),stageView===0);show($('.guide-actions'),stageView<=1);text($('#guideStageText'),stageView===0?'Ask about KARYA or tell us the task you are putting off.':answers[stageAnswer()]);if(on)displayAnswer(stageAnswer());refresh()}
  toggle.onclick=()=>{on=!on;if(!on){cancel();resetTurn();clearAi();chosen=null;show(audio,false);show($('#guideAnswer'),false);show(listen,false);show($('#guideAudioNote'),false)}else displayAnswer(stageAnswer());shell.dataset.guideOn=String(on);toggle.setAttribute('aria-expanded',String(on));text(toggle,on?'Voice guide · ON':'Voice guide · OFF');show(body,on);if(!on&&view>0)requestAnimationFrame(()=>scrollStageTop());refresh()};
- document.querySelectorAll('[data-guide-answer]').forEach(b=>b.onclick=()=>{if(on&&!active()){resetTurn();clearAi();displayAnswer(b.dataset.guideAnswer)}});
+ document.querySelectorAll('[data-guide-answer]').forEach(b=>b.onclick=()=>{if(on&&!active()&&!handsfree){resetTurn();clearAi();displayAnswer(b.dataset.guideAnswer)}});
  words.oninput=()=>{confirmedWords=null;command=null;show(apply,false);show(useTask,false);show(addDetail,false);note('');refresh()};
  function normalize(v){return v.toLowerCase().trim().replace(/[.!?।,;:]+$/u,'').replace(/\s+/g,' ')}
  const is=(value,phrases)=>phrases.includes(value);
@@ -716,28 +734,53 @@ refreshTypedReview();
  useTask.onclick=()=>{if(!on||active()||blocked()||!words.value.trim()||stageView>1)return;const value=words.value.trim(),d=heard;cancel();resetTurn();editTask();if(d){replyLanguage=d.reply_language||lang();setInputSource('voice');acceptVoiceTranscript(d,d.language||lang());if(value!==d.transcript){$('#goal').value=value;$('#goal').dispatchEvent(new Event('input'));retainOriginalHeard(d.transcript,value);refreshCharacterCounts()}}else{clearVoiceReview();setInputSource('text');$('#goal').value=value;$('#goal').dispatchEvent(new Event('input'));document.body.dataset.input='text';$('#goal').focus()}note('Review the task details before continuing.')};
  $('#guideSpeakTask').onclick=()=>{if(!on||active()||blocked())return;cancel();resetTurn();editTask();$('#voiceTask').click()};
  $('#guideTypeTask').onclick=()=>{if(!on||active()||blocked())return;cancel();resetTurn();editTask();$('#typeTask').click()};
- mic.onclick=async()=>{if(!on)return;if(capture){if(capture.rec.state==='recording'){capture.send=true;clearTimeout(timer);timer=null;capture.rec.stop()}return}
-  if(active()||blocked()||!voiceAvailable||saarasExhausted)return;const t=++epoch;starting=true;resetTurn();stopAudio();refresh();
-  try{const acquired=await navigator.mediaDevices.getUserMedia({audio:true});if(!on||t!==epoch){acquired.getTracks().forEach(x=>x.stop());return}stream=acquired;const formats=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm'];const mime=formats.find(x=>MediaRecorder.isTypeSupported(x));if(!mime)throw new Error('Unsupported microphone');
+ mic.onclick=()=>startMic(null);
+ async function startMic(phase){if(!on||(!phase&&handsfree))return;if(capture){if(capture.rec.state==='recording'){capture.send=true;clearTimeout(timer);timer=null;capture.rec.stop()}return}
+  if(active()||blocked()||!voiceAvailable||saarasExhausted)return;const hf=phase&&handsfree;if(phase&&(!hf||!foreground()||hf.turns>=5||!audio.paused||!voiceAudio.paused)){pauseHandsfree();return}if(hf)hf.turns++;const t=++epoch;starting=true;if(phase!=='confirm')resetTurn();stopAudio();refresh();
+  try{const acquired=await navigator.mediaDevices.getUserMedia({audio:true});if(!on||t!==epoch||(hf&&(!foreground()||handsfree!==hf))){acquired.getTracks().forEach(x=>x.stop());if(handsfree===hf)pauseHandsfree();return}stream=acquired;const formats=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm'];const mime=formats.find(x=>MediaRecorder.isTypeSupported(x));if(!mime)throw new Error('Unsupported microphone');
    const rec=new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:48000}),chunks=[],turn={rec,send:false};capture=turn;
    rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
    rec.onerror=()=>{cancel();note('Microphone unavailable. Use text or the guide choices.');refresh()};
-   rec.onstop=async()=>{if(capture===turn)capture=null;acquired.getTracks().forEach(track=>track.stop());if(stream===acquired)stream=null;if(t===epoch){clearTimeout(timer);timer=null}if(!on||t!==epoch||!turn.send){if(on&&t===epoch){note('Recording limit reached. Record again or type.');refresh()}return}
-    const blob=new Blob(chunks,{type:rec.mimeType||mime});if(!blob.size||blob.size>400000){note('Recording empty or too large. Try a shorter clip.');refresh();return}
-    pending=true;note('Transcribing with Saaras v4…');refresh();try{const ready=limitedLive?await canonicalShortWav(blob):blob;if(!on||t!==epoch)return;const d=await post('/api/voice/transcribe',{audio:asBase64(await ready.arrayBuffer()),mime:ready.type,language:'unknown',keyterms:[],consent:true});if(!on||t!==epoch)return;if(typeof d.transcript!=='string'||!d.transcript.trim())throw new Error('Empty transcript');heard=d;words.value=d.transcript.slice(0,500);note('Saaras v4 · Check these words before using them.')}catch(_){if(on&&t===epoch)note('Speech could not be transcribed. Type or choose a guide topic.')}finally{if(t===epoch){pending=false;refresh()}}};
-   rec.start();note('Recording… maximum 12 seconds. Tap Stop to send.');timer=setTimeout(()=>{if(capture===turn&&rec.state==='recording'){turn.send=false;rec.stop()}},12000);
-  }catch(_){if(t===epoch){stopTracks();capture=null;note('Microphone unavailable. Use text or the guide choices.')}}finally{if(t===epoch){starting=false;refresh()}}
+   rec.onstop=async()=>{if(t===epoch)releaseVad();if(capture===turn)capture=null;acquired.getTracks().forEach(track=>track.stop());if(stream===acquired)stream=null;if(t===epoch){clearTimeout(timer);timer=null}if(!on||t!==epoch||!turn.send||(hf&&(!foreground()||handsfree!==hf))){if(on&&t===epoch){if(hf)pauseHandsfree('No clear speech detected. Nothing was sent.');else {note('Recording limit reached. Record again or type.');refresh()}}return}
+    const blob=new Blob(chunks,{type:rec.mimeType||mime});if(!blob.size||blob.size>400000){if(hf)pauseHandsfree();else{note('Recording empty or too large. Try a shorter clip.');refresh()}return}
+    pending=true;note('Transcribing with Saaras v4…');refresh();try{const ready=limitedLive?await canonicalShortWav(blob):blob,encoded=asBase64(await ready.arrayBuffer());if(!on||t!==epoch||(hf&&(!foreground()||handsfree!==hf)))return;const d=await post('/api/voice/transcribe',{audio:encoded,mime:ready.type,language:'unknown',keyterms:[],consent:true});if(!on||t!==epoch||(hf&&(!foreground()||handsfree!==hf)))return;if(typeof d.transcript!=='string'||!d.transcript.trim())throw new Error('Empty transcript');
+     if(hf){pending=false;if(phase==='confirm'){finishHandsfreeConfirmation(d.transcript);return}heard=d;words.value=d.transcript.slice(0,500);hf.first=words.value;hf.heard=d;note('Saaras v4 · Check these words before using them.');refresh();queueHandsfree('confirm');return}
+     heard=d;words.value=d.transcript.slice(0,500);note('Saaras v4 · Check these words before using them.')}catch(_){if(on&&t===epoch){if(hf)pauseHandsfree();else note('Speech could not be transcribed. Type or choose a guide topic.')}}finally{if(t===epoch){pending=false;refresh()}}};
+   rec.start();if(hf){startVad(acquired,turn,phase)}else note('Recording… maximum 12 seconds. Tap Stop to send.');timer=setTimeout(()=>{if(capture===turn&&rec.state==='recording'){turn.send=false;rec.stop()}},12000);
+  }catch(_){if(t===epoch){cancel();note('Microphone unavailable. Use text or the guide choices.');refresh()}}finally{if(t===epoch){starting=false;refresh()}}
+ }
+ listen.onclick=()=>playFixedAnswer(false);
+ async function playFixedAnswer(automated){if(!on||active()||blocked()||!chosen||(!automated&&handsfree)){if(automated&&handsfree)pauseHandsfree();return}const id=chosen,language=lang(),key=id+'|'+language,t=epoch,hf=automated&&handsfree;
+  const play=()=>{show(audio);if(hf){if(handsfree!==hf||!foreground()){pauseHandsfree();return}hf.playing=true;text(handsfreeState,'Guide audio is playing. The microphone is off.');audio.play().catch(()=>{if(handsfree===hf)pauseHandsfree()})}else audio.play().catch(()=>{})};
+  if(cache.has(key)){audio.src=cache.get(key);play();note('Guide answer ready. Replay uses no new call.');return}
+  if(!voiceAvailable||bulbulExhausted){if(hf)pauseHandsfree();return}pending=true;stopAudio();note('Preparing guide audio with Bulbul v3…');refresh();try{const d=await post('/api/voice/guide',{answer:id,language,consent:true});if(!on||epoch!==t||chosen!==id||lang()!==language)return;const raw=atob(d.audio),buf=Uint8Array.from(raw,c=>c.charCodeAt(0));if(!buf.length)throw new Error('Missing audio');const url=URL.createObjectURL(new Blob([buf],{type:'audio/mpeg'}));cache.set(key,url);audio.src=url;play();note('Guide answer ready. Replay uses no new call.')}catch(_){if(on&&epoch===t){if(hf)pauseHandsfree();else note('Guide audio unavailable. The written answer is still here.')}}finally{if(epoch===t){pending=false;refresh()}}
+ }
+ function finishHandsfreeConfirmation(value){const hf=handsfree;if(!hf)return;const normalized=normalize(value),valid=['use these words','ఈ మాటలు వాడండి','ఈ మాటలు ఉపయోగించండి','ee maatalu vaadandi','ee matalu vadandi','ये शब्द इस्तेमाल करें','इन शब्दों का इस्तेमाल करें','ye shabd istemal kare','ye shabd istemaal kare'];
+  // A generic yes, approval request, negation or playback words never confirm.
+  if(!valid.includes(normalized)){pauseHandsfree('Confirmation was not recognized. Check the displayed words; nothing was applied.');return}
+  words.value=hf.first;heard=hf.heard;const original=normalize(hf.first),candidate=faq(original),cmd=recognize(original);
+  // Broad manual FAQ matching is not sufficient to keep an automatic session
+  // running: only clearly recognized onboarding questions may re-arm the mic.
+  const fixed=candidate&&(/^(?:what is this|what is it|what can karya do|how do i use it|how does this work|explain simply|explain again|which languages|which languages are supported|do live calls use credits|how do i save|what details should i give|ఇది ఏంటి|ఇది ఏమిటి|ఇది ఎలా వాడాలి|సులభంగా చెప్పండి|మళ్లీ చెప్పండి|idi enti|idi emiti|idi ela vadali|idi ela vaadali|malli cheppu|simple ga cheppu|ये क्या है|यह क्या है|इसे कैसे इस्तेमाल करें|सरल शब्दों में समझाएं|फिर समझाओ|ye kya hai|yeh kya hai|ise kaise use kare|phir samjhao)$/iu.test(original));
+  if(!fixed||cmd||detailField){releaseHandsfree();refresh();confirm.onclick();return}
+  confirm.onclick();if(handsfree!==hf)return;if(hf.turns>=5){pauseHandsfree('Voice guide limit reached. Check the displayed words and use the on-screen controls.');return}playFixedAnswer(true)
+ }
+ handsfreeButton.onclick=async()=>{if(handsfree){pauseHandsfree();return}if(!handsfreeReady()||active()||blocked()||!foreground())return;const AudioCtx=window.AudioContext||window.webkitAudioContext;let context;
+  try{context=new AudioCtx();const hf={context,turns:0,first:null,heard:null,playing:false,sessionTimer:null};handsfree=hf;hf.sessionTimer=setTimeout(()=>{if(handsfree===hf)pauseHandsfree()},90000);stopAudio();resetTurn();refresh();await context.resume();if(handsfree!==hf||!foreground()){if(handsfree===hf)pauseHandsfree();return}if(context.state!=='running'){pauseHandsfree();return}displayAnswer(stageAnswer());playFixedAnswer(true)}catch(_){if(handsfree)pauseHandsfree();else if(context)context.close().catch(()=>{})}
  };
- listen.onclick=async()=>{if(!on||active()||blocked()||!chosen)return;const id=chosen,language=lang(),key=id+'|'+language,t=epoch;if(cache.has(key)){audio.src=cache.get(key);show(audio);audio.play().catch(()=>{});note('Guide answer ready. Replay uses no new call.');return}
-  if(!voiceAvailable||bulbulExhausted)return;pending=true;stopAudio();note('Preparing guide audio with Bulbul v3…');refresh();try{const d=await post('/api/voice/guide',{answer:id,language,consent:true});if(!on||epoch!==t||chosen!==id||lang()!==language)return;const raw=atob(d.audio),buf=Uint8Array.from(raw,c=>c.charCodeAt(0));if(!buf.length)throw new Error('Missing audio');const url=URL.createObjectURL(new Blob([buf],{type:'audio/mpeg'}));cache.set(key,url);audio.src=url;show(audio);audio.play().catch(()=>{});note('Guide answer ready. Replay uses no new call.')}catch(_){if(on&&epoch===t)note('Guide audio unavailable. The written answer is still here.')}finally{if(epoch===t){pending=false;refresh()}}
- };
+ audio.addEventListener('ended',()=>{if(handsfree&&handsfree.playing){handsfree.playing=false;queueHandsfree('ask')}});
+ audio.addEventListener('pause',()=>{if(handsfree&&handsfree.playing&&!audio.ended)pauseHandsfree()});
+ audio.addEventListener('error',()=>{if(handsfree)pauseHandsfree()});
+ document.addEventListener('play',e=>{if(handsfree&&(e.target!==audio||capture||starting))pauseHandsfree()},true);
+ window.addEventListener('blur',()=>{if(handsfree)pauseHandsfree()});
+ document.addEventListener('visibilitychange',()=>{if(handsfree&&!foreground())pauseHandsfree()});
 
  aiAsk.onclick=async()=>{if(!on||active()||blocked()||!confirmedWords||!voiceAvailable||aiLeft()<=0)return;const t=epoch,language=lang(),question=confirmedWords,context=aiContext.checked&&stageView===1&&reviewMatchesGuideTask()?$('#goal').value.trim():'',previous=aiAnswer||'';pending=true;aiTurns++;aiToken=null;aiLanguage=language;detailField=null;detailGoal=null;show(aiSpeak,false);show(aiOutput,false);show(aiProof,false);stopAudio();note('Preparing a bounded 105B guide answer…');refresh();try{const d=await post('/api/guide/ask',{question,language,context,previous,consent:true});if(!on||t!==epoch||lang()!==language||words.value.trim()!==question)return;if(!['help','clarify','unsupported'].includes(d.kind)||typeof d.message!=='string'||!d.message.trim()||d.message.length>350||!['none','task','deadline','audience','requirements','output'].includes(d.field))throw new Error('Invalid guide answer');if(d.model_used===false)aiTurns=Math.max(0,aiTurns-1);aiAnswer=d.message;aiToken=typeof d.token==='string'?d.token:null;aiLanguage=language;show(aiProof,d.model_used===true);if(d.kind==='clarify'&&context&&d.field!=='none'&&stageView===1&&context===$('#goal').value.trim()){detailField=d.field;detailGoal=$('#goal').value;note('Answer this clarification, then confirm the words before adding them to your task.');confirmedWords=null}else note(d.model_used===true?'Guide answer ready. No actions taken.':'Using the fixed guide scope. No live AI call made.');renderAi()}catch(_){if(on&&t===epoch)note('Live guide answer unavailable. Use the fixed guide choices or type your task.')}finally{if(t===epoch){pending=false;refresh()}}};
  aiSpeak.onclick=async()=>{if(!on||active()||blocked()||!aiToken||lang()!==aiLanguage)return;const token=aiToken,key='ai:'+token,t=epoch,language=aiLanguage;if(cache.has(key)){audio.src=cache.get(key);show(audio);audio.play().catch(()=>{});note('Guide answer ready. Replay uses no new call.');return}if(!voiceAvailable||bulbulExhausted)return;pending=true;stopAudio();note('Preparing guide audio with Bulbul v3…');refresh();try{const d=await post('/api/guide/speak',{token,language,consent:true});if(!on||t!==epoch||aiToken!==token||lang()!==language)return;const raw=atob(d.audio),buf=Uint8Array.from(raw,c=>c.charCodeAt(0));if(!buf.length)throw new Error('Missing audio');const url=URL.createObjectURL(new Blob([buf],{type:'audio/mpeg'}));cache.set(key,url);audio.src=url;show(audio);audio.play().catch(()=>{});note('Guide answer ready. Replay uses no new call.')}catch(_){if(on&&t===epoch){aiToken=null;note('Guide audio expired or unavailable. The written answer is still here.')}}finally{if(t===epoch){pending=false;refresh()}}};
  skipDetail.onclick=()=>{if(!on||active()||blocked())return;detailField=null;detailGoal=null;confirmedWords=null;show(addDetail,false);show(skipDetail,false);note('Clarification skipped. Unknown details remain unknown.');refresh()};
  addDetail.onclick=()=>{if(!on||active()||blocked()||!detailField||stageView!==1||detailGoal!==$('#goal').value||!confirmedWords||confirmedWords!==words.value.trim())return;const label=({task:'Topic',deadline:'Date/time',audience:'Audience',requirements:'Requirements',output:'Deliverable'}[detailField]||'Detail'),goal=$('#goal'),value=goal.value+'\n'+label+': '+confirmedWords;if(value.length>goal.maxLength){note('Task is too long. Edit the task box before continuing.');return}goal.value=value;goal.dispatchEvent(new Event('input'));resetTurn();clearAi();note('Detail added. Review and confirm your task again.');navigate($('#goalEditor'));refresh()};
  listenCurrent.onclick=()=>{if(on&&!active()&&!blocked()){stopAudio();speakCurrent(stageView===4,true)}};
- introLang.addEventListener('change',()=>{stopAudio();show(audio,false);renderAi();refresh()});introScript.addEventListener('change',renderAi);
+ introLang.addEventListener('change',()=>{if(handsfree)pauseHandsfree();stopAudio();show(audio,false);renderAi();refresh()});introScript.addEventListener('change',()=>{if(handsfree)pauseHandsfree();renderAi()});
  window.addEventListener('pagehide',()=>{cancel();cache.forEach(url=>URL.revokeObjectURL(url));cache.clear()});
- window.KaryaGuide={stage,refresh,busy:active,token:()=>epoch,isOn:()=>on};stage(view);
+ window.KaryaGuide={stage,refresh,busy:()=>active()||!!handsfree,token:()=>epoch,isOn:()=>on};stage(view);
 })();
