@@ -12,6 +12,7 @@ GOALS=(
     "College project kal present karna hai. Teen students, paanch slides. Outline, team roles aur checklist dein.",
     "మా కాలేజీ ప్రాజెక్ట్ ప్రెజెంటేషన్ రేపు. మూడు విద్యార్థులు, ఐదు స్లైడ్లు. స్లైడ్ రూపురేఖలు, బృంద బాధ్యతలు, చివరి తనిఖీ జాబితా ఇవ్వండి.",
     "कॉलेज प्रस्तुति कल है। तीन छात्र, पाँच स्लाइडें। स्लाइड रूपरेखा, टीम की भूमिकाएँ और अंतिम जाँच सूची दें।",
+    "మా కాలేజీ ప్రెజెంటేషన్ రేపు. 3 స్టూడెంట్స్, 5 స్లైడ్స్. అవుట్‌లైన్, టీమ్ రోల్స్, ఫైనల్ చెక్‌లిస్ట్ ఇవ్వండి.",
 )
 SPEC={"slides":5,"members":3,"duration_unprovided":True}
 EN="""# College project presentation
@@ -86,6 +87,7 @@ class StudentPresentation(unittest.TestCase):
             GOALS[0].replace("five slides","around five slides"),
             GOALS[0].replace("five slides","five slides or add six slides"),
             GOALS[0].replace("slide outline","online team role"),
+            GOALS[5].replace("అవుట్‌లైన్","ఆన్‌లైన్"),
             GOALS[0]+" The checklist is optional.",
             GOALS[0].replace("final checklist","no checklist"),
             "For work, compare five slides and three team members in a slide outline, team roles and checklist.",
