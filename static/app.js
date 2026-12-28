@@ -382,9 +382,9 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
  box.append(legend);const choices=node('div','result-language-dots'),inputs={};
  const status=node('p','tiny result-language-status');status.setAttribute('role','status');
  const reviewLine=node('label','result-language-review');const review=node('input');review.type='checkbox';
- reviewLine.append(review,document.createTextNode(' I checked the translated details and dates.'));reviewLine.hidden=true;
+ reviewLine.append(review,document.createTextNode(' I compared dates, amounts and anything marked unknown with the original.'));reviewLine.hidden=true;const reference=node('details','original-translation-compare');reference.hidden=true;reference.append(node('summary','','Compare with original saved draft'));const referenceDoc=node('article','document-preview original-translation-reference');renderDocument(referenceDoc,original.content);reference.append(referenceDoc);
  const note=node('p','tiny result-language-note','Choosing another language sends only this saved draft to Sarvam and uses the shared live budget. Your original saved file stays unchanged.');
- box.append(choices,note,status,reviewLine);receipt.append(box);
+ box.append(choices,note,status,reference,reviewLine);receipt.append(box);
  const runId=source.id,sourceSha=source.receipt.sha256,known=source.events?.[0]?.meta?.output_language;
  const cacheKey=runId+':'+sourceSha;
  if(resultTranslationCache.key!==cacheKey)resultTranslationCache={key:cacheKey,variants:new Map()};
@@ -394,7 +394,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
  const state=()=>({content:current?.content??original.content,title:current?resultVariantLabels[selected][0]:original.title,filename:current?'karya-translated-'+selected:'karya-draft',translation:current});
  function refresh(){
   for(const [lang,input] of Object.entries(inputs)){input.checked=lang===selected;input.disabled=pending||(lang!=='auto'&&lang!==known&&!variants.has(lang)&&!resultTranslationAvailable);}
-  reviewLine.hidden=!current;review.checked=reviewed;review.disabled=pending;
+  reviewLine.hidden=!current;reference.hidden=!current;if(!current)reference.open=false;review.checked=reviewed;review.disabled=pending;
   exportButtons.forEach(b=>b.disabled=pending||!!current&&!reviewed||b.dataset.exportBusy==='true');
  }
  function display(lang,variant){
@@ -408,7 +408,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
   const wrap=node('label','result-language-dot'),input=node('input');input.type='radio';input.name='result-language-variant';input.value=lang;input.dataset.resultLanguage=lang;inputs[lang]=input;const labelText=node('span','',lang==='auto'&&known&&known!=='auto'?'Original saved draft':label);if(lang==='te-IN'||lang==='hi-IN')labelText.setAttribute('lang',lang==='te-IN'?'te':'hi');
   wrap.append(input,labelText);choices.append(wrap);
   input.onchange=async()=>{
-   if(!input.checked||pending||!stillHere())return;if(busy||speechBusy||recorder){text(status,'Another step is in progress. Your draft is unchanged.');refresh();return}
+   if(!input.checked||pending||!stillHere())return;if(busy||speechBusy||recorder){statusIsDefault=false;text(status,'Another step is in progress. Your draft is unchanged.');refresh();return}
    if(lang==='auto'||lang===known){display(lang,null);return;}
    if(variants.has(lang)){display(lang,variants.get(lang));return;}
    if(!resultTranslationAvailable){text(status,'Live translation unavailable. Your original saved draft remains available.');refresh();return;}
