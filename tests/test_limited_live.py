@@ -44,6 +44,30 @@ class LiveTests(unittest.TestCase):
             self.assertEqual((stt.call_count,planner.call_count,prism.call_count,tts.call_count),(3,3,3,3))
             other=self.req('/')[1]['Set-Cookie'].split(';')[0];self.assertEqual(self.req('/api/artifact/'+rid+'/0',cookie=other)[0],404)
             self.assertNotIn(b'dummy-not-a-real-key',self.req('/api/status',cookie=self.cookie)[2]);self.assertNotEqual(os.getenv('SARVAM_API_KEY'),'dummy-not-a-real-key')
+    def test_prism_context_acknowledgement_is_scoped_and_does_not_consume_credits(self):
+        goal={'goal':'Prepare a study plan with exam date unknown','mode':'prism'}
+        with patch('sarvam.plan',side_effect=lambda g,k:demo_candidates(g)) as planner,patch('sarvam.critique',side_effect=lambda g,actions,k:{a.id:{'goal_fit':0.8,'needs_context':0.6 if a.id=='0' else 0.59} for a in actions}) as prism:
+            s,_,body=self.req('/api/plan',goal,self.cookie);self.assertEqual(s,200,body)
+            run=json.loads(body);rid=run['id'];payload={'run':rid,'action':'0','approve':True}
+            before=json.loads(self.req('/api/status',cookie=self.cookie)[2])['remaining']
+            for value in (None,False,1,'true'):
+                s,_,body=self.req('/api/execute',{**payload,'context_acknowledged':value},self.cookie)
+                self.assertEqual(s,400,body);self.assertIn(b'may be missing',body)
+            s,_,body=self.req('/api/execute',payload,self.cookie);self.assertEqual(s,400,body)
+            current=json.loads(self.req('/api/run/'+rid,cookie=self.cookie)[2])
+            self.assertEqual(current['attempted'],[]);self.assertIsNone(current['receipt']);self.assertEqual(len(current['events']),1)
+            s,_,body=self.req('/api/execute',{**payload,'approve':False,'context_acknowledged':True},self.cookie);self.assertEqual(s,400,body)
+            s,_,body=self.req('/api/execute',{**payload,'context_acknowledged':True},self.cookie);self.assertEqual(s,200,body)
+            saved=json.loads(body)
+            self.assertTrue(saved['valid_chain']);self.assertTrue(saved['events'][1]['meta']['context_acknowledged'])
+            self.assertEqual(saved['events'][2]['kind'],'verified')
+            self.assertEqual(self.req(saved['receipt']['download'],cookie=self.cookie)[2],next(o for o in run['options'] if o['id']=='0')['content'].encode())
+            self.assertEqual(json.loads(self.req('/api/status',cookie=self.cookie)[2])['remaining'],before)
+            s,_,body=self.req('/api/plan',goal,self.cookie);self.assertEqual(s,200,body)
+            rid2=json.loads(body)['id'];s,_,body=self.req('/api/execute',{'run':rid2,'action':'1','approve':True},self.cookie);self.assertEqual(s,200,body)
+            self.assertNotIn('context_acknowledged',json.loads(body)['events'][1]['meta'])
+            self.assertEqual((planner.call_count,prism.call_count),(2,2))
+
     def test_transliteration_is_bounded_and_explicit(self):
         payload={'text':'నమస్తే','source':'te-IN','target':'en-IN','consent':True}
         with patch('voice.transliterate',return_value={'text':'namaste'}) as convert:
