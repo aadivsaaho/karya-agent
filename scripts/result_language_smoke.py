@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                     req=route.request.post_data_json;requests.append(req)
                     assert req['run']==source['id'] and req['consent'] is True and set(req)=={'run','language','consent'}
                     if req['language']=='hi-IN':
-                        if w==1366:route.fulfill(status=429,json={'error':'Synthetic budget exhausted'})
+                        if w==1366:route.fulfill(status=502,json={'error':'Rate limit reached. No automatic retry.','diagnostics':{'category':'http_error','http_status':429}})
                         else:route.fulfill(status=502,json={'error':'Translation did not preserve explicit uncertainty; original unchanged.','diagnostics':{'category':'translation_validation'}})
                     else:
                         content=TE if req['language']=='te-IN' else 'Unverified wrong-hash fixture'
