@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 from engine import Action,digest
 from limited_live import make_wsgi,END
-from result_translation import translate,validate_preview
+from result_translation import placeholder_tokens,translate,validate_preview
 from sarvam import SarvamError
 
 SRC="# Trip checklist\n- [ ] Confirm 10:30 AM timing by 29 December\n- [ ] Set ₹2,000 budget\n- [ ] Verify fare; unknown\nhttps://example.org/info"
@@ -103,6 +103,66 @@ class TranslationTests(unittest.TestCase):
                 with self.assertRaises(SarvamError):validate_preview(source,target,flipped)
         # Not a blanket negation rule: no explicit uncertainty about this fact.
         self.assertEqual(validate_preview("The venue is not unknown","te-IN","వేదిక తెలుసు"),"వేదిక తెలుసు")
+
+    def test_unresolved_fill_in_fields_are_not_translated_or_invented(self):
+        # Baseline accepted fabricated Ravi/Ramesh in place of user fields.
+        source="# Letter\nDear [Your Name], please confirm the meeting.\nSign: [Signature]"
+        valid="# पत्र\nप्रिय [Your Name], कृपया बैठक की पुष्टि करें।\nहस्ताक्षर: [Signature]"
+        self.assertEqual(validate_preview(source,"hi-IN",valid),valid)
+        for bad in (
+            "# पत्र\nरवि जी, कृपया बैठक की पुष्टि करें।\nहस्ताक्षर: रमेश",
+            valid.replace("[Your Name]","रवि"),
+            valid.replace("[Signature]",""),
+            valid.replace("[Your Name]","[आपका नाम]"),
+            valid.replace("[Your Name]","[Recipient Name]"),
+            valid.replace("[Signature]","[Signature] [Date]"),
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(SarvamError,"unresolved fill-in"):
+                    validate_preview(source,"hi-IN",bad)
+        source="Send the invitation to [Name] on [Date]."
+        valid="ఆహ్వానాన్ని [Name] కు [Date] న పంపండి."
+        self.assertEqual(validate_preview(source,"te-IN",valid),valid)
+        with self.assertRaisesRegex(SarvamError,"unresolved fill-in"):
+            validate_preview(source,"te-IN",valid.replace("[Name]","[Date]",1).replace("[Date] న","[Name] న"))
+        table="| Supplier | [Name] | Unknown |\n| --- | --- | --- |"
+        valid="| సరఫరాదారు | [Name] | తెలియదు |\n| --- | --- | --- |"
+        self.assertEqual(validate_preview(table,"te-IN",valid),valid)
+        with self.assertRaisesRegex(SarvamError,"unresolved fill-in"):
+            validate_preview(table,"te-IN",valid.replace("[Name] | తెలియదు","తెలియదు | [Name]"))
+        native="దయచేసి [మీ పేరు] నమోదు చేయండి."
+        self.assertEqual(validate_preview(native,"en-IN","Please enter [మీ పేరు]."),"Please enter [మీ పేరు].")
+        hindi="कृपया [आपका नाम] दर्ज करें।"
+        self.assertEqual(validate_preview(hindi,"te-IN","దయచేసి [आपका नाम] నమోదు చేయండి."),"దయచేసి [आपका नाम] నమోదు చేయండి.")
+        with self.assertRaisesRegex(SarvamError,"unresolved fill-in"):
+            validate_preview(hindi,"en-IN","Please enter your name.")
+        # Double brackets are a deliberate blank marker even with an uncommon label.
+        self.assertEqual(placeholder_tokens("Ask [[reference contact]] first."),[("[[reference contact]]",0)])
+        # The model prompt promises the guard rather than relying on correction or an additional call.
+        def fake(req,timeout):
+            body=json.loads(req.data)
+            self.assertIn("Do not fill, add, remove or translate these labels",body["messages"][0]["content"])
+            return io.BytesIO(json.dumps({"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"content":"Please enter [మీ పేరు]."})}}]}).encode())
+        self.assertEqual(translate(native,"en-IN","fake-key",fake),"Please enter [మీ పేరు].")
+
+    def test_bracketed_prose_citations_and_markdown_links_are_not_fill_in_fields(self):
+        for ordinary in (
+            "[Name](https://example.org)", "![Name](https://example.org)",
+            "[Name][Date]", "[Date]: https://example.org", "[^Date]",
+            "[1]", "[x]", "[ ]", "[for reference]", "array[Name]", r"\[Name\]",
+        ):
+            with self.subTest(ordinary=ordinary):
+                self.assertEqual(placeholder_tokens(ordinary),[])
+        self.assertEqual(placeholder_tokens("[Add specific facts and recipient details.]"),
+                         [("[Add specific facts and recipient details.]",0)])
+        source="- [ ] Read [Name](https://example.org) [for reference] [1]"
+        valid="- [ ] [పేరు](https://example.org) చదవండి [సూచన కోసం] [1]"
+        self.assertEqual(validate_preview(source,"te-IN",valid),valid)
+        # Exact previous controlled provider outputs still pass.
+        actual_te="# ట్రిప్ చెక్‌లిస్ట్\n- [ ] 29 డిసెంబర్ లోపు 10:30 AM టైమింగ్‌ను నిర్ధారించండి\n- [ ] ₹2,000 బడ్జెట్‌ను సెట్ చేయండి\n- [ ] ఛార్జీని ధృవీకరించండి; తెలియదు\nhttps://example.org/info"
+        actual_hi="# ट्रिप चेकलिस्ट\n- [ ] 29 दिसंबर तक 10:30 AM टाइमिंग कन्फर्म करें\n- [ ] ₹2,000 बजट सेट करें\n- [ ] किराया वेरिफाई करें; अज्ञात\nhttps://example.org/info"
+        self.assertEqual(validate_preview(SRC,"te-IN",actual_te),actual_te)
+        self.assertEqual(validate_preview(SRC,"hi-IN",actual_hi),actual_hi)
 
     def test_public_session_verified_source_cache_and_budget(self):
         with tempfile.TemporaryDirectory() as temp:
