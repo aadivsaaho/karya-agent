@@ -1,0 +1,38 @@
+name: Private PR50 browser capture (no credits)
+on:
+  push:
+    branches: [founder-private-pr50-demo-capture-dec28]
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact PR50 runtime
+        run: |
+          git merge-base --is-ancestor 6ca39dc1d8f92248a5948342f5694d4b8851c84c HEAD
+          git diff --name-only 6ca39dc1d8f92248a5948342f5694d4b8851c84c HEAD
+          git diff --exit-code 6ca39dc1d8f92248a5948342f5694d4b8851c84c HEAD -- static server.py voice.py sarvam.py guide_ai.py engine.py presentation_contract.py
+      - name: Browser renderer
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-core ffmpeg
+      - name: Record actual UI controlled replay and local sample
+        run: PYTHONPATH=. python3 scripts/private_pr50_demo_capture.py
+      - name: Decode both actual browser recordings
+        run: |
+          ffmpeg -v error -i capture-pr50/desktop.webm -f null -
+          ffmpeg -v error -i capture-pr50/mobile.webm -f null -
+          ffprobe -v error -show_entries format=duration capture-pr50/desktop.webm
+          ffprobe -v error -show_entries format=duration capture-pr50/mobile.webm
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: private-pr50-capture
+          path: capture-pr50/
+          retention-days: 3
