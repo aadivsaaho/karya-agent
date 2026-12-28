@@ -21,11 +21,12 @@ with tempfile.TemporaryDirectory() as root:
                     shot=page.screenshot(type='jpeg',quality=62,animations='disabled');print('KARYA_GUIDED_OPENING_JPEG='+base64.b64encode(shot).decode(),flush=True)
                 sample=page.locator('#exampleCard span').inner_text();page.locator('#exampleCard').click();expect(page.locator('#goal')).to_have_value(sample)
                 assert page.locator('#goalCount').inner_text()==f"{len(page.locator('#goal').input_value())} / 2000";expect(page.locator('#strategy')).to_be_hidden();expect(page.locator('#mode')).to_be_hidden();expect(page.locator('#scopeNote')).to_be_hidden();page.locator('#taskHelp summary').click();expect(page.locator('#scopeNote')).to_be_visible();page.locator('#taskHelp summary').click();expect(page.locator('#scopeNote')).to_be_hidden();expect(page.locator('.expert-toggle')).to_be_hidden();expect(page.locator('.advancedSettings')).to_be_hidden();expect(page.locator('#plan')).to_be_visible()
+                expect(page.locator('#plan')).to_be_disabled();expect(page.locator('#typedConfirmed')).not_to_be_checked();expect(page.locator('#intent .output-language')).to_be_hidden()
                 if size[0]==390:capture(page,'INPUT')
-                page.locator('#plan').click();expect(page.locator('#strategy')).to_be_visible();expect(page.locator('#intent')).to_be_hidden();expect(page.locator('#cards .option .score').first).to_be_hidden();expect(page.locator('#chooseHelp p')).to_be_hidden();expect(page.locator('#cards .is-recommended .route-label')).to_contain_text('RECOMMENDED DRAFT')
+                page.locator('#typedConfirmed').check();page.locator('#plan').click();expect(page.locator('#strategy')).to_be_visible();expect(page.locator('#intent')).to_be_hidden();expect(page.locator('#cards .option .score').first).to_be_hidden();expect(page.locator('#chooseHelp p')).to_be_hidden();expect(page.locator('#cards .is-recommended .route-label')).to_contain_text('RECOMMENDED DRAFT')
                 if size[0]==390:capture(page,'OPTIONS')
-                page.locator('#backToTask').click();assert 'Ramanujan' in page.locator('#goal').input_value()
-                page.locator('#goal').fill('Prepare a polite extension email to my teacher. The reason is not confirmed.');page.locator('#plan').click();expect(page.locator('#strategy')).to_be_visible()
+                page.locator('#backToWelcome').click();assert 'Ramanujan' in page.locator('#goal').input_value()
+                page.locator('#goal').fill('Prepare a polite extension email to my teacher. The reason is not confirmed.');page.locator('#typedConfirmed').check();page.locator('#plan').click();expect(page.locator('#strategy')).to_be_visible()
                 page.locator('#cards .is-recommended').click();expect(page.locator('#approval')).to_be_visible();expect(page.locator('#strategy')).to_be_hidden();expect(page.locator('#preview')).to_be_visible();expect(page.locator('#reviewHelp p')).to_be_hidden()
                 if size[0]==390:capture(page,'PREVIEW')
                 page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible();expect(page.locator('#receipt')).to_contain_text('Your draft is saved')
@@ -49,7 +50,22 @@ with tempfile.TemporaryDirectory() as root:
                 expect(page.locator('#coachProgress')).to_have_text('Partly complete')
                 expect(page.locator('#coachReport')).to_contain_text('self_report')
                 page.locator('#coachClear').click();assert page.evaluate("sessionStorage.getItem('karya-action-v1')") is None
-                page.locator('#newTask').click();expect(page.locator('#goal')).to_have_value('');page.close()
+                # Verify exact stage-by-stage navigation and no extra plan/save requests during return.
+                original=page.locator('#receipt .final-document').inner_text()
+                calls=[];page.on('request',lambda request:calls.append(request.url) if request.method=='POST' and (request.url.endswith('/api/plan') or request.url.endswith('/api/execute')) else None)
+                for step,visible in [(3,'#approval'),(2,'#strategy'),(1,'#intent'),(0,'.hero')]:
+                    page.locator('#backToWelcome').click();expect(page.locator(visible)).to_be_visible()
+                    if step:
+                        box=page.locator('#flowNav').bounding_box();page.evaluate('scrollTo(0,document.body.scrollHeight)');page.wait_for_timeout(400)
+                        assert page.locator('#flowNav').bounding_box()==box
+                        expect(page.locator('#editTask')).to_be_visible()
+                page.locator('.hero-cta').click();expect(page.locator('#typedConfirmed')).to_be_checked()
+                page.locator('#plan').click();expect(page.locator('#viewSaved')).to_be_visible();page.locator('#viewSaved').click();expect(page.locator('#execute')).to_have_text('View saved result');page.locator('#execute').click()
+                expect(page.locator('#receipt .final-document')).to_have_text(original);assert not calls,calls
+                page.locator('#editTask').click();expect(page.locator('#typedConfirmed')).to_be_checked();page.locator('#introLang').select_option('te');expect(page.locator('#typedConfirmed')).to_be_checked();page.locator('#introLang').select_option('en')
+                page.locator('#goal').fill('A different task');expect(page.locator('#typedConfirmed')).not_to_be_checked();expect(page.locator('#plan')).to_be_disabled()
+                page.locator('#plan').evaluate('(el)=>el.disabled=false');page.locator('#plan').click();assert not calls,calls
+                page.close()
                 print('PASS: guided first visit, examples, edit/back, output preview, verified download, no horizontal overflow',size,flush=True)
             # Actual recording state + dual script journey using a synthetic microphone and mock providers.
             with patch.dict(os.environ,{'SARVAM_API_KEY':'synthetic-test-key'}), patch('server.voice.transcribe',return_value={'transcript':'రేపటి ప్రాజెక్టు కోసం ఒక ప్రణాళిక తయారు చేయండి','language':'te-IN','reply_language':'te-IN','words':[]}) as stt, patch('server.voice.transliterate',return_value={'text':'Repati project kosam oka pranalika tayaru cheyandi'}) as translit:
@@ -83,18 +99,18 @@ with tempfile.TemporaryDirectory() as root:
             page.route(base+"/api/plan",plan_fault)
             page.route(base+"/api/execute",execute_fault)
             page.goto(base)
-            expect(page.locator('#providerBrand')).to_have_text('Powered by Sarvam AI. INDIA');expect(page.locator('.public-notice')).to_be_hidden();page.locator('#introLang').select_option('hi');expect(page.locator('#introScript')).to_be_enabled();expect(page.locator('#introScript')).to_have_value('roman')
+            expect(page.locator('#providerBrand')).to_have_text('Powered by Sarvam AI INDIA');expect(page.locator('.public-notice')).to_be_hidden();page.locator('#introLang').select_option('hi');expect(page.locator('#introScript')).to_be_enabled();expect(page.locator('#introScript')).to_have_value('roman')
             page.locator('#introScript').select_option('native');expect(page.locator('#aboutKaryaTitle')).to_contain_text('कार्य')
             page.locator('#introLang').select_option('en');expect(page.locator('#introScript')).to_be_disabled()
             page.locator('.hero-cta').click()
-            page.locator('#plan').click();expect(page.locator('#error')).to_contain_text('Describe your goal first');assert not plan_modes
-            page.locator('#goal').fill('Prepare a project');page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('One quick question');assert not plan_modes
-            page.locator('#goal').fill('ప్రాజెక్ట్ చేయి');page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('ఏ విషయం గురించి');assert not plan_modes
-            page.locator('#goal').fill('प्रोजेक्ट बनाओ');page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('किस विषय');assert not plan_modes
-            page.locator('#goal').fill('Hello I am under the water please help');page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('not emergency assistance');assert not plan_modes
+            page.locator('#typedConfirmed').check();page.locator('#plan').click();expect(page.locator('#error')).to_contain_text('Describe your goal first');assert not plan_modes
+            page.locator('#goal').fill('Prepare a project');page.locator('#typedConfirmed').check();page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('One quick question');assert not plan_modes
+            page.locator('#goal').fill('ప్రాజెక్ట్ చేయి');page.locator('#typedConfirmed').check();page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('ఏ విషయం గురించి');assert not plan_modes
+            page.locator('#goal').fill('प्रोजेक्ट बनाओ');page.locator('#typedConfirmed').check();page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('किस विषय');assert not plan_modes
+            page.locator('#goal').fill('Hello I am under the water please help');page.locator('#typedConfirmed').check();page.locator('#plan').click();expect(page.locator('#clarifyHint')).to_contain_text('not emergency assistance');assert not plan_modes
             goal='Prepare a short email to my teacher about an assignment extension.'
-            page.locator('#goal').fill(goal);page.locator('#researchDetails summary').click();page.locator('#researchQuery').fill('Srinivasa Ramanujan');page.locator('#plan').click();expect(page.locator('#error')).to_contain_text('Confirm the public topic lookup');assert not plan_modes
-            page.locator('#researchQuery').fill('');page.locator('#plan').click();expect(page.locator('#error')).to_contain_text('could not prepare a reliable result');expect(page.locator('#error')).not_to_contain_text('synthetic-internal-id');expect(page.locator('#goal')).to_have_value(goal);expect(page.locator('#fallbackDemo')).to_be_visible();expect(page.locator('#plan')).to_be_enabled()
+            page.locator('#goal').fill(goal);page.locator('#researchDetails summary').click();page.locator('#researchQuery').fill('Srinivasa Ramanujan');page.locator('#typedConfirmed').check();page.locator('#plan').click();expect(page.locator('#error')).to_contain_text('Confirm the public topic lookup');assert not plan_modes
+            page.locator('#researchQuery').fill('');page.locator('#typedConfirmed').check();page.locator('#plan').click();expect(page.locator('#error')).to_contain_text('could not prepare a reliable result');expect(page.locator('#error')).not_to_contain_text('synthetic-internal-id');expect(page.locator('#goal')).to_have_value(goal);expect(page.locator('#fallbackDemo')).to_be_visible();expect(page.locator('#plan')).to_be_enabled()
             assert plan_modes==['prism']
             page.locator('#fallbackDemo').click();expect(page.locator('#strategy')).to_be_visible();expect(page.locator('#strategyReason')).to_contain_text('Sample draft (not AI-generated)');assert plan_modes==['prism','demo']
             page.locator('#cards .is-recommended').click();expect(page.locator('#approval')).to_be_visible();page.locator('#execute').click();expect(page.locator('#reviewError')).to_be_visible();expect(page.locator('#reviewError')).to_contain_text('could not complete this step');expect(page.locator('#preview')).to_be_visible();expect(page.locator('#execute')).to_be_enabled()
