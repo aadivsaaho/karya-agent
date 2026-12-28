@@ -392,8 +392,12 @@ _TRAVEL_EN_FORMAT=(
     "In Itinerary use at least three bullet lines; the first says 7 AM departure from Hyderabad and a later line says return to Hyderabad the same day. "
     "In Estimated budget, use only group allocation lines, one per category, each in this format: - Transport: INR 3000. "
     "Use at least three distinct categories, with whole-rupee estimated allocations whose sum is no more than INR 8000. Do not add a total line to this section. "
-    "In Packing checklist, use at least three concrete bullet items. Distinguish the alternatives by travel approach, not by missing a deliverable. "
-    "All timings other than the user-requested departure are illustrative estimates, not confirmed schedules."
+    "In Packing checklist, use at least three concrete bullet items. "
+    "Make two materially different conditional transport approaches: before the first itinerary write the separate line Approach: Public transit; before the second, Approach: Hired/shared vehicle. "
+    "The first assumes public transit is available only after checking schedules and fares; the second assumes transport can be hired only after getting a quote. "
+    "Each itinerary and budget must actually reflect that approach. Vary at least one numerical group allocation (for example use more transport budget and less contingency in the hired-vehicle plan), stay within INR 8000, and clearly identify amounts as planning allocations, not actual prices. "
+    "The first action should check an unknown fact such as a real transit schedule or a vehicle quote, rather than re-confirming the four-person headcount already provided. "
+    "All timings other than the user-requested departure are illustrative estimates, not confirmed schedules; put 'indicative' or 'tentative' in the relevant time lines."
 )
 def welcome_example_kind(goal):
     normalized=" ".join(unicodedata.normalize("NFKC",goal).split()).casefold()
@@ -436,13 +440,13 @@ def travel_example_issues(content):
     itinerary=[line.strip() for line in sections.get("itinerary",[]) if re.match(r"^\s*[-*]\s+\S",line)]
     if (len(itinerary)<3 or not re.search(r"\b7(?::00)?\s*a\.?m\.?\b",itinerary[0],re.I)
         or not re.search(r"\b(?:leave|depart(?:ure)?)\b.*hyderabad|hyderabad.*\b(?:leave|depart(?:ure)?)\b",itinerary[0],re.I)
-        or not any(re.search(r"return.*hyderabad|hyderabad.*return",line,re.I) and re.search(r"same[- ]day|\bSunday\b",line,re.I) for line in itinerary[1:])):
+        or not any(re.search(r"(?:return|arrive\s+back|reach\s+back).*hyderabad|hyderabad.*(?:return|arrive\s+back|reach\s+back)",line,re.I) and re.search(r"same[- ]day|\bSunday\b",line,re.I) for line in itinerary[1:])):
         issues.append("itinerary")
     allocations=[line.strip() for line in sections.get("estimated budget",[]) if line.strip()]
     amounts=[]
     names=set()
     for line in allocations:
-        row=re.fullmatch(r"[-*]\s+([^:\d]+):\s*(?:INR|₹|Rs\.?)\s*(\d{1,3}(?:,\d{3})+|\d+)\s*",line,re.I)
+        row=re.fullmatch(r"[-*]\s+([^:\d]+):\s*(?:INR|₹|Rs\.?)\s*(\d{1,3}(?:,\d{3})+|\d+)\s*\.?\s*",line,re.I)
         if not row:issues.append("budget_format");break
         name=row.group(1).strip().casefold()
         if name in names or name in {"total","group total","budget","maximum","cap"}:
@@ -454,6 +458,23 @@ def travel_example_issues(content):
     distinct={re.sub(r"^\s*[-*]\s+(?:\[[ xX]\]\s*)?","",line).strip().casefold() for line in packing}
     if len(distinct)<3:issues.append("packing_items")
     return issues
+
+def travel_example_pair_distinct(actions):
+    """An exact English welcome case needs two real options, not duplicate timing tweaks."""
+    approaches=[]
+    allocations=[]
+    for action in actions:
+        content=action.content.replace("**","")
+        # One clear approach label, with mode-specific planning in the artifact.
+        labels=re.findall(r"^\s*Approach:\s*(Public transit|Hired/shared vehicle)\s*\.?\s*$",content,re.I|re.M)
+        if len(labels)!=1:return False
+        approaches.append(labels[0].casefold())
+        match=re.search(r"^#{1,6}\s+Estimated budget\s*\n(.*?)(?=^#{1,6}\s+|\Z)",content,re.I|re.M|re.S)
+        if not match:return False
+        # Ignore category order and wording: at least one planned amount must differ.
+        amounts=re.findall(r"^\s*[-*]\s+[^:\d]+:\s*(?:INR|₹|Rs\.?)\s*(\d{1,3}(?:,\d{3})+|\d+)\s*\.?\s*$",match.group(1),re.I|re.M)
+        allocations.append(sorted(int(a.replace(",","")) for a in amounts))
+    return sorted(approaches)==["hired/shared vehicle","public transit"] and len(allocations)==2 and allocations[0]!=allocations[1]
 
 def parse_with_format_contract(data,contract):
     actions=parse_plan_response(data)
@@ -469,6 +490,8 @@ def parse_with_format_contract(data,contract):
         raise SarvamError("An option asserts decision feasibility despite unconfirmed supplier facts; no action executed.","feasibility_contract")
     if contract.get("travel_example_en") and any(travel_example_issues(a.content) for a in actions):
         raise SarvamError("A travel example alternative is missing a required fact, itinerary, valid budget allocation or packing item; no action executed.","format_contract")
+    if contract.get("travel_example_en") and not travel_example_pair_distinct(actions):
+        raise SarvamError("Travel alternatives must contain distinct public-transit and hired/shared-vehicle approaches and different estimated allocations; no action executed.","format_contract")
     # The provider once inverted a by-date into "do not commit before DATE"
     # in its advisory caveat even though the artifact itself was correct.
     # Correct only that exact unsupported clause *before* user review; keep
