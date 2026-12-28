@@ -1,0 +1,62 @@
+name: KARYA result translation three-language validation
+on:
+  push:
+    branches: [result-translation-oneoff-three-dec28]
+    paths: ['.github/workflows/result-translation-oneoff-three-dec28.yml']
+permissions:
+  contents: read
+concurrency:
+  group: karya-result-translation-three-dec28
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/result-translation-oneoff-three-dec28' && github.event.head_commit.message == 'Run approved synthetic TE HI EN result translations once each Dec28' && github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Confirm exact green candidate and workflow-only change
+        run: |
+          test "$(git rev-parse HEAD^)" = '2a46de6f00a966e6a493ddc72e7ce31502d046da'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/result-translation-oneoff-three-dec28.yml'
+      - name: Three fictional translations; maximum one 105B request per target, no retries
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: |
+          PYTHONPATH=. python3 - <<'PY'
+          import io,json,os,hashlib
+          from urllib.request import urlopen
+          from result_translation import translate,validate_preview
+          src="# Trip checklist\n- [ ] Confirm 10:30 AM timing by 29 December\n- [ ] Set ₹2,000 budget\n- [ ] Verify fare; unknown\nhttps://example.org/info"
+          te="# ట్రిప్ చెక్‌లిస్ట్\n- [ ] 29 డిసెంబర్ లోపు 10:30 AM టైమింగ్‌ను నిర్ధారించండి\n- [ ] ₹2,000 బడ్జెట్‌ను సెట్ చేయండి\n- [ ] ఛార్జీని ధృవీకరించండి; తెలియదు\nhttps://example.org/info"
+          attempted=0; failures=[]
+          for source,target in ((src,'te-IN'),(src,'hi-IN'),(te,'en-IN')):
+              captures=[]
+              def once(req, timeout):
+                  global attempted
+                  if captures or attempted>=3:raise RuntimeError("Unexpected further call")
+                  captures.append(None);attempted+=1
+                  with urlopen(req,timeout=timeout) as response:
+                      data=response.read(128001)
+                  captures[0]=data
+                  return io.BytesIO(data)
+              try:
+                  result=translate(source,target,os.environ['SARVAM_API_KEY'],open_fn=once)
+                  assert validate_preview(source,target,result)==result
+                  print('TRANS_PASS',target,hashlib.sha256(source.encode()).hexdigest(),hashlib.sha256(result.encode()).hexdigest(),flush=True)
+                  print('TRANS_RESULT',target,json.dumps(result,ensure_ascii=False),flush=True)
+              except Exception as exc:
+                  cat=getattr(exc,'diagnostics',{}).get('category','unexpected')
+                  failures.append((target,cat));print('TRANS_FAILED',target,cat,str(exc)[:250],flush=True)
+                  if captures and captures[0]:
+                      try:
+                          data=json.loads(json.loads(captures[0])['choices'][0]['message']['content'])
+                          print('TRANS_RAW',target,json.dumps(data.get('content'),ensure_ascii=False)[:8000],flush=True)
+                      except Exception: print('No parseable synthetic output',flush=True)
+                  if cat not in {'translation_validation','invalid_schema','invalid_envelope','oversized_response'}:break
+          print('TRANS_SUMMARY',attempted,failures,flush=True)
+          if failures or attempted!=3:raise SystemExit(1)
+          PY
