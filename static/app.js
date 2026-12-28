@@ -640,26 +640,58 @@ refreshTypedReview();
 
 /* Bounded opt-in voice guide. No microphone or provider call until a deliberate user action. */
 (function(){
- const answers={"welcome":"KARYA helps you start postponed digital work. Tell us your task, deadline and requirements. Review two drafts, approve one, and save your file.","details":"Tell us what you need, the date and time, who it is for, your limits and the finished output you want. Say when a detail is unknown.","languages":"Speak or type in Telugu, Hindi or English. Check your transcript before planning. Choose a result language separately if needed.","approve":"You choose and review a draft. Only your explicit approval saves a local file. You can download the document or PDF; nothing is sent or scheduled automatically.","credits":"Live speech and AI use the shared credit budget only when requested. Replaying a prepared voice guide answer uses no new call. The fixed workshop sample is free, not AI-generated.","tell":"Tell me the digital task you keep postponing. What is it about, when is it due, and what finished result do you need? Speak or type, then review the details.","choose":"Drafts are ready to compare. Listen to the route summary, read the choices, or say choose first or choose second. Review the selected draft before approval.","review":"Read the selected draft and check the dates, names and details. If ready, tap Approve and save result. Saying yes does not save anything.","result":"Your approved local file is ready. Choose PDF, formatted document, print PDF or copy text. Review any translated draft before exporting. Take the first action from your approved file.","simple":"In simple terms: tell KARYA one postponed digital task. Check the two draft choices, approve the one you want, save it and take one small step."};
+ const answers={"work_confirm":"Review all five task details on screen. Only say the two exact confirmation phrases if they are correct.","welcome":"KARYA helps you start postponed digital work. Tell us your task, deadline and requirements. Review two drafts, approve one, and save your file.","details":"Tell us what you need, the date and time, who it is for, your limits and the finished output you want. Say when a detail is unknown.","languages":"Speak or type in Telugu, Hindi or English. Check your transcript before planning. Choose a result language separately if needed.","approve":"You choose and review a draft. Only your explicit approval saves a local file. You can download the document or PDF; nothing is sent or scheduled automatically.","credits":"Live speech and AI use the shared credit budget only when requested. Replaying a prepared voice guide answer uses no new call. The fixed workshop sample is free, not AI-generated.","tell":"Tell me the digital task you keep postponing. What is it about, when is it due, and what finished result do you need? Speak or type, then review the details.","choose":"Drafts are ready to compare. Listen to the route summary, read the choices, or say choose first or choose second. Review the selected draft before approval.","review":"Read the selected draft and check the dates, names and details. If ready, tap Approve and save result. Saying yes does not save anything.","result":"Your approved local file is ready. Choose PDF, formatted document, print PDF or copy text. Review any translated draft before exporting. Take the first action from your approved file.","simple":"In simple terms: tell KARYA one postponed digital task. Check the two draft choices, approve the one you want, save it and take one small step."};
  const shell=$('#guideShell'),body=$('#guideBody'),toggle=$('#guideToggle'),words=$('#guideWords'),mic=$('#guideMic'),confirm=$('#guideConfirm'),apply=$('#guideApply'),useTask=$('#guideUseTask'),listen=$('#guideListen'),listenCurrent=$('#guideListenCurrent'),audio=$('#guideAudio'),status=$('#guideStatus');
  let on=false,stageView=0,epoch=0,stream=null,capture=null,starting=false,pending=false,timer=null,chosen=null,heard=null,command=null,cache=new Map();
  let confirmedWords=null,aiTurns=0,aiAnswer=null,aiToken=null,aiLanguage=null,detailField=null,detailGoal=null;
- const handsfreeButton=$('#guideHandsFree'),handsfreeState=$('#guideHandsFreeState');
+ const handsfreeButton=$('#guideHandsFree'),handsfreeState=$('#guideHandsFreeState'),workButton=$('#guideWork'),workPrompt=$('#guideWorkPrompt');
+ const maxTurns=hf=>hf?.work?10:5;
+ const workPhrases={
+  task:{second:['use these words as my task','ఈ మాటలను నా పనిగా వాడండి','इन शब्दों को मेरा काम बनाएं','ee maatalanu naa paniga vaadandi','in shabdon ko mera kaam banaye']},
+  plan:{first:['confirm task and create my result','పనిని నిర్ధారించి ఫలితం తయారు చేయండి','काम की पुष्टि करके नतीजा बनाएं','task confirm chesi result tayaru cheyandi','kaam confirm karke natija banaye'],second:['confirm reviewed details and create results','ఐదు వివరాలు చూసి ఫలితం తయారు చేయడం నిర్ధారిస్తున్నాను','पाँच जानकारी जाँचकर नतीजा बनाने की पुष्टि करता हूँ','aidu vivaralu chusi result confirm chestunnanu','paanch details check karke natija confirm karta hun']},
+  choose1:{first:['choose first draft','మొదటి డ్రాఫ్ట్ ఎంచుకోండి','पहला मसौदा चुनें','modati draft enchukondi','pehla draft chune'],second:['confirm option one','మొదటి ఎంపిక నిర్ధారించండి','पहले विकल्प की पुष्टि करें','modati empika nirdharinchandi','pehla option confirm kare']},
+  choose2:{first:['choose second draft','రెండో డ్రాఫ్ట్ ఎంచుకోండి','दूसरा मसौदा चुनें','rendo draft enchukondi','dusra draft chune'],second:['confirm option two','రెండో ఎంపిక నిర్ధారించండి','दूसरे विकल्प की पुष्टि करें','rendo empika nirdharinchandi','dusra option confirm kare']},
+  approve1:{first:['approve and save option one','మొదటి ఎంపిక ఆమోదించి సేవ్ చేయండి','पहला विकल्प मंज़ूर करके सहेजें','modati option approve chesi save cheyandi','pehla option manzoor karke save kare'],second:['confirm save option one','మొదటి ఎంపిక సేవ్ చేయడం నిర్ధారించండి','पहला विकल्प सहेजने की पुष्टि करें','modati option save confirm cheyandi','pehla option save confirm kare']},
+  approve2:{first:['approve and save option two','రెండో ఎంపిక ఆమోదించి సేవ్ చేయండి','दूसरा विकल्प मंज़ूर करके सहेजें','rendo option approve chesi save cheyandi','dusra option manzoor karke save kare'],second:['confirm save option two','రెండో ఎంపిక సేవ్ చేయడం నిర్ధారించండి','दूसरा विकल्प सहेजने की पुष्टि करें','rendo option save confirm cheyandi','dusra option save confirm kare']},
+  incomplete1:{first:['acknowledge missing context and approve and save option one','తెలియని వివరాలను అంగీకరించి మొదటి ఎంపిక ఆమోదించి సేవ్ చేయండి','छूटी जानकारी स्वीकार करके पहला विकल्प मंज़ूर और सहेजें','missing context accept chesi modati option approve save cheyandi','missing context accept karke pehla option approve save kare'],second:['confirm incomplete draft save option one','అసంపూర్ణ మొదటి ఎంపిక సేవ్ చేయడం నిర్ధారించండి','अधूरा पहला विकल्प सहेजने की पुष्टि करें','incomplete modati option save confirm cheyandi','incomplete pehla option save confirm kare']},
+  incomplete2:{first:['acknowledge missing context and approve and save option two','తెలియని వివరాలను అంగీకరించి రెండో ఎంపిక ఆమోదించి సేవ్ చేయండి','छूटी जानकारी स्वीकार करके दूसरा विकल्प मंज़ूर और सहेजें','missing context accept chesi rendo option approve save cheyandi','missing context accept karke dusra option approve save kare'],second:['confirm incomplete draft save option two','అసంపూర్ణ రెండో ఎంపిక సేవ్ చేయడం నిర్ధారించండి','अधूरा दूसरा विकल्प सहेजने की पुष्टि करें','incomplete rendo option save confirm cheyandi','incomplete dusra option save confirm kare']}
+ };
+ const workPhraseIndex=()=>introLang.value==='te'?(introScript.value==='native'?1:3):introLang.value==='hi'?(introScript.value==='native'?2:4):0;
+ function workPromptText(hf,phase){
+  let list=[];if(phase==='confirm'&&hf.intent)list=[workPhrases[hf.intent].second[workPhraseIndex()]];
+  else if(hf.intake)list=[introLang.value==='te'?(introScript.value==='native'?'మీ పని గురించి చెప్పండి.':'Mee pani gurinchi cheppandi.'):introLang.value==='hi'?(introScript.value==='native'?'अपना काम बताएं।':'Apna kaam bataye.'):'Tell us your actual digital task.'];
+  else if(stageView===1)list=[workPhrases.plan.first[workPhraseIndex()]];
+  else if(stageView===2)list=[workPhrases.choose1.first[workPhraseIndex()],workPhrases.choose2.first[workPhraseIndex()]];
+  else if(stageView===3){const id=workApprovalIntent();if(id)list=[workPhrases[id].first[workPhraseIndex()]]}
+  text(workPrompt,list.map(s=>'“'+s+'”').join('\n'));show(workPrompt,!!hf.work&&!!list.length)
+ }
+ function workApprovalIntent(){const i=run?.options?.findIndex(o=>o.id===selected);if(i!==0&&i!==1)return null;const o=run.options[i];return (needsContext(o)&&!$('#contextAcknowledged').checked?'incomplete':'approve')+(i+1)}
+ function workSnapshot(){return JSON.stringify({stage:stageView,goal:$('#goal').value,revision:goalRevision,voice:voicePending,typed:$('#typedConfirmed').checked,confirmed:$('#voiceConfirmed').checked,fields:reviewStates(),dirty:scriptDirty,roman:$('#romanGoal').value,writing:scriptView,mode:mode.value,output:$('#outputLang').value,research:$('#researchQuery').value,consent:$('#researchConsent').checked,researchKind:$('#researchKind').value,workshop:workshopRecord(),workshopReady:workshopReady(),run:run?.id,head:run?.head,selected,context:$('#contextAcknowledged').checked,fail:$('#fail').checked})}
+ function workRunLock(){return run?run.id+'|'+run.head+'|'+(selected||''):null}
+ function eligibleWorkIntent(value,hf){
+  if(hf.intake)return 'task';
+  let ids=stageView===1?['plan']:stageView===2?['choose1','choose2']:stageView===3?[workApprovalIntent()].filter(Boolean):[];
+  const id=ids.find(i=>workPhrases[i].first.includes(value));if(!id)return null;
+  if(id==='plan'&&(scriptDirty||(!hf.taskHeard&&!reviewMatchesGuideTask())||!$('#goal').value.trim()))return null;
+  if(id.startsWith('choose')&&hf.choicesHeard!==run?.id+'|'+run?.head)return null;
+  if((id.startsWith('approve')||id.startsWith('incomplete'))&&(!hf.reviewHeard||hf.reviewHeard!==workRunLock()||!reviewMatchesPlan()||run?.receipt||$('#fail').checked))return null;
+  return id
+ }
  let handsfree=null,handsfreeTimer=null,vad=null;
  const foreground=()=>document.visibilityState==='visible'&&document.hasFocus();
  const handsfreeReady=()=>on&&voiceAvailable&&!saarasExhausted&&!!(window.AudioContext||window.webkitAudioContext)&&!!navigator.mediaDevices?.getUserMedia&&!!window.MediaRecorder;
  function releaseVad(){if(vad){clearInterval(vad.interval);try{vad.source.disconnect();vad.analyser.disconnect()}catch(_){}vad=null}}
- function releaseHandsfree(){clearTimeout(handsfreeTimer);handsfreeTimer=null;releaseVad();if(handsfree){clearTimeout(handsfree.sessionTimer);handsfree.context.close().catch(()=>{});handsfree=null}text(handsfreeState,'')}
+ function releaseHandsfree(){clearTimeout(handsfreeTimer);handsfreeTimer=null;releaseVad();if(handsfree){clearTimeout(handsfree.sessionTimer);if(handsfree.workUrl)URL.revokeObjectURL(handsfree.workUrl);handsfree.context.close().catch(()=>{});handsfree=null}show(workPrompt,false);text(handsfreeState,'')}
  function pauseHandsfree(message='Hands-free guide is paused. Use the on-screen controls to continue.'){if(!handsfree)return;cancel();note(message);refresh()}
  function queueHandsfree(phase){const hf=handsfree;if(!hf)return;clearTimeout(handsfreeTimer);
-  if(hf.turns>=5){pauseHandsfree('Voice guide limit reached. Check the displayed words and use the on-screen controls.');return}
+  if(hf.turns>=maxTurns(hf)){pauseHandsfree('Voice guide limit reached. Check the displayed words and use the on-screen controls.');return}
   if(!foreground()||!handsfreeReady()||blocked()){pauseHandsfree();return}
   handsfreeTimer=setTimeout(()=>{if(handsfree!==hf)return;if(!foreground()||!handsfreeReady()||blocked()||active()||!audio.paused||!voiceAudio.paused){pauseHandsfree();return}startMic(phase)},350)
  }
  function startVad(acquired,turn,phase){const hf=handsfree;if(!hf||hf.context.state!=='running')throw new Error('Unavailable microphone detection');const source=hf.context.createMediaStreamSource(acquired),analyser=hf.context.createAnalyser();analyser.fftSize=1024;source.connect(analyser);const buffer=new Float32Array(analyser.fftSize),started=performance.now();let voiced=0,lastVoice=0;
   const interval=setInterval(()=>{if(handsfree!==hf||!foreground()||capture!==turn||turn.rec.state!=='recording'){releaseVad();if(handsfree===hf&&!foreground())pauseHandsfree();return}try{analyser.getFloatTimeDomainData(buffer);const rms=Math.sqrt(buffer.reduce((sum,x)=>sum+x*x,0)/buffer.length);const now=performance.now();if(rms>.025){voiced++;lastVoice=now}if(voiced>=3&&now-lastVoice>=900){turn.send=true;turn.rec.stop()}else if(now-started>=7000&&voiced<3){turn.send=false;turn.rec.stop()}}catch(_){pauseHandsfree()}},100);
   vad={source,analyser,interval};
-  text(handsfreeState,phase==='confirm'?'Check the displayed words. Say “Use these words” or stop and edit them.':'Listening. Speak one short question or task; silence stops recording.');
+  text(handsfreeState,hf.work?(hf.intake&&phase==='ask'?'Listening. Speak one short question or task; silence stops recording.':'Say the exact phrase shown to continue; ordinary yes does not approve.'):phase==='confirm'?'Check the displayed words. Say “Use these words” or stop and edit them.':'Listening. Speak one short question or task; silence stops recording.');if(hf.work)workPromptText(hf,phase);
  }
  const aiBox=$('#guideAiControls'),aiAsk=$('#guideAskAi'),aiOutput=$('#guideAiAnswer'),aiProof=$('#guideAiProof'),aiSpeak=$('#guideAiSpeak'),aiContext=$('#guideAiContext'),aiContextLabel=$('#guideAiContextLabel'),addDetail=$('#guideAddDetail'),skipDetail=$('#guideSkipDetail');
  const aiLeft=()=>Math.max(0,Math.min(3-aiTurns,guideAiRemaining??3));
@@ -676,7 +708,8 @@ refreshTypedReview();
  function resetTurn(){words.value='';heard=null;command=null;confirmedWords=null;show(apply,false);show(useTask,false);show(addDetail,false);show(aiBox,false);note('')}
  function displayAnswer(id){chosen=id;text($('#guideAnswer'),answers[id]);show($('#guideAnswer'));show(listen);show($('#guideAudioNote'));audio.pause();show(audio,false);refresh()}
  function refresh(){const available=on&&!active()&&!blocked()&&!handsfree;
-  show($('#guideHandsFreeControls'),on);handsfreeButton.disabled=!handsfree&&(!available||!handsfreeReady());handsfreeButton.setAttribute('aria-pressed',String(!!handsfree));text(handsfreeButton,handsfree?'Stop hands-free guide':'Start hands-free guide');
+  show($('#guideHandsFreeControls'),on);handsfreeButton.disabled=handsfree?.work||(!handsfree&&(!available||!handsfreeReady()));handsfreeButton.setAttribute('aria-pressed',String(!!handsfree&&!handsfree.work));text(handsfreeButton,handsfree&&!handsfree.work?'Stop hands-free guide':'Start hands-free guide');
+  workButton.disabled=!!handsfree&&!handsfree.work||(!handsfree&&(!available||!handsfreeReady()||stageView===4));workButton.setAttribute('aria-pressed',String(!!handsfree?.work));text(workButton,handsfree?.work?'Stop voice-led work':'Start voice-led work');
   mic.disabled=!on||!voiceAvailable||saarasExhausted||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder||starting||pending||blocked();
   if(capture)mic.disabled=false;if(handsfree)mic.disabled=true;
   text(mic,capture?'Stop and show text':stageView===0?'Record question':'Record command');
@@ -692,7 +725,7 @@ refreshTypedReview();
   aiSpeak.disabled=!available||!aiToken||lang()!==aiLanguage||(!cache.has('ai:'+aiToken)&&(!voiceAvailable||bulbulExhausted));addDetail.disabled=!available;show(skipDetail,!!detailField);skipDetail.disabled=!available;if(aiAnswer)renderAi();
   if(on&&!voiceAvailable&&!status.textContent)note('Live voice is unavailable. Use the guide choices or type your task.');
  }
- function stage(v){if(v!==stageView){cancel();resetTurn();clearAi()}stageView=v;shell.dataset.guideOn=String(on);show(body,on);show($('#guideFAQ'),stageView===0);show($('#guideStageText'),stageView===0);show($('.guide-actions'),stageView<=1);text($('#guideStageText'),stageView===0?'Ask about KARYA or tell us the task you are putting off.':answers[stageAnswer()]);if(on)displayAnswer(stageAnswer());refresh()}
+ function stage(v){const transition=v!==stageView&&handsfree?.work&&handsfree.expected===v&&foreground();if(v!==stageView){if(transition){handsfree.expected=null;handsfree.suspended=false;handsfree.intent=null;handsfree.reviewHeard=null;handsfree.choicesHeard=null;}else cancel();resetTurn();clearAi()}stageView=v;shell.dataset.guideOn=String(on);show(body,on);show($('#guideFAQ'),stageView===0);show($('#guideStageText'),stageView===0);show($('.guide-actions'),stageView<=1);text($('#guideStageText'),stageView===0?'Ask about KARYA or tell us the task you are putting off.':answers[stageAnswer()]);if(on)displayAnswer(stageAnswer());refresh();if(transition)scheduleWorkStage(handsfree)}
  toggle.onclick=()=>{on=!on;if(!on){cancel();resetTurn();clearAi();chosen=null;show(audio,false);show($('#guideAnswer'),false);show(listen,false);show($('#guideAudioNote'),false)}else displayAnswer(stageAnswer());shell.dataset.guideOn=String(on);toggle.setAttribute('aria-expanded',String(on));text(toggle,on?'Voice guide · ON':'Voice guide · OFF');show(body,on);if(!on&&view>0)requestAnimationFrame(()=>scrollStageTop());refresh()};
  document.querySelectorAll('[data-guide-answer]').forEach(b=>b.onclick=()=>{if(on&&!active()&&!handsfree){resetTurn();clearAi();displayAnswer(b.dataset.guideAnswer)}});
  words.oninput=()=>{confirmedWords=null;command=null;show(apply,false);show(useTask,false);show(addDetail,false);note('');refresh()};
@@ -731,27 +764,32 @@ refreshTypedReview();
  };
  function $$(sel){return [...document.querySelectorAll(sel)]}
  function reviewMatchesGuideTask(){return voicePending?voiceReviewReady():$('#typedConfirmed').checked}
- useTask.onclick=()=>{if(!on||active()||blocked()||!words.value.trim()||stageView>1)return;const value=words.value.trim(),d=heard;cancel();resetTurn();editTask();if(d){replyLanguage=d.reply_language||lang();setInputSource('voice');acceptVoiceTranscript(d,d.language||lang());if(value!==d.transcript){$('#goal').value=value;$('#goal').dispatchEvent(new Event('input'));retainOriginalHeard(d.transcript,value);refreshCharacterCounts()}}else{clearVoiceReview();setInputSource('text');$('#goal').value=value;$('#goal').dispatchEvent(new Event('input'));document.body.dataset.input='text';$('#goal').focus()}note('Review the task details before continuing.')};
+ useTask.onclick=()=>{if(!on||active()||blocked()||!words.value.trim()||stageView>1)return;adoptGuideWords(words.value.trim(),heard,false)};
+ function adoptGuideWords(value,d,work){if(!work)cancel();resetTurn();editTask();if(d){replyLanguage=d.reply_language||lang();setInputSource('voice');acceptVoiceTranscript(d,d.language||lang());if(value!==d.transcript){$('#goal').value=value;$('#goal').dispatchEvent(new Event('input'));retainOriginalHeard(d.transcript,value);refreshCharacterCounts()}}else{clearVoiceReview();setInputSource('text');$('#goal').value=value;$('#goal').dispatchEvent(new Event('input'));document.body.dataset.input='text';$('#goal').focus()}note('Review the task details before continuing.') }
  $('#guideSpeakTask').onclick=()=>{if(!on||active()||blocked())return;cancel();resetTurn();editTask();$('#voiceTask').click()};
  $('#guideTypeTask').onclick=()=>{if(!on||active()||blocked())return;cancel();resetTurn();editTask();$('#typeTask').click()};
  mic.onclick=()=>startMic(null);
  async function startMic(phase){if(!on||(!phase&&handsfree))return;if(capture){if(capture.rec.state==='recording'){capture.send=true;clearTimeout(timer);timer=null;capture.rec.stop()}return}
-  if(active()||blocked()||!voiceAvailable||saarasExhausted)return;const hf=phase&&handsfree;if(phase&&(!hf||!foreground()||hf.turns>=5||!audio.paused||!voiceAudio.paused)){pauseHandsfree();return}if(hf)hf.turns++;const t=++epoch;starting=true;if(phase!=='confirm')resetTurn();stopAudio();refresh();
+  if(active()||blocked()||!voiceAvailable||saarasExhausted)return;const hf=phase&&handsfree;if(phase&&(!hf||!foreground()||hf.turns>=maxTurns(hf)||!audio.paused||!voiceAudio.paused)){pauseHandsfree();return}if(hf)hf.turns++;const t=++epoch;starting=true;if(phase!=='confirm')resetTurn();stopAudio();refresh();
   try{const acquired=await navigator.mediaDevices.getUserMedia({audio:true});if(!on||t!==epoch||(hf&&(!foreground()||handsfree!==hf))){acquired.getTracks().forEach(x=>x.stop());if(handsfree===hf)pauseHandsfree();return}stream=acquired;const formats=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4','audio/webm'];const mime=formats.find(x=>MediaRecorder.isTypeSupported(x));if(!mime)throw new Error('Unsupported microphone');
    const rec=new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:48000}),chunks=[],turn={rec,send:false};capture=turn;
    rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
    rec.onerror=()=>{cancel();note('Microphone unavailable. Use text or the guide choices.');refresh()};
    rec.onstop=async()=>{if(t===epoch)releaseVad();if(capture===turn)capture=null;acquired.getTracks().forEach(track=>track.stop());if(stream===acquired)stream=null;if(t===epoch){clearTimeout(timer);timer=null}if(!on||t!==epoch||!turn.send||(hf&&(!foreground()||handsfree!==hf))){if(on&&t===epoch){if(hf)pauseHandsfree('No clear speech detected. Nothing was sent.');else {note('Recording limit reached. Record again or type.');refresh()}}return}
     const blob=new Blob(chunks,{type:rec.mimeType||mime});if(!blob.size||blob.size>400000){if(hf)pauseHandsfree();else{note('Recording empty or too large. Try a shorter clip.');refresh()}return}
-    pending=true;note('Transcribing with Saaras v4…');refresh();try{const ready=limitedLive?await canonicalShortWav(blob):blob,encoded=asBase64(await ready.arrayBuffer());if(!on||t!==epoch||(hf&&(!foreground()||handsfree!==hf)))return;const d=await post('/api/voice/transcribe',{audio:encoded,mime:ready.type,language:'unknown',keyterms:[],consent:true});if(!on||t!==epoch||(hf&&(!foreground()||handsfree!==hf)))return;if(typeof d.transcript!=='string'||!d.transcript.trim())throw new Error('Empty transcript');
-     if(hf){pending=false;if(phase==='confirm'){finishHandsfreeConfirmation(d.transcript);return}heard=d;words.value=d.transcript.slice(0,500);hf.first=words.value;hf.heard=d;note('Saaras v4 · Check these words before using them.');refresh();queueHandsfree('confirm');return}
+    pending=true;note('Transcribing with Saaras v4…');refresh();try{const ready=limitedLive?await canonicalShortWav(blob):blob,encoded=asBase64(await ready.arrayBuffer());if(!on||t!==epoch||(hf&&(!foreground()||handsfree!==hf)))return;const d=await post('/api/voice/transcribe',{audio:encoded,mime:ready.type,language:'unknown',keyterms:[],consent:true,...(hf?.work&&hf.intake&&phase==='ask'?{guide_readback:true}:{})});if(!on||t!==epoch||(hf&&(!foreground()||handsfree!==hf)))return;if(typeof d.transcript!=='string'||!d.transcript.trim())throw new Error('Empty transcript');
+     if(hf){pending=false;if(hf.work){if(phase==='confirm'){await finishWorkConfirmation(d.transcript);return}heard=d;words.value=d.transcript.slice(0,500);hf.first=words.value;hf.heard=d;hf.intent=eligibleWorkIntent(normalize(hf.first),hf);hf.lock=workSnapshot();note('Saaras v4 · Check these words before using them.');refresh();
+       if(!hf.intent){pauseHandsfree('Voice work paused. Check the screen and continue manually.');return}
+       if(hf.intake){if(!d.guide_readback_token||d.transcript!==hf.first){pauseHandsfree('Read-back is unavailable for this task. Check the text and continue manually.');return}await playWorkAudio(hf,'task',{token:d.guide_readback_token,language:d.reply_language,consent:true});return}
+       queueHandsfree('confirm');return}
+     if(phase==='confirm'){finishHandsfreeConfirmation(d.transcript);return}heard=d;words.value=d.transcript.slice(0,500);hf.first=words.value;hf.heard=d;note('Saaras v4 · Check these words before using them.');refresh();queueHandsfree('confirm');return}
      heard=d;words.value=d.transcript.slice(0,500);note('Saaras v4 · Check these words before using them.')}catch(_){if(on&&t===epoch){if(hf)pauseHandsfree();else note('Speech could not be transcribed. Type or choose a guide topic.')}}finally{if(t===epoch){pending=false;refresh()}}};
    rec.start();if(hf){startVad(acquired,turn,phase)}else note('Recording… maximum 12 seconds. Tap Stop to send.');timer=setTimeout(()=>{if(capture===turn&&rec.state==='recording'){turn.send=false;rec.stop()}},12000);
   }catch(_){if(t===epoch){cancel();note('Microphone unavailable. Use text or the guide choices.');refresh()}}finally{if(t===epoch){starting=false;refresh()}}
  }
  listen.onclick=()=>playFixedAnswer(false);
  async function playFixedAnswer(automated){if(!on||active()||blocked()||!chosen||(!automated&&handsfree)){if(automated&&handsfree)pauseHandsfree();return}const id=chosen,language=lang(),key=id+'|'+language,t=epoch,hf=automated&&handsfree;
-  const play=()=>{show(audio);if(hf){if(handsfree!==hf||!foreground()){pauseHandsfree();return}hf.playing=true;text(handsfreeState,'Guide audio is playing. The microphone is off.');audio.play().catch(()=>{if(handsfree===hf)pauseHandsfree()})}else audio.play().catch(()=>{})};
+  const play=()=>{show(audio);if(hf){if(handsfree!==hf||!foreground()){pauseHandsfree();return}hf.afterAudio='fixed';hf.playing=true;text(handsfreeState,'Guide audio is playing. The microphone is off.');audio.play().catch(()=>{if(handsfree===hf)pauseHandsfree()})}else audio.play().catch(()=>{})};
   if(cache.has(key)){audio.src=cache.get(key);play();note('Guide answer ready. Replay uses no new call.');return}
   if(!voiceAvailable||bulbulExhausted){if(hf)pauseHandsfree();return}pending=true;stopAudio();note('Preparing guide audio with Bulbul v3…');refresh();try{const d=await post('/api/voice/guide',{answer:id,language,consent:true});if(!on||epoch!==t||chosen!==id||lang()!==language)return;const raw=atob(d.audio),buf=Uint8Array.from(raw,c=>c.charCodeAt(0));if(!buf.length)throw new Error('Missing audio');const url=URL.createObjectURL(new Blob([buf],{type:'audio/mpeg'}));cache.set(key,url);audio.src=url;play();note('Guide answer ready. Replay uses no new call.')}catch(_){if(on&&epoch===t){if(hf)pauseHandsfree();else note('Guide audio unavailable. The written answer is still here.')}}finally{if(epoch===t){pending=false;refresh()}}
  }
@@ -765,10 +803,65 @@ refreshTypedReview();
   if(!fixed||cmd||detailField){releaseHandsfree();refresh();confirm.onclick();return}
   confirm.onclick();if(handsfree!==hf)return;if(hf.turns>=5){pauseHandsfree('Voice guide limit reached. Check the displayed words and use the on-screen controls.');return}playFixedAnswer(true)
  }
- handsfreeButton.onclick=async()=>{if(handsfree){pauseHandsfree();return}if(!handsfreeReady()||active()||blocked()||!foreground())return;const AudioCtx=window.AudioContext||window.webkitAudioContext;let context;
-  try{context=new AudioCtx();const hf={context,turns:0,first:null,heard:null,playing:false,sessionTimer:null};handsfree=hf;hf.sessionTimer=setTimeout(()=>{if(handsfree===hf)pauseHandsfree()},90000);stopAudio();resetTurn();refresh();await context.resume();if(handsfree!==hf||!foreground()){if(handsfree===hf)pauseHandsfree();return}if(context.state!=='running'){pauseHandsfree();return}displayAnswer(stageAnswer());playFixedAnswer(true)}catch(_){if(handsfree)pauseHandsfree();else if(context)context.close().catch(()=>{})}
- };
- audio.addEventListener('ended',()=>{if(handsfree&&handsfree.playing){handsfree.playing=false;queueHandsfree('ask')}});
+ handsfreeButton.onclick=()=>startHandsfree(false);
+ workButton.onclick=()=>startHandsfree(true);
+ async function startHandsfree(work){if(handsfree){pauseHandsfree();return}if(!handsfreeReady()||active()||blocked()||!foreground())return;const AudioCtx=window.AudioContext||window.webkitAudioContext;let context;
+  try{context=new AudioCtx();const hf={work,context,turns:0,first:null,heard:null,playing:false,sessionTimer:null,intake:false,intent:null,expected:null,suspended:false,workUrl:null,taskHeard:false};handsfree=hf;hf.sessionTimer=setTimeout(()=>{if(handsfree===hf)pauseHandsfree()},work?180000:90000);stopAudio();resetTurn();refresh();await context.resume();if(handsfree!==hf||!foreground()){if(handsfree===hf)pauseHandsfree();return}if(context.state!=='running'){pauseHandsfree();return}if(work)scheduleWorkStage(hf);else{displayAnswer(stageAnswer());playFixedAnswer(true)}}catch(_){if(handsfree)pauseHandsfree();else if(context)context.close().catch(()=>{})}
+ }
+ function scheduleWorkStage(hf){if(!hf||handsfree!==hf)return;clearTimeout(handsfreeTimer);
+  handsfreeTimer=setTimeout(()=>{if(handsfree!==hf)return;if(!foreground()||active()||blocked()){if(foreground()&&blocked()){scheduleWorkStage(hf);return}pauseHandsfree('Voice work paused. Check the screen and continue manually.');return}
+   hf.intake=stageView===0||(stageView===1&&!$('#goal').value.trim());hf.intent=null;hf.lock=null;hf.taskReadback=false;
+   if(hf.turns>=maxTurns(hf)&&stageView!==4){pauseHandsfree('Voice guide limit reached. Check the displayed words and use the on-screen controls.');return}
+   if(hf.intake){displayAnswer(stageAnswer());playFixedAnswer(true)}
+   else if(stageView===1){displayAnswer('work_confirm');playFixedAnswer(true)}
+   else if(stageView===2&&run&&!run.receipt)playWorkAudio(hf,'choices',{run:run.id,language:lang(),consent:true})
+   else if(stageView===3&&run&&selected&&!run.receipt)playWorkAudio(hf,'selected',{run:run.id,language:lang(),consent:true,review_choice:selected,head:run.head})
+   else if(stageView===4&&run?.receipt)playWorkAudio(hf,'result',{run:run.id,language:lang(),consent:true});
+   else pauseHandsfree('Voice work paused. Check the screen and continue manually.');
+  },250)
+ }
+ async function playWorkAudio(hf,kind,payload){if(handsfree!==hf||!foreground()||active()||blocked()||bulbulExhausted||!voiceAvailable){pauseHandsfree('Voice work paused. Check the screen and continue manually.');return}
+  const t=epoch,lock=workRunLock();pending=true;stopAudio();note('Preparing guide audio with Bulbul v3…');refresh();
+  try{
+   const d=await post(kind==='task'?'/api/guide/speak':'/api/voice/speak',payload);if(handsfree!==hf||t!==epoch||!foreground())return;
+   if(typeof d.text!=='string'||!d.text.trim()||!d.audio||(kind==='task'&&d.text!==hf.first)||(kind!=='task'&&lock!==workRunLock()))throw Error('Mismatched spoken review');
+   if(kind==='selected'){const o=run?.options?.find(x=>x.id===selected);hf.selectedContextRead=d.review_choice===selected&&d.head===run.head&&d.context_read===true&&!!o&&d.text.includes(o.title)&&(!o.caveat||d.text.includes(o.caveat.trim()))&&(!run.warning||d.text.includes(run.warning.trim()));if(!hf.selectedContextRead){pauseHandsfree('The complete draft and context must be reviewed on screen before saving.');return}}
+   if(kind==='choices'&&!run.options.slice(0,2).every(o=>d.text.includes(o.title.slice(0,85))))throw Error('Mismatched spoken choices');
+   const raw=atob(d.audio),buf=Uint8Array.from(raw,c=>c.charCodeAt(0));if(!buf.length)throw Error('No audio');
+   if(hf.workUrl)URL.revokeObjectURL(hf.workUrl);hf.workUrl=URL.createObjectURL(new Blob([buf],{type:'audio/mpeg'}));audio.src=hf.workUrl;show(audio);hf.afterAudio=kind;hf.audioLock=lock;hf.playing=true;text(handsfreeState,'Guide audio is playing. The microphone is off.');audio.play().catch(()=>{if(handsfree===hf)pauseHandsfree()});
+  }catch(_){if(handsfree===hf&&t===epoch)pauseHandsfree('Voice work paused. Check the screen and continue manually.')}finally{if(t===epoch){pending=false;refresh()}}
+ }
+ async function finishWorkConfirmation(value){const hf=handsfree;if(!hf?.work||!hf.intent)return;const id=hf.intent;
+  if(!workPhrases[id].second.includes(normalize(value))){pauseHandsfree('Confirmation was not recognized. Check the displayed words; nothing was applied.');return}
+  if(hf.lock!==workSnapshot()){pauseHandsfree('The task or selected draft changed. No voice action was applied.');return}
+  if(id==='task'){
+   if(!hf.taskReadback||!hf.heard||hf.first!==hf.heard.transcript){pauseHandsfree('Read-back is unavailable for this task. Check the text and continue manually.');return}
+   hf.taskHeard=true;hf.expected=stageView===0?1:null;hf.suspended=true;const initialStage=stageView,value=hf.first,d=hf.heard;adoptGuideWords(value,d,true);if(handsfree!==hf)return;hf.suspended=false;if(initialStage===1)scheduleWorkStage(hf);return
+  }
+  if(eligibleWorkIntent(normalize(hf.first),hf)!==id){pauseHandsfree('The task or selected draft changed. No voice action was applied.');return}
+  hf.suspended=true;
+  if(id==='plan'){
+   if(voicePending){if(scriptDirty){pauseHandsfree();return}$('#quickReview').onclick()}else if(!$('#typedConfirmed').checked){$('#typedConfirmed').checked=true;refreshTypedReview()}
+   if(!reviewMatchesGuideTask()||$('#plan').disabled){pauseHandsfree();return}
+   hf.expected=2;guidePlanToken=epoch;await $('#plan').onclick();if(handsfree===hf&&hf.expected===2)pauseHandsfree('Voice work paused. Check the screen and continue manually.');return
+  }
+  if(id.startsWith('choose')){
+   const index=Number(id.slice(-1))-1,card=$$('#cards .option')[index];if(!card||card.disabled||!reviewMatchesPlan()){pauseHandsfree();return}hf.expected=3;card.click();if(handsfree===hf&&hf.expected===3)pauseHandsfree();return
+  }
+  if(id.startsWith('approve')||id.startsWith('incomplete')){
+   const i=Number(id.slice(-1))-1,o=run?.options?.[i];if(!o||o.id!==selected||hf.reviewHeard!==workRunLock()||!reviewMatchesPlan()||$('#fail').checked){pauseHandsfree();return}
+   if(needsContext(o)&&!$('#contextAcknowledged').checked){if(!id.startsWith('incomplete')){pauseHandsfree();return}$('#contextAcknowledged').checked=true;refreshContextApproval()}
+   if($('#execute').disabled){pauseHandsfree();return}hf.expected=4;await $('#execute').onclick();if(handsfree===hf&&hf.expected===4)pauseHandsfree('Voice work paused. Check the screen and continue manually.');return
+  }
+  pauseHandsfree()
+ }
+ audio.addEventListener('ended',()=>{const hf=handsfree;if(hf&&hf.playing){hf.playing=false;const kind=hf.afterAudio;if(hf.work){
+   if(kind==='task'){hf.taskReadback=true;queueHandsfree('confirm');return}
+   if(kind==='choices'&&hf.audioLock===workRunLock())hf.choicesHeard=run.id+'|'+run.head;
+   if(kind==='selected'&&hf.audioLock===workRunLock()&&hf.selectedContextRead)hf.reviewHeard=hf.audioLock;
+   if(kind==='result'){pauseHandsfree('Voice work ended. Your approved file is ready; choose an export on screen.');return}
+   if((kind==='choices'&&!hf.choicesHeard)||(kind==='selected'&&!hf.reviewHeard)){pauseHandsfree();return}
+  }queueHandsfree('ask')}});
  audio.addEventListener('pause',()=>{if(handsfree&&handsfree.playing&&!audio.ended)pauseHandsfree()});
  audio.addEventListener('error',()=>{if(handsfree)pauseHandsfree()});
  document.addEventListener('play',e=>{if(handsfree&&(e.target!==audio||capture||starting))pauseHandsfree()},true);
@@ -782,5 +875,5 @@ refreshTypedReview();
  listenCurrent.onclick=()=>{if(on&&!active()&&!blocked()){stopAudio();speakCurrent(stageView===4,true)}};
  introLang.addEventListener('change',()=>{if(handsfree)pauseHandsfree();stopAudio();show(audio,false);renderAi();refresh()});introScript.addEventListener('change',()=>{if(handsfree)pauseHandsfree();renderAi()});
  window.addEventListener('pagehide',()=>{cancel();cache.forEach(url=>URL.revokeObjectURL(url));cache.clear()});
- window.KaryaGuide={stage,refresh,busy:()=>active()||!!handsfree,token:()=>epoch,isOn:()=>on};stage(view);
+ window.KaryaGuide={stage,refresh,busy:()=>active()||!!handsfree&&!handsfree.suspended,token:()=>epoch,isOn:()=>on};stage(view);
 })();
