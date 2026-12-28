@@ -1,0 +1,33 @@
+name: KARYA exact corrected Telugu guide validation
+on:
+  push:
+    branches: [guide-live-once-fdcd4b9-dec28]
+    paths: ['.github/workflows/guide-live-once-fdcd4b9-dec28.yml']
+permissions:
+  contents: read
+concurrency:
+  group: karya-guide-live-once-fdcd4b9-dec28
+  cancel-in-progress: false
+jobs:
+  guide:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/guide-live-once-fdcd4b9-dec28' && github.run_attempt == 1 && github.event.head_commit.message == 'Test corrected guide semantic contract once'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: fdcd4b96956fb3ed0cf0cafcdeb12961105ee7cb
+          persist-credentials: false
+      - name: Confirm exact reviewed candidate
+        run: test "$(git rev-parse HEAD)" = "fdcd4b96956fb3ed0cf0cafcdeb12961105ee7cb"
+      - name: Prepare audio decoder before making any provider request
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+      - name: One synthetic Telugu 105B guide answer and optional one Bulbul readout (no retry)
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: PYTHONPATH=. python3 scripts/live_guide_smoke.py --confirm-live --case onboarding --language te-IN --speak
