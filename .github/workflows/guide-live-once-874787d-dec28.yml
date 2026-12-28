@@ -1,0 +1,26 @@
+name: KARYA one authorized guide validation (exact candidate)
+on:
+  push:
+    branches: [guide-live-once-874787d-dec28]
+    paths: ['.github/workflows/guide-live-once-874787d-dec28.yml']
+permissions:
+  contents: read
+concurrency:
+  group: karya-guide-live-once-874787d-dec28
+  cancel-in-progress: false
+jobs:
+  guide:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/guide-live-once-874787d-dec28' && github.run_attempt == 1 && github.event.head_commit.message == 'Authorize one synthetic Telugu guide check, max two calls'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 874787d8f5fe67c434fb8044f69ad403c45e55e1
+          persist-credentials: false
+      - name: Confirm exact reviewed candidate
+        run: test "$(git rev-parse HEAD)" = "874787d8f5fe67c434fb8044f69ad403c45e55e1" && command -v ffmpeg >/dev/null
+      - name: One synthetic Telugu 105B guide answer followed by optional Bulbul playback (no retries)
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: PYTHONPATH=. python3 scripts/live_guide_smoke.py --confirm-live --case onboarding --language te-IN --speak
