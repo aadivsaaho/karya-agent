@@ -619,6 +619,48 @@ with tempfile.TemporaryDirectory() as root:
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and not errors,errors
                     page.close();print('PASS 320: known voice question answered without creating task; next foreground turn re-armed',flush=True)
 
+                    # Explicit scoped dynamic voice question (actual request
+                    # validation/token route, mocked provider answer/readout).
+                    # Out-of-scope follow-up must remain a question, not a task.
+                    page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];asks=[];plans=[];execs=[]
+                    page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
+                    questions=['కార్యను అడగండి ఏ భాషలు మరియు డ్రాఫ్ట్ ఎగుమతి ఉన్నాయి?','ఈ ప్రశ్న అడగండి','Ask KARYA what is the weather in London?','ఈ ప్రశ్న అడగండి']
+                    answer='కార్య తెలుగు, హిందీ, ఇంగ్లీష్‌లో డిజిటల్ డ్రాఫ్ట్ తయారు చేస్తుంది. చూసి ఆమోదించిన తర్వాత PDF తీసుకోండి.'
+                    latest_readback={}
+                    def dynamic_work_stt(r):
+                        payload=r.request.post_data_json;uploads.append(payload)
+                        if len(uploads)>len(questions):raise AssertionError('Unexpected dynamic work capture')
+                        value=questions[len(uploads)-1]
+                        data={'transcript':value,'language':'te-IN','reply_language':'te-IN','words':[]}
+                        if payload.get('guide_readback'):
+                            token='mock-work-readback-'+str(len(uploads))
+                            latest_readback[token]=work_task_readback(value,'te-IN')
+                            data.update(guide_readback_token=token,guide_readback_message=latest_readback[token])
+                        r.fulfill(json=data)
+                    def dynamic_work_speak(r):
+                        token=r.request.post_data_json['token']
+                        if token in latest_readback:r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg','text':latest_readback[token]})
+                        else:r.continue_()
+                    page.route(hf_base+'/api/voice/transcribe',dynamic_work_stt)
+                    page.route(hf_base+'/api/voice/guide',lambda r:r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'}))
+                    page.route(hf_base+'/api/guide/speak',dynamic_work_speak)
+                    page.route(hf_base+'/api/guide/ask',lambda r:(asks.append(r.request.post_data_json),r.continue_()))
+                    page.route(hf_base+'/api/plan',lambda r:(plans.append(r.request),r.abort()))
+                    page.route(hf_base+'/api/execute',lambda r:(execs.append(r.request),r.abort()))
+                    with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-voice-work','KARYA_MAX_CALLS_PER_DAY':'50','KARYA_MAX_VOICE_CALLS_PER_DAY':'12'}),patch('guide_ai.ask',return_value={'kind':'help','message':answer,'field':'none'}) as asked,patch('voice.synthesize',side_effect=lambda text,lang,key:{'audio':hf_audio,'mime':'audio/mpeg','text':text}) as spoken_answer:
+                        page.goto(hf_base);page.locator('#introLang').select_option('te');page.locator('#guideToggle').click();expect(page.locator('#guideWork')).to_be_enabled()
+                        page.locator('#guideWork').click();expect(page.locator('#guideAiAnswer')).to_have_text(answer,timeout=20000)
+                        expect(page.locator('#guideAiProof')).to_be_visible()
+                        hf_wait(page,'hfTracks.length>=3',20000)
+                        assert asked.call_count==spoken_answer.call_count==1 and asks[0]['context']=='' and asks[0]['previous']==''
+                        expect(page.locator('#guideWork')).to_have_attribute('aria-pressed','false',timeout=20000)
+                        assert len(uploads)==4 and len(asks)==2 and asked.call_count==spoken_answer.call_count==1
+                        assert asks[1]['context']=='' and asks[1]['previous']==answer
+                        expect(page.locator('#guideAiProof')).to_be_hidden()
+                        expect(page.locator('#intent')).to_be_hidden();expect(page.locator('#goal')).to_have_value('')
+                        assert not plans and not execs and not errors,errors
+                    page.close();print('PASS 390: explicit native scoped voice Q&A uses signed answer route, no task context, out-of-scope no model call',flush=True)
+
                     # Localized exact formulas and stale route lock: no save
                     # when a vague second phrase or changed selection follows approval.
                     for w,h,lang,spoken in [(320,500,'te',['రెండో ఎంపిక ఆమోదించి సేవ్ చేయండి','yes']),(1366,900,'hi',['दूसरा विकल्प मंज़ूर करके सहेजें','दूसरा विकल्प सहेजने की पुष्टि करें'])]:
@@ -648,7 +690,23 @@ with tempfile.TemporaryDirectory() as root:
                             assert len(uploads)==2 and not execs
                             assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
                             assert not errors,errors
-                        page.close();print(f'PASS {w}: localized voice approval, vague/stale second confirmation never saves',flush=True)
+                            # Now restart deliberately on the same route and use
+                            # the exact distinct native commands, actual save.
+                            page.locator('#cards .option').nth(1).click()
+                            spoken[1]='రెండో ఎంపిక సేవ్ చేయడం నిర్ధారించండి' if lang=='te' else 'दूसरा विकल्प सहेजने की पुष्टि करें'
+                            uploads.clear();execs.clear()
+                            page.unroute(hf_base+'/api/execute')
+                            page.route(hf_base+'/api/execute',lambda r:(execs.append(r.request.post_data_json),r.continue_()))
+                            page.locator('#guideWork').click()
+                            expect(page.locator('#outcome')).to_be_visible(timeout=20000)
+                            page.evaluate('window.hfVadSilent=true');page.locator('#guideWork').click()
+                            expect(page.locator('#guideWork')).to_have_attribute('aria-pressed','false')
+                            page.wait_for_timeout(1200)
+                            assert len(uploads)==2 and len(execs)==1
+                            saved=hf_server.store.get_run(execs[0]['run'])
+                            assert saved['valid_chain'] and saved['receipt'] and execs[0]['action']==saved['options'][1]['id']
+                            assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and not errors,errors
+                        page.close();print(f'PASS {w}: native exact approval saves selected route once; vague/stale second confirmation never saves',flush=True)
                     # Missing-context approval must be explicit in both distinct
                     # spoken commands and must pass the existing actual checkbox
                     # and server audit gate. Ordinary approval is not enough.
