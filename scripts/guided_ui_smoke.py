@@ -357,61 +357,80 @@ with tempfile.TemporaryDirectory() as root:
             page.locator('#guideWords').fill('What can KARYA do?');page.locator('#guideConfirm').click()
             expect(page.locator('#guideAskAi')).to_be_disabled();assert not no_key_calls
             page.close()
-            # Dynamic guide uses actual server entry points with mocked 105B/Bulbul
-            # (signed session token, explicit context, reviewed task reset).
-            dynamic_cases=[
-                (320,500,'en','What can KARYA do?','What detail is missing?','KARYA prepares a draft for you to review.','What date is the presentation due?'),
-                (390,844,'te','కార్య ఏం చేయగలదు?','ఇంకా ఏ వివరాలు కావాలి?','కార్య మీరు సమీక్షించడానికి డ్రాఫ్ట్ తయారు చేస్తుంది.','ప్రెజెంటేషన్ తేదీ ఏమిటి?'),
-                (1366,900,'hi','कार्य क्या कर सकता है?','और क्या विवरण चाहिए?','कार्य आपके लिए जाँचने वाला मसौदा बनाता है।','प्रेजेंटेशन की तारीख क्या है?')]
-            for w,h,lang,q,clarify,help_answer,clarify_answer in dynamic_cases:
-                page=browser.new_page(viewport={'width':w,'height':h});errors=[];plans=[];execs=[]
-                page.on('pageerror',lambda e:errors.append(str(e)))
-                page.route(base+'/api/plan',lambda r:(plans.append(r.request),r.abort()))
-                page.route(base+'/api/execute',lambda r:(execs.append(r.request),r.abort()))
-                def ai_reply(req,key):
-                    return {'kind':'clarify','message':clarify_answer,'field':'deadline'} if req['context'] else {'kind':'help','message':help_answer,'field':'none'}
-                with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-dynamic-guide','KARYA_MAX_CALLS_PER_DAY':'50','KARYA_MAX_VOICE_CALLS_PER_DAY':'12'}),patch('guide_ai.ask',side_effect=ai_reply) as dynamic,patch('voice.synthesize',return_value={'audio':guide_audio,'mime':'audio/mpeg','text':'synthetic guide'}) as dynamic_tts:
-                    page.goto(base);page.locator('#introLang').select_option(lang)
-                    if lang!='en':page.locator('[data-intro-script=native]').click()
-                    page.locator('#guideToggle').click()
-                    page.locator('#guideWords').fill('What is the weather in London?');page.locator('#guideConfirm').click();page.locator('#guideAskAi').click()
-                    expect(page.locator('#guideAiAnswer')).to_be_visible();assert dynamic.call_count==0;expect(page.locator('#guideAiProof')).to_be_hidden()
-                    page.locator('#guideWords').fill(q);page.locator('#guideConfirm').click()
-                    assert dynamic.call_count==0
-                    page.locator('#guideAskAi').click();expect(page.locator('#guideAiAnswer')).to_have_text(help_answer)
-                    expect(page.locator('#guideAiProof')).to_be_visible();expect(page.locator('#guideAudio')).to_be_hidden()
-                    assert dynamic.call_count==1 and dynamic.call_args.args[0]['context']==''
-                    page.locator('#guideAiSpeak').click();expect(page.locator('#guideAudio')).to_be_visible()
-                    assert dynamic_tts.call_count==1 and dynamic_tts.call_args.args[0]==help_answer
-                    page.locator('#guideAiSpeak').click();assert dynamic_tts.call_count==1
-                    page.locator('#guideAiAnswer').scroll_into_view_if_needed();capture(page,'DYNAMIC_GUIDE_'+str(w))
-                    page.locator('#guideTypeTask').click();expect(page.locator('#intent')).to_be_visible()
-                    goal='Prepare my college presentation outline and checklist. The date is unknown.'
-                    page.locator('#goal').fill(goal)
-                    page.locator('#guideWords').fill(clarify);page.locator('#guideConfirm').click()
-                    expect(page.locator('#guideAiContextLabel')).to_be_hidden()
-                    page.locator('#typedConfirmed').check()
-                    page.locator('#guideWords').fill(clarify);page.locator('#guideConfirm').click()
-                    expect(page.locator('#guideAiContextLabel')).to_be_visible();page.locator('#guideAiContext').check()
-                    page.locator('#guideAskAi').click();expect(page.locator('#guideAiAnswer')).to_have_text(clarify_answer)
-                    assert dynamic.call_count==2 and dynamic.call_args.args[0]['context']==goal
-                    expect(page.locator('#guideSkipDetail')).to_be_visible()
-                    page.locator('#guideWords').fill('Friday at 10 AM');page.locator('#guideConfirm').click()
-                    expect(page.locator('#guideAddDetail')).to_be_visible();expect(page.locator('#goal')).to_have_value(goal)
-                    page.locator('#guideAddDetail').click();expect(page.locator('#goal')).to_have_value(goal+'\nDate/time: Friday at 10 AM')
-                    expect(page.locator('#typedConfirmed')).not_to_be_checked();assert not plans and not execs
-                    if w==320:
-                        # Simulated late dynamic response cannot change a closed guide.
-                        held=[]
-                        page.route(base+'/api/guide/ask',lambda r:held.append(r))
-                        page.locator('#guideWords').fill(q);page.locator('#guideConfirm').click();page.locator('#guideAskAi').click()
-                        expect(page.locator('#guideAskAi')).to_be_disabled();assert len(held)==1
-                        page.locator('#guideToggle').click();expect(page.locator('#guideBody')).to_be_hidden()
-                        held.pop().fulfill(json={'kind':'help','message':'STALE ANSWER','field':'none','token':None,'model_used':True})
-                        page.locator('#backToWelcome').click();page.locator('#guideToggle').click()
-                        expect(page.locator('#guideAiAnswer')).to_be_hidden();expect(page.locator('#guideAnswer')).not_to_contain_text('STALE ANSWER')
-                    assert not plans and not execs and not errors,errors
-                    page.close()
-                print(f'PASS {w}: dynamic scoped 105B guide, explicit reviewed task consent, signed Bulbul replay, no auto action, clarification re-review',flush=True)
+            # Isolate dynamic browser fixtures from earlier private daily voice
+            # usage; production caps are unchanged and independently tested.
+            with tempfile.TemporaryDirectory() as dynamic_root:
+                dynamic_server=make_server(0,dynamic_root)
+                dynamic_thread=threading.Thread(target=dynamic_server.serve_forever,daemon=True);dynamic_thread.start()
+                original_base=base;base=f'http://127.0.0.1:{dynamic_server.server_address[1]}'
+                try:
+                    # Dynamic guide uses actual server entry points with mocked 105B/Bulbul
+                    # (signed session token, explicit context, reviewed task reset).
+                    dynamic_cases=[
+                        (320,500,'en','What is this?','What detail is missing?','KARYA prepares a draft for you to review.','What date is the presentation due?'),
+                        (390,844,'te','ఇది ఏంటి?','ఇంకా ఏ వివరాలు కావాలి?','కార్య మీరు సమీక్షించడానికి డ్రాఫ్ట్ తయారు చేస్తుంది.','ప్రెజెంటేషన్ తేదీ ఏమిటి?'),
+                        (1366,900,'hi','ye kya hai?','और क्या विवरण चाहिए?','कार्य आपके लिए जाँचने वाला मसौदा बनाता है।','प्रेजेंटेशन की तारीख क्या है?')]
+                    for w,h,lang,q,clarify,help_answer,clarify_answer in dynamic_cases:
+                        page=browser.new_page(viewport={'width':w,'height':h});errors=[];plans=[];execs=[];speech_status=[]
+                        page.on('response',lambda r:speech_status.append(r.status) if r.url.endswith('/api/guide/speak') else None)
+                        page.on('pageerror',lambda e:errors.append(str(e)))
+                        page.route(base+'/api/plan',lambda r:(plans.append(r.request),r.abort()))
+                        page.route(base+'/api/execute',lambda r:(execs.append(r.request),r.abort()))
+                        def ai_reply(req,key):
+                            return {'kind':'clarify','message':clarify_answer,'field':'deadline'} if req['context'] else {'kind':'help','message':help_answer,'field':'none'}
+                        with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-dynamic-guide','KARYA_MAX_CALLS_PER_DAY':'50','KARYA_MAX_VOICE_CALLS_PER_DAY':'12'}),patch('guide_ai.ask',side_effect=ai_reply) as dynamic,patch('voice.synthesize',return_value={'audio':guide_audio,'mime':'audio/mpeg','text':'synthetic guide'}) as dynamic_tts:
+                            page.goto(base);page.locator('#introLang').select_option(lang)
+                            if lang!='en':page.locator('[data-intro-script=native]').click()
+                            page.locator('#guideToggle').click()
+                            page.locator('#guideWords').fill('What is the weather in London?');page.locator('#guideConfirm').click();page.locator('#guideAskAi').click()
+                            expect(page.locator('#guideAiAnswer')).to_be_visible();assert dynamic.call_count==0;expect(page.locator('#guideAiProof')).to_be_hidden()
+                            page.locator('#guideWords').fill(q);page.locator('#guideConfirm').click()
+                            assert dynamic.call_count==0
+                            page.locator('#guideAskAi').click();expect(page.locator('#guideAiAnswer')).to_have_text(help_answer)
+                            expect(page.locator('#guideAiProof')).to_be_visible();expect(page.locator('#guideAudio')).to_be_hidden()
+                            assert dynamic.call_count==1 and dynamic.call_args.args[0]['context']==''
+                            page.locator('#guideAiSpeak').click()
+                            try:expect(page.locator('#guideAudio')).to_be_visible()
+                            except AssertionError:raise AssertionError('Dynamic guide speech response status: '+str(speech_status)+'; status text: '+page.locator('#guideStatus').inner_text()) from None
+                            assert dynamic_tts.call_count==1 and dynamic_tts.call_args.args[0]==help_answer
+                            page.locator('#guideAiSpeak').click();assert dynamic_tts.call_count==1
+                            page.locator('#guideAiAnswer').scroll_into_view_if_needed();capture(page,'DYNAMIC_GUIDE_'+str(w))
+                            page.locator('#guideTypeTask').click();expect(page.locator('#intent')).to_be_visible()
+                            goal='Prepare my college presentation outline and checklist. The date is unknown.'
+                            page.locator('#goal').fill(goal)
+                            page.locator('#guideWords').fill(clarify);page.locator('#guideConfirm').click()
+                            expect(page.locator('#guideAiContextLabel')).to_be_hidden()
+                            page.locator('#typedConfirmed').check()
+                            page.locator('#guideWords').fill(clarify);page.locator('#guideConfirm').click()
+                            expect(page.locator('#guideAiContextLabel')).to_be_visible();page.locator('#guideAiContext').check()
+                            page.locator('#guideAskAi').click();expect(page.locator('#guideAiAnswer')).to_have_text(clarify_answer)
+                            assert dynamic.call_count==2 and dynamic.call_args.args[0]['context']==goal
+                            expect(page.locator('#guideSkipDetail')).to_be_visible()
+                            if w==390:
+                                # Code-mixed spoken detail, real Chromium fake microphone,
+                                # intercepted Saaras response, no live speech request.
+                                page.route(base+'/api/voice/transcribe',lambda r:r.fulfill(json={'transcript':'Friday at 10 AM','language':'te-IN','reply_language':'te-IN','language_probability':.9,'words':[]}))
+                                page.locator('#guideMic').click();expect(page.locator('#guideMic')).to_have_text(page.evaluate("KaryaLocale.translated('Stop and show text')"))
+                                page.wait_for_timeout(350);page.locator('#guideMic').click();expect(page.locator('#guideWords')).to_have_value('Friday at 10 AM')
+                            else:page.locator('#guideWords').fill('Friday at 10 AM')
+                            page.locator('#guideConfirm').click()
+                            expect(page.locator('#guideAddDetail')).to_be_visible();expect(page.locator('#goal')).to_have_value(goal)
+                            page.locator('#guideAddDetail').click();expect(page.locator('#goal')).to_have_value(goal+'\nDate/time: Friday at 10 AM')
+                            expect(page.locator('#typedConfirmed')).not_to_be_checked();assert not plans and not execs
+                            if w==320:
+                                # Simulated late dynamic response cannot change a closed guide.
+                                held=[]
+                                page.route(base+'/api/guide/ask',lambda r:held.append(r))
+                                page.locator('#guideWords').fill(q);page.locator('#guideConfirm').click();page.locator('#guideAskAi').click()
+                                expect(page.locator('#guideAskAi')).to_be_disabled();assert len(held)==1
+                                page.locator('#guideToggle').click();expect(page.locator('#guideBody')).to_be_hidden()
+                                held.pop().fulfill(json={'kind':'help','message':'STALE ANSWER','field':'none','token':None,'model_used':True})
+                                page.locator('#backToWelcome').click();page.locator('#guideToggle').click()
+                                expect(page.locator('#guideAiAnswer')).to_be_hidden();expect(page.locator('#guideAnswer')).not_to_contain_text('STALE ANSWER')
+                            assert not plans and not execs and not errors,errors
+                            page.close()
+                        print(f'PASS {w}: dynamic scoped 105B guide, explicit reviewed task consent, signed Bulbul replay, no auto action, clarification re-review',flush=True)
+                finally:
+                    dynamic_server.shutdown();dynamic_server.server_close();dynamic_thread.join();base=original_base
             browser.close()
     finally:server.shutdown();server.server_close();t.join()
