@@ -344,3 +344,32 @@ body:not([data-view="0"]):not(.expert) .guide-shell:not([data-guide-on=true]){di
 .guide-handsfree{border-top:1px solid #453d30;margin-top:8px;padding-top:9px}.guide-handsfree p{margin:5px 0}.guide-handsfree button[aria-pressed=true]{outline:2px solid #d8bd78}.guide-handsfree #guideHandsFreeState:empty{display:none}
 
 .guide-work-prompt{white-space:pre-wrap;overflow-wrap:anywhere;border-left:2px solid #dbbd72;padding:8px;background:#191610}.guide-handsfree #guideWork[aria-pressed=true]{outline:2px solid #d8bd78}
+
+/* One normal-view voice control. Legacy diagnostics remain advanced only.
+   The active notice occupies a reserved navigation row, never a second control. */
+body:not(.expert) #guideShell{display:none!important}
+#flowNav{flex-wrap:wrap;align-items:center}
+#flowNav #aiVoiceToggle{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;min-width:84px;margin-inline-end:auto;padding:8px 12px;border-radius:999px;border:1px solid #c9a96b;background:#211d16;color:#f0d89d;box-shadow:0 4px 16px #0009;font-size:12px;font-weight:700;white-space:nowrap}
+#flowNav #aiVoiceToggle[aria-pressed=true]{background:#d8bd78;color:#18160f;border-color:#e2ce9b}
+#aiVoiceToggle .ai-voice-dot{display:none;width:7px;height:7px;border-radius:50%;background:#8b2c27;flex:none}
+#aiVoiceToggle[aria-pressed=true] .ai-voice-dot{display:inline-block}
+#aiVoiceToggle:focus-visible{outline:2px solid #f1d99c;outline-offset:3px}
+#voiceCompact{flex:0 0 100%;min-width:0;width:100%;max-height:min(150px,24dvh);overflow:auto;border:1px solid #514634;border-radius:10px;padding:7px 10px;background:#15130f;color:#eee4d1;font-size:12px;line-height:1.35;scrollbar-width:thin}
+#voiceCompact p{margin:3px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+#voiceCompactStatus{color:#e3c987;font-weight:650}
+#voiceCompactPrompt{color:#f0dbac}
+#voiceCompactWords{color:#f7f4ed}
+#voiceCompact[hidden],#voiceCompact p[hidden]{display:none!important}
+/* Welcome keeps the same reserved bottom rail as the later steps. This
+   leaves the original hero and CTA scrollable, never under the AI button. */
+@media screen{
+ body[data-view="0"]{display:flex;flex-direction:column;height:var(--stage-viewport-height,100dvh);min-height:0;overflow:hidden}
+ body[data-view="0"]>header{flex:none}
+ body[data-view="0"]>main{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;margin-block:0;padding-bottom:12px;overscroll-behavior-y:contain;scroll-padding-block:10px}
+ body[data-view="0"]>main>*{flex-shrink:0}
+ body[data-view="0"]>#flowNav{position:static;flex:none;width:100%;margin:0;justify-content:flex-start;gap:6px;padding:6px max(12px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));border-top:1px solid #342f24;background:#080807}
+}
+body[data-view="0"]>#flowNav #backToWelcome,body[data-view="0"]>#flowNav #editTask{display:none!important}
+body:not([data-view="0"])>#flowNav #aiVoiceToggle{box-shadow:none;flex:none}
+@media(max-width:340px){#flowNav #aiVoiceToggle{min-width:78px;padding-inline:9px;font-size:11px}#voiceCompact{max-height:min(125px,24dvh)}}
+@media print{#flowNav{display:none!important}}
