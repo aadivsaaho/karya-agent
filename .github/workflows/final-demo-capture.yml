@@ -16,7 +16,11 @@ jobs:
         run: |
           python3 -m pip install --user playwright
           python3 -m playwright install --with-deps chromium
-          ffmpeg -version | head -1
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-core
+          fc-cache -f
+          fc-match :lang=te
+          fc-match :lang=hi
       - name: Record exact no-credit user flow and verify files
         run: PYTHONPATH=. python3 scripts/record_final_demo.py
       - uses: actions/upload-artifact@v4
