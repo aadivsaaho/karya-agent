@@ -23,16 +23,20 @@ def main():
     request,lang=guide_ai.validate_request({"question":q,"language":args.language,"context":context,"previous":"","consent":True})
     if request is None:raise SystemExit("Local scope rejected fixture; no call made.")
     try:answer=guide_ai.ask(request,key)
-    except Exception as e:raise SystemExit("One 105B attempt failed validation or service. No retry; category="+str(getattr(e,"category","unclassified"))) from None
+    except Exception as e:
+        diagnostics=getattr(e,"diagnostics",{})
+        safe={k:v for k,v in diagnostics.items() if k.startswith("guide_overview_") and isinstance(v,(bool,int,str))}
+        print("Safe semantic diagnostics: "+str(safe))
+        raise SystemExit("One 105B attempt failed validation or service. No retry; category="+str(diagnostics.get("category","unclassified"))) from None
     kind,message,field=answer["kind"],answer["message"],answer["field"]
     if args.case=="clarify":
         if kind!="clarify" or field!="deadline" or not message.endswith("?"):
             raise SystemExit("One 105B response did not ask the expected missing date/time clarification; no speech call.")
     else:
-        markers={"en-IN":r"draft|plan|checklist","te-IN":r"డ్రాఫ్ట్|ప్రణాళిక|చెక్","hi-IN":r"मसौदा|योजना|चेकलिस्ट"}
-        approval={"en-IN":r"approv|review|confirm","te-IN":r"ఆమోద|సమీక్ష|నిర్ధార","hi-IN":r"मंज़ूर|मंजूर|जाँच|पुष्टि"}
-        if kind!="help" or field!="none" or not re.search(markers[lang],message,re.I) or not re.search(approval[lang],message,re.I):
-            raise SystemExit("One 105B response did not mention verified draft/review or approval capabilities; no speech call.")
+        markers=guide_ai.overview_markers(message,lang)
+        print("Overview diagnostics: kind="+kind+" field="+field+" chars="+str(len(message))+" markers="+str(markers))
+        if kind!="help" or field!="none" or not all(markers.values()):
+            raise SystemExit("One 105B response did not meet the verified task-to-approved-file overview contract; no speech call.")
     print("PASS: one 105B scoped guide response; kind="+kind+" field="+field+" chars="+str(len(message))+" language="+lang+"; synthetic fixture only.")
     if args.speak:
         token=guide_ai.issue_token(message,lang,"manual-synthetic")
