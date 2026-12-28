@@ -145,6 +145,22 @@ def dominant_native_language(document):
         if count>=4 and count*3>=letters*2:return lang
     return None
 
+def corroborated_native_language(document,language):
+    """Conservative script evidence for an explicitly requested native locale.
+    Names, common literal labels and URLs may remain Latin; every substantive
+    text line must predominantly use the requested native script. This is
+    not language detection, semantic verification or proof for Roman text.
+    """
+    if language not in ("te-IN","hi-IN"):return None
+    total=0
+    for line in script_text(document).splitlines():
+        letters=sum(c.isalpha() for c in line)
+        if not letters:continue
+        count=script_letter_count(line,language)
+        if count*3<letters*2:return None
+        total+=count
+    return language if total>=4 else None
+
 # Deliberately local date-relation binding: we only recognize the named dates
 # already used in the date/time integrity check. A word elsewhere on a line
 # cannot stand in for the marker on this date. Unknown grammar is not classified.
@@ -253,7 +269,10 @@ def validate_preview(source,target,content):
     # language. For all other cases measure actual ordinary text, not URLs
     # or unchanged Latin labels. This does not establish semantic accuracy.
     native_source=dominant_native_language(source)
-    if native_source and native_source!=target and unicodedata.normalize("NFC",source.strip())==unicodedata.normalize("NFC",content.strip()):
+    if unicodedata.normalize("NFC",source.strip())==unicodedata.normalize("NFC",content.strip()) and (
+        native_source and native_source!=target or
+        target in ("te-IN","hi-IN") and not corroborated_native_language(source,target) or
+        target=="en-IN" and any(script_letter_count(script_text(source),lang)>=4 for lang in ("te-IN","hi-IN"))):
         raise SarvamError("Translation echoed the source rather than using the requested language; original unchanged.","translation_validation")
     value=script_text(content)
     letters=sum(c.isalpha() for c in value)
