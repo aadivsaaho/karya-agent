@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as folder:
         try:
             with patch("sarvam.plan",side_effect=deny) as plan,patch("sarvam.critique",side_effect=deny) as prism,patch("voice.transcribe",side_effect=deny) as stt,patch("voice.speak",side_effect=deny) as tts,patch("voice.transliterate",side_effect=deny) as translit,patch("result_translation.translate",side_effect=deny) as translate,patch("research.lookup",side_effect=deny) as lookup:
                 with sync_playwright() as pw:
-                    browser=pw.chromium.launch(headless=True)
+                    browser=pw.chromium.launch(channel="chrome",headless=True)
                     page=browser.new_page(viewport={"width":390,"height":844})
                     external=[];errors=[]
                     def route(r):
@@ -57,6 +57,7 @@ with tempfile.TemporaryDirectory() as folder:
                     until(lambda:video.evaluate("v=>!v.paused && v.currentTime>.5"),15,debug)
                     duration=video.evaluate("v=>v.duration")
                     assert duration>3 and video.evaluate("v=>!v.muted")
+                    audio_decoded=video.evaluate("v=>v.webkitAudioDecodedByteCount||0")
                     target=duration*.65
                     video.evaluate("(v,t)=>{v.currentTime=t}",target)
                     until(lambda:video.evaluate("(v,t)=>!v.seeking && v.currentTime>=t",target),15,debug)
@@ -72,6 +73,6 @@ with tempfile.TemporaryDirectory() as folder:
                 for provider in (plan,prism,stt,tts,translit,translate,lookup):provider.assert_not_called()
             assert any(path=="/demo/video.mp4" and status==206 for path,_,status in seen)
             with sqlite3.connect(quota) as c:assert c.execute("SELECT count(*) FROM reservations").fetchone()[0]==0
-            print("PLAYBACK_PASS",f"duration={duration:.2f}",f"seek={target:.2f}","mobile=390x844","range=206","provider_attempts=0",f"bytes={VIDEO.stat().st_size}","SHA256="+hashlib.sha256(VIDEO.read_bytes()).hexdigest(),flush=True)
+            print("PLAYBACK_PASS",f"duration={duration:.2f}",f"seek={target:.2f}","chrome-stable","mobile=390x844",f"audio_decoded_bytes={audio_decoded}","range=206","provider_attempts=0",f"bytes={VIDEO.stat().st_size}","SHA256="+hashlib.sha256(VIDEO.read_bytes()).hexdigest(),flush=True)
         finally:
             server.shutdown();thread.join(timeout=5)
