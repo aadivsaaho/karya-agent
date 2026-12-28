@@ -1,5 +1,5 @@
 """Real Chromium playback through the production WSGI route (no provider)."""
-import hashlib,sqlite3,tempfile,threading
+import hashlib,sqlite3,tempfile,threading,time
 from pathlib import Path
 from urllib.parse import urlsplit
 from unittest.mock import patch
@@ -9,6 +9,12 @@ from demo_playback import VIDEO
 from limited_live import make_wsgi,END
 ORIGIN="https://playback-proof.pythonanywhere.com"
 HOST=ORIGIN.removeprefix("https://")
+def until(check,seconds):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        if check():return
+        time.sleep(.1)
+    raise AssertionError('Video did not reach the required state')
 class Quiet(WSGIRequestHandler):
     def log_message(self,*args):pass
 with tempfile.TemporaryDirectory() as folder:
@@ -41,18 +47,18 @@ with tempfile.TemporaryDirectory() as folder:
                     response=page.goto(local+"/demo")
                     assert response.status==200 and "set-cookie" not in response.headers
                     video=page.locator("#demo-video");expect(video).to_be_visible()
-                    page.wait_for_function("document.querySelector('video').readyState >= 2",timeout=30000)
+                    until(lambda:video.evaluate("v=>v.readyState>=2"),30)
                     # A genuine user click on the native control; play() is only
                     # the test's fallback for headless control-hit variability.
                     video.click()
                     if video.evaluate("v=>v.paused"):video.evaluate("v=>v.play()")
-                    page.wait_for_function("!document.querySelector('video').paused && document.querySelector('video').currentTime > .5",timeout=15000)
+                    until(lambda:video.evaluate("v=>!v.paused && v.currentTime>.5"),15)
                     duration=video.evaluate("v=>v.duration")
                     assert duration>3 and video.evaluate("v=>!v.muted")
                     target=duration*.65
                     video.evaluate("(v,t)=>{v.currentTime=t}",target)
-                    page.wait_for_function("(t)=>!document.querySelector('video').seeking && document.querySelector('video').currentTime>=t",arg=target,timeout=15000)
-                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                    until(lambda:video.evaluate("(v,t)=>!v.seeking && v.currentTime>=t",target),15)
+                    assert page.locator("html").evaluate("el=>el.scrollWidth<=window.innerWidth+1")
                     assert not errors,errors
                     assert not external,external
                     # Explicit range via browser HTTP client, in addition to native playback.
