@@ -1,4 +1,5 @@
-import tempfile,threading,os,re
+import tempfile,threading,os,re,json
+from engine import validate_candidates
 from pathlib import Path
 from unittest.mock import patch
 from playwright.sync_api import sync_playwright,expect
@@ -87,5 +88,64 @@ with tempfile.TemporaryDirectory() as r, patch.dict(os.environ,{'SARVAM_API_KEY'
     expect(page.locator('#typedConfirmed')).not_to_be_checked()
     if w==390:page.screenshot(path='/tmp/karya-welcome-carousel.png',full_page=True,animations='disabled')
     print('PASS',w,h,'five cards, swipe, same-language prefill, typed confirmation, default output payload, fixed Back',flush=True);page.close()
+   # Replay actual captured specializations from a no-credit fixture, including
+   # identical context lines and distinct approaches. Also check exact duplicates.
+   fixture=json.loads((Path(__file__).parent.parent/'tests/fixtures/welcome_targeted_live_dec28.json').read_text())['outputs'][2]
+   travel_goal='Plan a one-day temple trip from Hyderabad to Yadadri for four people next Sunday at 7 AM with a budget of Rs 2,000 each. Give itinerary, estimated budget and packing checklist; live fares and timings are unverified.'
+   def assert_nav_space(page):
+    main=page.locator('main');nav=page.locator('#flowNav')
+    expect(nav).to_be_visible();expect(page.locator('#backToWelcome')).to_be_visible();expect(page.locator('#editTask')).to_be_visible()
+    box=nav.bounding_box();viewport=page.viewport_size
+    assert box['y']+box['height']<=viewport['height']+1 and box['x']+box['width']<=viewport['width']+1
+    assert main.bounding_box()['y']+main.bounding_box()['height']<=box['y']+1,(main.bounding_box(),box)
+    extent=main.evaluate('(el)=>el.scrollHeight-el.clientHeight')
+    for pos in [0,extent//2,extent]:
+     main.evaluate('(el,p)=>el.scrollTop=p',pos);page.wait_for_timeout(30)
+     assert nav.bounding_box()==box
+     assert abs(main.evaluate('(el)=>el.scrollTop')-pos)<=2
+    return extent
+   def click_uncovered(page,target):
+    target.scroll_into_view_if_needed()
+    assert target.evaluate("""el=>{const r=el.getBoundingClientRect(),n=document.querySelector('#flowNav').getBoundingClientRect();const t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.bottom<=n.top+1&&(t===el||el.contains(t))}"""),target.bounding_box()
+    target.click()
+   for w,h in [(320,500),(390,844)]:
+    for identical in (False,True):
+     rows=[{**row,'tool':'markdown','p':.9-i*.2,'benefit':.8,'minutes':3,'risk':.1} for i,row in enumerate(fixture)]
+     if identical:rows[1]['content']=rows[0]['content']
+     with patch('server.demo_candidates',return_value=validate_candidates({'candidates':rows})):
+      page=b.new_page(viewport={'width':w,'height':h},accept_downloads=True)
+      errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+      page.goto(base);page.locator('.hero-cta').click()
+      page.locator('#goal').fill(travel_goal);page.locator('#typedConfirmed').check()
+      assert_nav_space(page);click_uncovered(page,page.locator('#plan'))
+      expect(page.locator('#cards .option')).to_have_count(2)
+      teasers=page.locator('#cards .option-intro')
+      if identical:
+       assert teasers.all_text_contents()==['Same draft text; compare route titles and review the full draft.']*2
+       page.locator('#introLang').select_option('te');expect(teasers.first).to_have_text(re.compile('[\\u0c00-\\u0c7f]'))
+       page.locator('#introLang').select_option('en');expect(teasers.first).to_have_text('Same draft text; compare route titles and review the full draft.')
+      else:
+       assert set(teasers.all_text_contents())=={'Approach: Public transit','Approach: Hired/shared vehicle'},teasers.all_text_contents()
+      assert_nav_space(page)
+      click_uncovered(page,page.locator('#cards .is-recommended'))
+      assert_nav_space(page);click_uncovered(page,page.locator('#execute'))
+      expect(page.locator('#receipt .final-document')).to_be_visible()
+      original=page.locator('#receipt .final-document').inner_text()
+      assert 'packing checklist' in original.lower()
+      assert assert_nav_space(page)>0
+      # Resize as with a mobile keyboard; reserved viewport strip remains accessible.
+      page.set_viewport_size({'width':w,'height':max(300,h-200)})
+      assert_nav_space(page)
+      page.set_viewport_size({'width':w,'height':h})
+      assert_nav_space(page)
+      # Real export button remains reachable above the dedicated nav row.
+      pdf=page.get_by_role('button',name='Save as PDF',exact=True)
+      with page.expect_download() as dl:click_uncovered(page,pdf)
+      assert dl.value.path().read_bytes().startswith(b'%PDF')
+      page.locator('#backToWelcome').click();expect(page.locator('#approval')).to_be_visible()
+      click_uncovered(page,page.locator('#execute'));assert page.locator('#receipt .final-document').inner_text()==original
+      assert not errors,errors
+      page.close()
+      print('PASS route preview and reserved nav strip',w,h,'identical' if identical else 'distinct captured approaches',flush=True)
    b.close()
  finally:srv.shutdown();srv.server_close()
