@@ -794,6 +794,77 @@ class HTTPTests(unittest.TestCase):
             self.assertEqual(stt.call_count,3);self.assertEqual(tts.call_count,3)
             with self.assertRaises(HTTPError):self.post("/api/voice/transcribe",raw)
             self.assertEqual(stt.call_count,3)
+    def test_fixed_guide_speech_consent_and_bounds(self):
+        from unittest.mock import patch
+        from voice import guide_text,GUIDE_ANSWERS
+        fake_audio=base64.b64encode(b"ID3"+b"\x00"*32).decode()
+        with patch.dict("os.environ",{"SARVAM_API_KEY":"fake","KARYA_MAX_VOICE_CALLS_PER_DAY":"6"}), patch("server.voice.speak_guide",return_value={"audio":fake_audio,"mime":"audio/mpeg","text":"mock guide"}) as tts:
+            for bad in [{"answer":"arbitrary private words","language":"en-IN","consent":True},{"answer":"welcome","language":"en-IN","consent":False},{"answer":"welcome","language":"en-IN","consent":True,"text":"arbitrary"},{"answer":"welcome","language":"xx","consent":True}]:
+                with self.assertRaises(HTTPError):self.post("/api/voice/guide",bad)
+            tts.assert_not_called()
+            for lang in ("en-IN","te-IN","hi-IN"):
+                self.assertEqual(self.post("/api/voice/guide",{"answer":"welcome","language":lang,"consent":True})["mime"],"audio/mpeg")
+            self.assertEqual(tts.call_count,3)
+        for answer in GUIDE_ANSWERS:
+            for lang in ("en-IN","te-IN","hi-IN"):
+                self.assertTrue(0<len(guide_text(answer,lang))<=350)
+    def test_voice_work_readback_scope_and_selected_review(self):
+        import guide_ai,voice
+        from unittest.mock import patch
+        wav=b"RIFF"+bytes(4)+b"WAVE"+bytes(36)
+        body={"audio":base64.b64encode(wav).decode(),"mime":"audio/wav","language":"unknown","consent":True}
+        d={"transcript":"Prepare a fictional three-person presentation.","language":"en-IN","reply_language":"en-IN","words":[]}
+        audio={"audio":base64.b64encode(b"ID3"+bytes(32)).decode(),"mime":"audio/mpeg"}
+        with patch.dict("os.environ",{"SARVAM_API_KEY":"fake","KARYA_MAX_VOICE_CALLS_PER_DAY":"12","KARYA_MAX_CALLS_PER_DAY":"30"}),patch("server.voice.transcribe",return_value=d),patch("server.voice.synthesize",side_effect=lambda text,lang,key:{**audio,"text":text}) as tts:
+            normal=self.post("/api/voice/transcribe",body)
+            self.assertNotIn("guide_readback_token",normal)
+            captured=self.post("/api/voice/transcribe",{**body,"guide_readback":True})
+            token=captured["guide_readback_token"]
+            message=captured["guide_readback_message"]
+            self.assertTrue(message.startswith(d["transcript"]+" "));self.assertIn("use these words as my task",message)
+            self.assertEqual(guide_ai.verify_token(token,"en-IN","private"),message)
+            with self.assertRaises(HTTPError):self.post("/api/guide/speak",{"token":token,"language":"te-IN","consent":True})
+            self.assertEqual(self.post("/api/guide/speak",{"token":token,"language":"en-IN","consent":True})["text"],message)
+            run=self.post("/api/plan",{"goal":d["transcript"],"mode":"demo"})
+            option=run["options"][0]
+            request={"run":run["id"],"language":"en-IN","consent":True,"review_choice":option["id"],"head":run["head"]}
+            calls=tts.call_count
+            for bad in ({**request,"head":"not-current"},{**request,"review_choice":"unavailable"},{**request,"text":"arbitrary"},{**request,"consent":False}):
+                with self.assertRaises(HTTPError):self.post("/api/voice/speak",bad)
+            self.assertEqual(tts.call_count,calls)
+            result=self.post("/api/voice/speak",request)
+            self.assertIn(option["title"],result["text"]);self.assertIn(option["caveat"],result["text"])
+            self.assertTrue(result["context_read"]);self.assertEqual(result["review_choice"],option["id"]);self.assertEqual(result["head"],run["head"])
+            self.assertLessEqual(len(result["text"]),350)
+            long={**run,"options":[{**option,"caveat":"x"*400}]}
+            self.assertFalse(voice.selected_review_summary(long,option["id"],run["head"],"en-IN")[1])
+            for lang in ("te-IN","hi-IN"):
+                msg,complete=voice.selected_review_summary(run,option["id"],run["head"],lang)
+                self.assertIn(option["title"],msg);self.assertLessEqual(len(msg),350)
+            choice_request={"run":run["id"],"language":"en-IN","consent":True,"work_stage":"choices","head":run["head"]}
+            choices=self.post("/api/voice/speak",choice_request)
+            self.assertTrue(choices["context_read"]);self.assertIn("confirm option one",choices["text"]);self.assertIn(option["title"],choices["text"])
+            with self.assertRaises(HTTPError):self.post("/api/voice/speak",{**choice_request,"head":"stale"})
+            self.assertIsNone(voice.work_task_readback("x"*350,"en-IN"))
+            # Overbound context returns a truthful manual-review fallback
+            # before a Bulbul reservation or provider request.
+            from dataclasses import replace
+            with patch("server.sarvam.plan",return_value=[replace(a,caveat="x"*240) for a in demo_candidates(d["transcript"])]):
+                long_run=self.post("/api/plan",{"goal":d["transcript"],"mode":"live"})
+            long_option=long_run["options"][0]
+            with self.s.store.connect() as connection:before=connection.execute("SELECT COUNT(*) FROM calls").fetchone()[0]
+            calls=tts.call_count
+            fallback=self.post("/api/voice/speak",{**request,"run":long_run["id"],"review_choice":long_option["id"],"head":long_run["head"]})
+            self.assertFalse(fallback["context_read"]);self.assertFalse(fallback["model_used"]);self.assertIsNone(fallback["audio"])
+            self.assertEqual(tts.call_count,calls)
+            with self.s.store.connect() as connection:self.assertEqual(connection.execute("SELECT COUNT(*) FROM calls").fetchone()[0],before)
+            for lang in ("en-IN","te-IN","hi-IN"):
+                self.assertLessEqual(len(voice.WORK_EXPORT_PROMPTS[lang]),350)
+            saved=self.post("/api/execute",{"run":run["id"],"action":option["id"],"approve":True})
+            self.assertIsNotNone(saved["receipt"])
+            with self.assertRaises(HTTPError):self.post("/api/voice/speak",{**request,"head":saved["head"]})
+            export=self.post("/api/voice/speak",{**choice_request,"work_stage":"result","head":saved["head"]})
+            self.assertTrue(export["context_read"]);self.assertIn("confirm PDF download",export["text"])
     def test_three_language_voice_to_approved_draft_offline(self):
         # Simulated provider outputs only: verify the app preserves the reviewed
         # transcript and artifact bytes without claiming acoustic/model accuracy.

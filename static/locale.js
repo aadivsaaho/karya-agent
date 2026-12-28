@@ -2,6 +2,118 @@
 (function(){
 'use strict';
 const rows=`
+Guide audio expired or unavailable. The written answer is still here.|గైడ్ ఆడియో గడువు ముగిసింది లేదా అందుబాటులో లేదు. రాసిన జవాబు అందుబాటులో ఉంది.|गाइड ऑडियो की अवधि खत्म हुई या उपलब्ध नहीं है। लिखा जवाब मौजूद है।
+Skip this clarification|ఈ స్పష్టీకరణ వదిలేయండి|यह स्पष्टीकरण छोड़ें
+Clarification skipped. Unknown details remain unknown.|స్పష్టీకరణ వదిలాం. తెలియని వివరాలు తెలియనివిగానే ఉంటాయి.|स्पष्टीकरण छोड़ा। अज्ञात जानकारी अज्ञात ही है।
+Include my reviewed task in this question|ఈ ప్రశ్నలో నేను చూసిన పనిని కలపండి|इस सवाल में मेरा जाँचा काम शामिल करें
+Ask 105B for a simple explanation|105Bతో సులభంగా వివరించండి|105B से आसान जवाब पूछें
+Optional live AI: one call per question, up to three per session. Only the question, visible previous answer and selected reviewed task are sent. No actions.|ఐచ్ఛిక లైవ్ AI: ప్రశ్నకు ఒక కాల్, సెషన్‌కు మూడు వరకు. ప్రశ్న, కనిపించే ముందు జవాబు, ఎంచుకున్న సమీక్షించిన పని మాత్రమే పంపుతుంది. ఏ చర్య లేదు.|वैकल्पिक लाइव AI: हर सवाल पर एक कॉल, सत्र में तीन तक। सिर्फ सवाल, दिखाई देने वाला पिछला जवाब और चुना जाँचा काम भेजा जाता है। कोई कार्रवाई नहीं।
+Sarvam 105B · Guide answer|Sarvam 105B · గైడ్ జవాబు|Sarvam 105B · गाइड जवाब
+Listen to guide answer · Bulbul v3|గైడ్ జవాబు వినండి · Bulbul v3|गाइड जवाब सुनें · Bulbul v3
+Add these words to my task|ఈ మాటలను నా పనికి కలపండి|इन शब्दों को मेरे काम में जोड़ें
+Guide AI limit reached. Fixed guide answers are still available.|గైడ్ AI పరిమితి చేరింది. స్థిర గైడ్ జవాబులు అందుబాటులో ఉన్నాయి.|गाइड AI सीमा पूरी हुई। तय जवाब अभी उपलब्ध हैं।
+No action taken. Nothing was saved.|ఏ చర్య చేయలేదు. ఏదీ సేవ్ కాలేదు.|कोई कार्रवाई नहीं हुई। कुछ सहेजा नहीं गया।
+Check this detail and add it to your task if correct.|ఈ వివరాన్ని చూసి సరైతే మీ పనికి కలపండి.|इस जानकारी को जाँचें और सही हो तो काम में जोड़ें।
+Preparing a bounded 105B guide answer…|పరిమిత 105B గైడ్ జవాబు సిద్ధమవుతోంది…|सीमित 105B गाइड जवाब तैयार हो रहा है…
+Answer this clarification, then confirm the words before adding them to your task.|ఈ స్పష్టీకరణకు జవాబు చెప్పి, పనికి కలిపే ముందు మాటలను చూసి నిర్ధారించండి.|इस सवाल का जवाब दें, फिर काम में जोड़ने से पहले शब्दों की पुष्टि करें।
+Guide answer ready. No actions taken.|గైడ్ జవాబు సిద్ధం. ఏ చర్య చేయలేదు.|गाइड जवाब तैयार है। कोई कार्रवाई नहीं हुई।
+Using the fixed guide scope. No live AI call made.|స్థిర గైడ్ పరిధిలో ఉంది. లైవ్ AI కాల్ చేయలేదు.|तय गाइड सीमा इस्तेमाल हुई। लाइव AI कॉल नहीं हुई।
+Live guide answer unavailable. Use the fixed guide choices or type your task.|లైవ్ గైడ్ జవాబు లేదు. స్థిర గైడ్ ఎంపికలు లేదా టైపింగ్ వాడండి.|लाइव गाइड जवाब उपलब्ध नहीं। तय गाइड विकल्प या लिखना इस्तेमाल करें।
+Task is too long. Edit the task box before continuing.|పని చాలా పెద్దది. కొనసాగించే ముందు పని బాక్స్ మార్చండి.|काम बहुत लंबा है। आगे बढ़ने से पहले काम का बॉक्स बदलें।
+Detail added. Review and confirm your task again.|వివరం కలిపాం. పని మళ్లీ చూసి నిర్ధారించండి.|जानकारी जुड़ी। काम फिर जाँचकर पुष्टि करें।
+Tap the audio player to listen.|వినడానికి ఆడియో ప్లేయర్ నొక్కండి.|सुनने के लिए ऑडियो प्लेयर दबाएं।
+Spoken reply ready. You can replay it without another API call.|వాయిస్ జవాబు సిద్ధం. కొత్త API కాల్ లేకుండా మళ్లీ వినవచ్చు.|बोला जवाब तैयार है। नई API कॉल के बिना दोबारा सुन सकते हैं।
+Spoken reply ready. Tap play if your browser blocks autoplay.|వాయిస్ జవాబు సిద్ధం. బ్రౌజర్ అడ్డుకుంటే ప్లే నొక్కండి.|बोला जवाब तैयार है। ब्राउज़र रोके तो प्ले दबाएं।
+Preparing spoken reply…|వాయిస్ జవాబు సిద్ధమవుతోంది…|बोला जवाब तैयार हो रहा है…
+
+The guide was turned off. The planning response was not shown; your task is unchanged.|గైడ్ ఆపబడింది. ప్లాన్ జవాబు చూపలేదు; మీ పని మారలేదు.|गाइड बंद हुआ। योजना का जवाब नहीं दिखाया गया; आपका काम नहीं बदला।
+In simple terms: tell KARYA one postponed digital task. Check the two draft choices, approve the one you want, save it and take one small step.|సులభంగా చెప్పాలంటే: వాయిదా పడిన ఒక డిజిటల్ పని చెప్పండి. రెండు డ్రాఫ్టులను చూసి కావాల్సినది ఆమోదించండి, సేవ్ చేసి చిన్న అడుగు వేయండి.|आसान शब्दों में: एक टाला हुआ डिजिटल काम बताएं। दो मसौदे देखें, पसंद वाला मंज़ूर करें, सहेजें और एक छोटा कदम लें।
+Explain simply|సులభంగా చెప్పండి|आसान शब्दों में समझाएं
+KARYA helps you start postponed digital work. Tell us your task, deadline and requirements. Review two drafts, approve one, and save your file.|కార్య వాయిదా పడిన డిజిటల్ పనిని మొదలుపెట్టడంలో సహాయపడుతుంది. పని, గడువు, అవసరాలు చెప్పండి. డ్రాఫ్టులను చూసి ఒకటి ఆమోదించి ఫైల్ సేవ్ చేయండి.|कार्य टाले हुए डिजिटल काम को शुरू करने में मदद करता है। काम, समयसीमा और ज़रूरतें बताएं। मसौदे जाँचकर एक मंज़ूर करें और फ़ाइल सहेजें।
+Tell us what you need, the date and time, who it is for, your limits and the finished output you want. Say when a detail is unknown.|ఏం కావాలి, తేదీ, సమయం, ఎవరి కోసం, పరిమితులు, చివరి ఫలితం చెప్పండి. తెలియని వివరాన్ని తెలియదని చెప్పండి.|क्या चाहिए, तारीख और समय, किसके लिए, सीमाएँ और अंतिम परिणाम बताएं। कोई जानकारी अज्ञात हो तो बताएं।
+Speak or type in Telugu, Hindi or English. Check your transcript before planning. Choose a result language separately if needed.|తెలుగు, హిందీ లేదా ఇంగ్లీషులో చెప్పండి లేదా టైప్ చేయండి. ప్లాన్ ముందు మాటలను చూసుకోండి. అవసరమైతే ఫలిత భాషను విడిగా ఎంచుకోండి.|तेलुगु, हिंदी या अंग्रेज़ी में बोलें या लिखें। योजना से पहले लिखे शब्द जाँचें। ज़रूरत हो तो परिणाम की भाषा अलग चुनें।
+You choose and review a draft. Only your explicit approval saves a local file. You can download the document or PDF; nothing is sent or scheduled automatically.|డ్రాఫ్ట్ ఎంచుకుని చూసుకోండి. మీ స్పష్టమైన ఆమోదంతోనే స్థానిక ఫైల్ సేవ్ అవుతుంది. డాక్యుమెంట్ లేదా PDF డౌన్‌లోడ్ చేసుకోవచ్చు; ఏదీ ఆటోమేటిక్‌గా పంపదు లేదా షెడ్యూల్ చేయదు.|मसौदा चुनकर जाँचें। केवल आपकी स्पष्ट मंज़ूरी से स्थानीय फ़ाइल सहेजी जाती है। दस्तावेज़ या PDF डाउनलोड करें; कुछ अपने आप भेजा या तय नहीं होता।
+Live speech and AI use the shared credit budget only when requested. Replaying a prepared voice guide answer uses no new call. The fixed workshop sample is free, not AI-generated.|లైవ్ మాటలు, AI మీరు కోరినప్పుడే షేర్డ్ క్రెడిట్లు వాడతాయి. సిద్ధమైన గైడ్ జవాబు మళ్లీ వినడానికి కొత్త కాల్ లేదు. స్థిర వర్క్‌షాప్ ఉదాహరణ ఉచితం, AI తయారు చేసింది కాదు.|लाइव आवाज़ और AI अनुरोध पर साझा क्रेडिट इस्तेमाल करते हैं। तैयार गाइड जवाब दोबारा सुनने पर नई कॉल नहीं होती। तय वर्कशॉप उदाहरण मुफ़्त है, AI ने नहीं बनाया।
+Tell me the digital task you keep postponing. What is it about, when is it due, and what finished result do you need? Speak or type, then review the details.|మీరు వాయిదా వేస్తున్న డిజిటల్ పని ఏది? విషయం, గడువు, కావాల్సిన ఫలితం చెప్పండి లేదా టైప్ చేయండి. తర్వాత వివరాలు సమీక్షించండి.|आप कौन सा डिजिटल काम टाल रहे हैं? विषय, समयसीमा और चाहिए वाला परिणाम बोलें या लिखें। फिर विवरण जाँचें।
+Drafts are ready to compare. Listen to the route summary, read the choices, or say choose first or choose second. Review the selected draft before approval.|డ్రాఫ్టులు పోల్చడానికి సిద్ధంగా ఉన్నాయి. సారాంశం వినండి, ఎంపికలు చదవండి, లేదా మొదటి లేదా రెండో డ్రాఫ్ట్ ఎంచుకోండి అని చెప్పండి. ఆమోదానికి ముందు చూసుకోండి.|मसौदे तुलना के लिए तैयार हैं। सारांश सुनें, विकल्प पढ़ें, या पहला या दूसरा मसौदा चुनें। मंज़ूरी से पहले जाँचें।
+Read the selected draft and check the dates, names and details. If ready, tap Approve and save result. Saying yes does not save anything.|ఎంచుకున్న డ్రాఫ్ట్‌లో తేదీలు, పేర్లు, వివరాలు చూసుకోండి. సిద్ధమైతే ఆమోదించి సేవ్ చేయండి బటన్ నొక్కండి. అవును అని చెప్పడం వల్ల సేవ్ కాదు.|चुने मसौदे की तारीखें, नाम और विवरण जाँचें। तैयार हों तो मंज़ूर करके सहेजें बटन दबाएं। हाँ कहने से कुछ नहीं सहेजता।
+Your approved local file is ready. Choose PDF, formatted document, print PDF or copy text. Review any translated draft before exporting. Take the first action from your approved file.|మీరు ఆమోదించిన ఫైల్ సిద్ధంగా ఉంది. PDF, డాక్యుమెంట్, ప్రింట్ PDF లేదా టెక్స్ట్ కాపీ ఎంచుకోండి. అనువాదాన్ని ఎగుమతి ముందు చూసుకోండి. మొదటి చర్య మొదలుపెట్టండి.|मंज़ूर फ़ाइल तैयार है। PDF, दस्तावेज़, प्रिंट PDF या टेक्स्ट कॉपी चुनें। अनुवाद निर्यात से पहले जाँचें। पहला कदम शुरू करें।
+Voice guide · OFF|వాయిస్ గైడ్ · OFF|वॉइस गाइड · OFF
+Voice guide · ON|వాయిస్ గైడ్ · ON|वॉइस गाइड · ON
+KARYA voice guide|కార్య వాయిస్ గైడ్|कार्य वॉइस गाइड
+Ask about KARYA or tell us the task you are putting off.|కార్య గురించి అడగండి లేదా వాయిదా పడిన పని చెప్పండి.|कार्य के बारे में पूछें या टाला हुआ काम बताएं।
+What can KARYA do?|కార్య ఏం చేయగలదు?|कार्य क्या कर सकता है?
+What details should I give?|ఏ వివరాలు చెప్పాలి?|क्या जानकारी दें?
+Which languages?|ఏ భాషలు?|कौन सी भाषाएँ?
+How do I save?|ఎలా సేవ్ చేయాలి?|कैसे सहेजें?
+Do live calls use credits?|లైవ్ కాల్స్ క్రెడిట్లు వాడతాయా?|क्या लाइव कॉल में क्रेडिट लगते हैं?
+Listen · Bulbul v3|వినండి · Bulbul v3|सुनें · Bulbul v3
+Listen to draft choices · Bulbul v3|డ్రాఫ్ట్ ఎంపికలు వినండి · Bulbul v3|मसौदे के विकल्प सुनें · Bulbul v3
+Listen to result summary · Bulbul v3|ఫలిత సారాంశం వినండి · Bulbul v3|नतीजे का सारांश सुनें · Bulbul v3
+Optional live audio. One request per new answer; replay uses no new call.|ఐచ్ఛిక లైవ్ ఆడియో. కొత్త జవాబుకు ఒక కాల్; మళ్లీ వినడానికి కొత్త కాల్ లేదు.|वैकल्पिक लाइव ऑडियो। नए जवाब के लिए एक कॉल; दोबारा सुनने में नई कॉल नहीं।
+Optional live status summary, not the full document. Replay uses no new call.|ఐచ్ఛిక లైవ్ స్థితి సారాంశం, పూర్తి డాక్యుమెంట్ కాదు. మళ్లీ వినడానికి కొత్త కాల్ లేదు.|वैकल्पिक लाइव स्थिति का सारांश, पूरा दस्तावेज़ नहीं। दोबारा सुनने में नई कॉल नहीं।
+Your question or command|మీ ప్రశ్న లేదా ఆదేశం|आपका सवाल या निर्देश
+Ask about KARYA or use a clear command|కార్య గురించి అడగండి లేదా స్పష్టమైన ఆదేశం చెప్పండి|कार्य के बारे में पूछें या स्पष्ट निर्देश दें
+Ask KARYA a guide question or tell us the postponed digital task, deadline, important details and desired result. Review and explicitly approve the draft before saving.|కార్యను గైడ్ ప్రశ్న అడగండి లేదా వాయిదా పడుతున్న డిజిటల్ పని, గడువు, ముఖ్య వివరాలు, కావాల్సిన ఫలితం చెప్పండి. డ్రాఫ్ట్ చూసి స్పష్టంగా ఆమోదించిన తర్వాత సేవ్ చేయండి.|कार्य से गाइड सवाल पूछें या टाला डिजिटल काम, समयसीमा, ज़रूरी जानकारी और चाहिए वाला परिणाम बताएं। मसौदा जाँचकर स्पष्ट मंज़ूरी के बाद सहेजें।
+Review all five task details on screen. Only say the two exact confirmation phrases if they are correct.|స్క్రీన్‌పై ఐదు పని వివరాలను చూడండి. సరైనప్పుడు మాత్రమే చూపిన రెండు నిర్ధారణ వాక్యాలు చెప్పండి.|स्क्रीन पर काम की पाँचों जानकारी जाँचें। सही होने पर ही दिखे दो पुष्टि वाले वाक्य बोलें।
+Start voice-led work|వాయిస్‌తో పని ప్రారంభించండి|आवाज़ से काम शुरू करें
+Stop voice-led work|వాయిస్‌తో పని ఆపండి|आवाज़ से काम रोकें
+Optional voice-led work: up to ten short mic turns and three minutes. Audio goes to Saaras, read-back and replies to Bulbul; an explicitly confirmed guide question goes to 105B (up to three, no task context). Shared live credits apply. Check the full draft. Exact two-step confirmations create, save and request exports; browser taps may still be needed. Stop anytime.|ఐచ్ఛిక వాయిస్ పని: గరిష్ఠంగా పది చిన్న మైక్ టర్న్‌లు, మూడు నిమిషాలు. ఆడియో Saarasకు, తిరిగి చదవడం మరియు జవాబులు Bulbulకు; స్పష్టంగా నిర్ధారించిన గైడ్ ప్రశ్న 105Bకు (మూడు వరకు, పని వివరాలు పంపవు). షేర్డ్ లైవ్ క్రెడిట్లు వాడతాయి. పూర్తి డ్రాఫ్ట్ చూడండి. రెండు స్పష్టమైన నిర్ధారణలతో తయారు, సేవ్, ఎగుమతి అభ్యర్థన; బ్రౌజర్ ట్యాప్ అవసరం కావచ్చు. ఎప్పుడైనా ఆపండి.|वैकल्पिक आवाज़ वाला काम: अधिकतम दस छोटे माइक टर्न और तीन मिनट। ऑडियो Saaras को, दोहराव और जवाब Bulbul को; स्पष्ट रूप से पुष्ट गाइड सवाल 105B को (तीन तक, काम का संदर्भ नहीं)। साझा लाइव क्रेडिट लगते हैं। पूरा मसौदा जाँचें। दो सटीक पुष्टियों पर बनाएँ, सहेजें और निर्यात माँगें; ब्राउज़र टैप लग सकता है। कभी रोकें।
+Voice work paused. Check the screen and continue manually.|వాయిస్ పని ఆగింది. స్క్రీన్ చూసి చేతితో కొనసాగించండి.|आवाज़ वाला काम रुका है। स्क्रीन जाँचकर हाथ से जारी रखें।
+Voice work ended. Your approved file is ready; choose an export on screen.|వాయిస్ పని ముగిసింది. ఆమోదించిన ఫైల్ సిద్ధం; స్క్రీన్‌పై ఎగుమతి ఎంచుకోండి.|आवाज़ वाला काम समाप्त। मंज़ूर फ़ाइल तैयार है; स्क्रीन पर निर्यात चुनें।
+The complete draft and context must be reviewed on screen before saving.|సేవ్ చేయడానికి ముందు స్క్రీన్‌పై పూర్తి డ్రాఫ్ట్, వివరాలు చూడండి.|सहेजने से पहले पूरा मसौदा और संदर्भ स्क्रीन पर जाँचें।
+Read-back is unavailable for this task. Check the text and continue manually.|ఈ పనిని తిరిగి చదవడం అందుబాటులో లేదు. వచనం చూసి చేతితో కొనసాగించండి.|इस काम का बोलकर दोहराना उपलब्ध नहीं है। शब्द जाँचकर हाथ से जारी रखें।
+The task or selected draft changed. No voice action was applied.|పని లేదా ఎంచుకున్న డ్రాఫ్ట్ మారింది. వాయిస్ చర్య ఏదీ అమలు కాలేదు.|काम या चुना मसौदा बदल गया। कोई आवाज़ वाला कदम लागू नहीं हुआ。
+Say the exact phrase shown to continue; ordinary yes does not approve.|కొనసాగించడానికి చూపిన వాక్యం యథాతథంగా చెప్పండి; సాధారణ అవును ఆమోదం కాదు.|आगे बढ़ने के लिए दिखा वाक्य ठीक बोलें; सामान्य हाँ मंज़ूरी नहीं है।
+Start hands-free guide|హ్యాండ్స్-ఫ్రీ గైడ్ ప్రారంభించండి|हैंड्स-फ़्री गाइड शुरू करें
+Stop hands-free guide|హ్యాండ్స్-ఫ్రీ గైడ్ ఆపండి|हैंड्स-फ़्री गाइड रोकें
+Optional microphone access while this tab is active. Up to five short voice turns; detected speech is sent to Saaras and guide audio uses Bulbul credits. Stop anytime. Plan, approval and download still need your confirmation on screen.|ఈ ట్యాబ్ చురుకుగా ఉన్నప్పుడు మాత్రమే ఐచ్ఛిక మైక్. గరిష్ఠంగా ఐదు చిన్న వాయిస్ టర్న్‌లు. మాటలు Saarasకు, గైడ్ ఆడియో Bulbulకు క్రెడిట్లు వాడతాయి. ఎప్పుడైనా ఆపండి. ప్రణాళిక, ఆమోదం, డౌన్‌లోడ్‌కు స్క్రీన్‌పై నిర్ధారణ అవసరం.|यह टैब सक्रिय होने पर ही वैकल्पिक माइक। अधिकतम पाँच छोटे वॉइस टर्न। बोली Saaras को भेजी जाती है और गाइड ऑडियो Bulbul क्रेडिट इस्तेमाल करता है। कभी भी रोकें। योजना, मंज़ूरी और डाउनलोड के लिए स्क्रीन पर पुष्टि चाहिए।
+Listening. Speak one short question or task; silence stops recording.|వింటున్నాను. ఒక చిన్న ప్రశ్న లేదా పని చెప్పండి; మౌనంగా ఉంటే రికార్డింగ్ ఆగుతుంది.|सुन रहा हूँ। एक छोटा सवाल या काम बोलें; चुप होने पर रिकॉर्डिंग रुकेगी।
+Check the displayed words. Say “Use these words” or stop and edit them.|చూపిన మాటలు చూడండి. “ఈ మాటలు వాడండి” అని చెప్పండి లేదా ఆపి సవరించండి.|दिखे शब्द जाँचें। “ये शब्द इस्तेमाल करें” बोलें या रोककर बदलें।
+Hands-free guide is paused. Use the on-screen controls to continue.|హ్యాండ్స్-ఫ్రీ గైడ్ ఆగింది. కొనసాగించడానికి స్క్రీన్ నియంత్రణలు వాడండి.|हैंड्स-फ़्री गाइड रुकी है। आगे बढ़ने के लिए स्क्रीन नियंत्रण इस्तेमाल करें।
+No clear speech detected. Nothing was sent.|స్పష్టమైన మాటలు వినబడలేదు. ఏదీ పంపలేదు.|स्पष्ट बोली नहीं मिली। कुछ नहीं भेजा गया।
+Confirmation was not recognized. Check the displayed words; nothing was applied.|నిర్ధారణ గుర్తించలేదు. చూపిన మాటలను చూసుకోండి; ఏదీ అమలు కాలేదు.|पुष्टि पहचान में नहीं आई। दिखे शब्द जाँचें; कुछ लागू नहीं हुआ।
+Voice guide limit reached. Check the displayed words and use the on-screen controls.|వాయిస్ గైడ్ పరిమితి చేరింది. చూపిన మాటలు చూసి స్క్రీన్ నియంత్రణలు వాడండి.|वॉइस गाइड सीमा पूरी हुई। दिखे शब्द जाँचकर स्क्रीन नियंत्रण इस्तेमाल करें।
+Guide audio is playing. The microphone is off.|గైడ్ ఆడియో వస్తోంది. మైక్ ఆఫ్‌లో ఉంది.|गाइड ऑडियो चल रहा है। माइक बंद है।
+Microphone unavailable. Use text or the guide choices.|మైక్ అందుబాటులో లేదు. వచనం లేదా గైడ్ ఎంపికలు వాడండి.|माइक उपलब्ध नहीं है। लिखें या गाइड विकल्प इस्तेमाल करें।
+Record question|ప్రశ్న రికార్డ్ చేయండి|सवाल रिकॉर्ड करें
+Record command|ఆదేశం రికార్డ్ చేయండి|निर्देश रिकॉर्ड करें
+Stop and show text|ఆపి వచనం చూపించండి|रोकें और शब्द दिखाएं
+Tap Record, allow the microphone, then Stop and show text. In manual mode, only explicit Stop sends audio to Saaras v4. Check the words before continuing.|రికార్డ్ నొక్కి మైక్ అనుమతించండి. ఆపితేనే Saaras v4కు ఆడియో వెళ్తుంది. మాటలను చూసి కొనసాగించండి.|रिकॉर्ड दबाकर माइक की अनुमति दें। स्पष्ट रूप से रोकने पर ही ऑडियो Saaras v4 को जाएगा। आगे बढ़ने से पहले शब्द जाँचें।
+Use these words|ఈ మాటలు వాడండి|ये शब्द इस्तेमाल करें
+Apply command|ఆదేశం అమలు చేయండి|निर्देश लागू करें
+Use these words as my task|ఈ మాటలను నా పనిగా వాడండి|इन शब्दों को मेरा काम बनाएं
+Speak my task|నా పని చెప్పండి|मेरा काम बोलें
+Type my task|నా పని టైప్ చేయండి|मेरा काम लिखें
+The guide answers only KARYA help topics and clear on-screen commands. It never approves or saves automatically.|గైడ్ కార్య సహాయ విషయాలు, స్పష్టమైన స్క్రీన్ ఆదేశాలకు మాత్రమే జవాబిస్తుంది. ఆటోమేటిక్‌గా ఆమోదించదు లేదా సేవ్ చేయదు.|गाइड केवल कार्य की मदद और स्पष्ट स्क्रीन निर्देशों के जवाब देता है। अपने आप मंज़ूर या सहेजता नहीं।
+Live voice is unavailable. Use the guide choices or type your task.|లైవ్ వాయిస్ లేదు. గైడ్ ఎంపికలు లేదా టైపింగ్ వాడండి.|लाइव आवाज़ उपलब्ध नहीं है। गाइड विकल्प या लिखने का उपयोग करें।
+Continue to create results|ఫలితాల కోసం కొనసాగించండి|नतीजा बनाने के लिए आगे बढ़ें
+Review first draft|మొదటి డ్రాఫ్ట్ చూడండి|पहला मसौदा जाँचें
+Review second draft|రెండో డ్రాఫ్ట్ చూడండి|दूसरा मसौदा जाँचें
+Go to Approve & save|ఆమోదించి సేవ్ చేయడానికి వెళ్లండి|मंज़ूर करके सहेजने पर जाएं
+Use selected export|ఎంచుకున్న ఎగుమతి వాడండి|चुना निर्यात इस्तेमाल करें
+Check the recognized command. Tap to apply it.|గుర్తించిన ఆదేశాన్ని చూసి నొక్కండి.|पहचाना निर्देश जाँचकर दबाएं।
+Guide answer ready.|గైడ్ జవాబు సిద్ధం.|गाइड जवाब तैयार है।
+I only answer KARYA help topics and clear commands. Choose a help topic or tell us your task.|కార్య సహాయ విషయాలు, స్పష్టమైన ఆదేశాలకే జవాబు ఇస్తాను. సహాయ విషయం లేదా మీ పని ఎంచుకోండి.|मैं केवल कार्य की मदद और स्पष्ट निर्देशों का जवाब देता हूँ। मदद का विषय या अपना काम चुनें।
+Review and confirm your task first.|ముందుగా పనిని చూసి నిర్ధారించండి.|पहले काम जाँचकर पुष्टि करें।
+Tap Approve & save result on screen to confirm.|నిర్ధారించడానికి స్క్రీన్‌పై ఆమోదించి సేవ్ చేయండి నొక్కండి.|पुष्टि के लिए स्क्रीन पर मंज़ूर करके सहेजें दबाएं।
+Export requested. Use the browser download or print controls if prompted.|ఎగుమతి కోరారు. బ్రౌజర్ అడిగితే డౌన్‌లోడ్ లేదా ప్రింట్ నియంత్రణలు వాడండి.|निर्यात माँगा गया। ब्राउज़र कहे तो डाउनलोड या प्रिंट नियंत्रण इस्तेमाल करें।
+Review the displayed result before exporting.|ఎగుమతికి ముందు చూపిన ఫలితాన్ని చూసుకోండి.|निर्यात से पहले दिखा नतीजा जाँचें।
+That command is not available in this step. Use the on-screen controls.|ఆ ఆదేశం ఈ దశలో లేదు. స్క్రీన్ నియంత్రణలు వాడండి.|यह निर्देश इस चरण में उपलब्ध नहीं है। स्क्रीन नियंत्रण इस्तेमाल करें।
+Review the task details before continuing.|కొనసాగించే ముందు పని వివరాలు చూసుకోండి.|आगे बढ़ने से पहले काम के विवरण जाँचें।
+Microphone unavailable. Use text or the guide choices.|మైక్ అందుబాటులో లేదు. టైపింగ్ లేదా గైడ్ ఎంపికలు వాడండి.|माइक उपलब्ध नहीं है। लिखें या गाइड विकल्प इस्तेमाल करें।
+Recording limit reached. Record again or type.|రికార్డింగ్ పరిమితి చేరింది. మళ్లీ రికార్డ్ చేయండి లేదా టైప్ చేయండి.|रिकॉर्डिंग सीमा पूरी हुई। फिर रिकॉर्ड करें या लिखें।
+Transcribing with Saaras v4…|Saaras v4తో మాటలను వచనంగా మారుస్తున్నాం…|Saaras v4 से शब्द लिखे जा रहे हैं…
+Saaras v4 · Check these words before using them.|Saaras v4 · వాడే ముందు ఈ మాటలు చూసుకోండి.|Saaras v4 · इस्तेमाल से पहले ये शब्द जाँचें।
+Speech could not be transcribed. Type or choose a guide topic.|మాటలు వచనంగా మారలేదు. టైప్ చేయండి లేదా సహాయ విషయం ఎంచుకోండి.|आवाज़ लिखी नहीं जा सकी। लिखें या मदद का विषय चुनें।
+Recording… maximum 12 seconds. Tap Stop to send.|రికార్డింగ్… గరిష్ఠం 12 సెకన్లు. పంపడానికి ఆపండి నొక్కండి.|रिकॉर्डिंग… अधिकतम 12 सेकंड। भेजने के लिए रोकें दबाएं।
+Guide answer ready. Replay uses no new call.|గైడ్ జవాబు సిద్ధం. మళ్లీ వినడానికి కొత్త కాల్ లేదు.|गाइड जवाब तैयार है। दोबारा सुनने में नई कॉल नहीं।
+Preparing guide audio with Bulbul v3…|Bulbul v3తో గైడ్ ఆడియో సిద్ధమవుతోంది…|Bulbul v3 से गाइड ऑडियो तैयार हो रहा है…
+Guide audio unavailable. The written answer is still here.|గైడ్ ఆడియో లేదు. రాసిన జవాబు అందుబాటులో ఉంది.|गाइड ऑडियो उपलब्ध नहीं है। लिखा जवाब मौजूद है।
+Saaras v4 · Speech-to-text|Saaras v4 · మాటల నుంచి వచనం|Saaras v4 · आवाज़ से टेक्स्ट
+Sarvam 105B · Draft generation|Sarvam 105B · డ్రాఫ్ట్ తయారీ|Sarvam 105B · मसौदा निर्माण
+Sarvam Prism · Advisory review|Sarvam Prism · సలహా సమీక్ష|Sarvam Prism · सलाह वाली समीक्षा
+
 Same draft text; compare route titles and review the full draft.|డ్రాఫ్ట్ వచనం ఒకటే. మార్గాల శీర్షికలను పోల్చి పూర్తి డ్రాఫ్ట్‌ను సమీక్షించండి.|मसौदे का पाठ एक जैसा है। विकल्पों के शीर्षक मिलाएं और पूरा मसौदा देखें।
 Draft details overlap; compare route titles and full previews.|డ్రాఫ్ట్ వివరాలు కలిసివస్తున్నాయి. మార్గాల శీర్షికలు, పూర్తి నమూనాలను పోల్చండి.|मसौदों की जानकारी मिलती-जुलती है। विकल्पों के शीर्षक और पूरे मसौदे की तुलना करें।
 Important details may be missing. Edit the task if you can resolve them, or keep this as an incomplete draft.|ముఖ్యమైన వివరాలు ఇంకా ఉండకపోవచ్చు. తెలిస్తే పనిని మార్చండి, లేకపోతే అసంపూర్ణ డ్రాఫ్ట్‌గా ఉంచండి.|ज़रूरी जानकारी छूटी हो सकती है। यदि पता है तो काम बदलें, या अधूरा मसौदा रखें।
@@ -288,7 +400,7 @@ Your task is still here; try a shorter request.|మీ పని అలాగే
 const dictionary=new Map(rows.trim().split('\n').map(line=>{const [en,te,hi]=line.split('|');return[en,{te,hi}]}));
 let language='en',script='roman',romanizer=null;
 const memo=new WeakMap(), attributes=new WeakMap();
-const ignore='#preview,.final-document,.option-top,.option-intro:not(.preview-note),#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,[data-original-speech],#introCopy,#aboutKarya,#exampleHeading,.example-carousel,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
+const ignore='[data-guide-model-answer],#preview,.final-document,.option-top,.option-intro:not(.preview-note),#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,[data-original-speech],#introCopy,#aboutKarya,#exampleHeading,.example-carousel,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
 // Translate only application-owned recovery templates around the literal
  // approved action. The quoted user/model content is never transliterated.
 const recoveryTemplates=[
@@ -317,6 +429,8 @@ function translated(s){
  if(!value){
   const route=s.match(/^(\d+ \/ )(.+)$/);
   if(route&&dictionary.has(route[2]))value=route[1]+dictionary.get(route[2])[language];
+  const advisory=s.match(/^Prism goal fit (\d+)% · Missing-context opinion (\d+)%$/);if(advisory)value=language==='te'?'Prism లక్ష్య సరిపోలిక '+advisory[1]+'% · లేని వివరాల అభిప్రాయం '+advisory[2]+'%':'Prism लक्ष्य मेल '+advisory[1]+'% · छूटी जानकारी का अनुमान '+advisory[2]+'%';
+  const coach=s.match(/^First action from (approved original|reviewed translation): (.+)$/s);if(coach){let prefix=language==='te'?(coach[1]==='reviewed translation'?'సమీక్షించిన అనువాదంలోని మొదటి చర్య: ':'ఆమోదించిన అసలు ఫైలులో మొదటి చర్య: '):(coach[1]==='reviewed translation'?'जाँचे अनुवाद का पहला कदम: ':'मंज़ूर मूल का पहला कदम: ');if(script==='roman'&&romanizer)prefix=romanUI(prefix);return prefix+coach[2]}
   const first=s.match(/^First action: (.+)$/s);
   if(first){let prefix=language==='te'?'మొదటి చర్య: ':'पहला कदम: ';if(script==='roman'&&romanizer)prefix=romanUI(prefix);return prefix+first[1]}
   const detect=s.match(/^Language detection score: (\d+)% \(not transcription accuracy\)\.$/);

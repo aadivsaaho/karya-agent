@@ -17,9 +17,10 @@ from voice import decode_recording
 from result_translation import MAX_SOURCE
 
 END = datetime(2026,12,29,18,30,tzinfo=timezone.utc).timestamp()
-RESERVE = {'saaras':1000,'105b':1000,'prism':1000,'bulbul':1500,'translit':3000,'research':0}
+RESERVE = {'saaras':1000,'105b':1000,'prism':1000,'bulbul':1500,'translit':3000,'research':0,'guide_ai':1000}
 MAX_RESEARCH_PER_SESSION = 2
 MAX_RESEARCH_TOTAL = 20
+MAX_GUIDE_AI_PER_SESSION = 3
 MAX_RESERVED_MILLI = 300_000
 KEY_LOCK=threading.RLock()
 
@@ -38,6 +39,7 @@ class Quota:
                 n=c.execute('SELECT count(*) FROM reservations WHERE session=? AND model=?',(sid,model)).fetchone()[0]
                 all_n=c.execute('SELECT count(*) FROM reservations WHERE model=?',(model,)).fetchone()[0]
                 if n>=MAX_RESEARCH_PER_SESSION or all_n>=MAX_RESEARCH_TOTAL:raise ValueError('Public research lookup limit reached. Use local demo.')
+            if model=='guide_ai' and c.execute('SELECT count(*) FROM reservations WHERE session=? AND model=?',(sid,model)).fetchone()[0]>=MAX_GUIDE_AI_PER_SESSION:raise ValueError('Guide AI question limit reached. Use fixed guide answers.')
             total=c.execute('SELECT coalesce(sum(cost),0) FROM reservations').fetchone()[0]
             if total+RESERVE[model]>MAX_RESERVED_MILLI:raise ValueError('Public live test budget reached. Use local demo.')
             c.execute('INSERT INTO reservations VALUES(?,?,?)',(sid,model,RESERVE[model]))
@@ -47,14 +49,16 @@ class Quota:
             total=c.execute('SELECT coalesce(sum(cost),0) FROM reservations').fetchone()[0]
             remaining=max(0,MAX_RESERVED_MILLI-total)
             research=max(0,min(MAX_RESEARCH_PER_SESSION-c.execute("SELECT count(*) FROM reservations WHERE session=? AND model='research'",(sid,)).fetchone()[0],MAX_RESEARCH_TOTAL-c.execute("SELECT count(*) FROM reservations WHERE model='research'").fetchone()[0]))
-            return {m:remaining//cost if cost else research for m,cost in RESERVE.items()}
+            values={m:remaining//cost if cost else research for m,cost in RESERVE.items()}
+            values['guide_ai']=max(0,min(values['guide_ai'],MAX_GUIDE_AI_PER_SESSION-c.execute("SELECT count(*) FROM reservations WHERE session=? AND model='guide_ai'",(sid,)).fetchone()[0]))
+            return values
 
 class MeteredStore:
     def __init__(self,store,quota,session,route):self.store,self.quota,self.session,self.route,self.index=store,quota,session,route,0
     def __getattr__(self,k):return getattr(self.store,k)
     def reserve_research(self):self.quota.reserve(self.session,"research")
     def reserve_call(self,*args):
-        models={'/api/voice/transcribe':['saaras'],'/api/voice/speak':['bulbul'],'/api/voice/transliterate':['translit'],'/api/plan':['105b','prism'],'/api/result/translate':['105b']}.get(self.route,[])
+        models={'/api/voice/transcribe':['saaras'],'/api/voice/speak':['bulbul'],'/api/voice/guide':['bulbul'],'/api/guide/ask':['guide_ai'],'/api/guide/speak':['bulbul'],'/api/voice/transliterate':['translit'],'/api/plan':['105b','prism'],'/api/result/translate':['105b']}.get(self.route,[])
         if self.index>=len(models):raise ValueError('Unexpected provider call blocked')
         self.quota.reserve(self.session,models[self.index]);self.index+=1
 
@@ -112,7 +116,7 @@ class LimitedHandler(DemoHandler):
     def do_POST(self):
         if not self.active():return super().do_POST()
         if not self.allowed(post=True):return self.json(403,{'error':'Invalid demo origin'})
-        if self.path not in {'/api/plan','/api/execute','/api/voice/transcribe','/api/voice/speak','/api/voice/transliterate','/api/result/translate'}:return self.json(403,{'error':'Unsupported endpoint'})
+        if self.path not in {'/api/plan','/api/execute','/api/voice/transcribe','/api/voice/speak','/api/voice/guide','/api/guide/ask','/api/guide/speak','/api/voice/transliterate','/api/result/translate'}:return self.json(403,{'error':'Unsupported endpoint'})
         try:
             b=Handler.body(self,1400000 if self.path=='/api/voice/transcribe' else 18000)
             if self.path=='/api/voice/transcribe':strict_pcm(b)

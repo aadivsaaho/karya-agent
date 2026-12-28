@@ -44,6 +44,51 @@ class LiveTests(unittest.TestCase):
             self.assertEqual((stt.call_count,planner.call_count,prism.call_count,tts.call_count),(3,3,3,3))
             other=self.req('/')[1]['Set-Cookie'].split(';')[0];self.assertEqual(self.req('/api/artifact/'+rid+'/0',cookie=other)[0],404)
             self.assertNotIn(b'dummy-not-a-real-key',self.req('/api/status',cookie=self.cookie)[2]);self.assertNotEqual(os.getenv('SARVAM_API_KEY'),'dummy-not-a-real-key')
+    def test_fixed_guide_uses_shared_bulbul_reservation_and_origin(self):
+        payload={"answer":"welcome","language":"te-IN","consent":True}
+        with patch("voice.speak_guide",return_value={"audio":"synthetic","mime":"audio/mpeg"}) as tts:
+            before=json.loads(self.req("/api/status",cookie=self.cookie)[2])["remaining"]
+            self.assertEqual(self.req("/api/voice/guide",payload,self.cookie,origin="https://evil.test")[0],403)
+            self.assertEqual(self.req("/api/voice/guide",{**payload,"text":"arbitrary user text"},self.cookie)[0],400)
+            self.assertEqual(self.req("/api/voice/guide",{**payload,"consent":False},self.cookie)[0],400)
+            tts.assert_not_called()
+            self.assertEqual(json.loads(self.req("/api/status",cookie=self.cookie)[2])["remaining"],before)
+            self.assertEqual(self.req("/api/voice/guide",payload,self.cookie)[0],200)
+            tts.assert_called_once()
+            after=json.loads(self.req("/api/status",cookie=self.cookie)[2])["remaining"]
+            self.assertEqual(after["bulbul"],before["bulbul"]-1)
+            other=self.req("/")[1]["Set-Cookie"].split(";")[0]
+            self.assertEqual(json.loads(self.req("/api/status",cookie=other)[2])["remaining"]["bulbul"],after["bulbul"])
+    def test_bounded_guide_ai_session_quota_and_signed_speech(self):
+        from guide_ai import UNSUPPORTED
+        question={"question":"What can KARYA do?","language":"en-IN","context":"","previous":"","consent":True}
+        reply={"kind":"help","message":"KARYA prepares local drafts for review.","field":"none"}
+        with patch("guide_ai.ask",return_value=reply) as answer,patch("voice.synthesize",return_value={"audio":"synthetic","mime":"audio/mpeg"}) as tts:
+            before=json.loads(self.req("/api/status",cookie=self.cookie)[2])["remaining"]
+            self.assertEqual(before["guide_ai"],3)
+            self.assertEqual(self.req("/api/guide/ask",question,self.cookie,origin="https://evil.test")[0],403)
+            self.assertEqual(self.req("/api/guide/ask",{**question,"consent":False},self.cookie)[0],400)
+            status,_,raw=self.req("/api/guide/ask",{**question,"question":"Weather in London?"},self.cookie)
+            self.assertEqual(status,200);self.assertEqual(json.loads(raw)["message"],UNSUPPORTED["en-IN"]);self.assertFalse(json.loads(raw)["model_used"])
+            answer.assert_not_called()
+            self.assertEqual(json.loads(self.req("/api/status",cookie=self.cookie)[2])["remaining"],before)
+            tokens=[]
+            for _ in range(3):
+                status,_,raw=self.req("/api/guide/ask",question,self.cookie);self.assertEqual(status,200,raw)
+                data=json.loads(raw);self.assertTrue(data["model_used"]);tokens.append(data["token"])
+            self.assertEqual(answer.call_count,3)
+            after=json.loads(self.req("/api/status",cookie=self.cookie)[2])["remaining"]
+            self.assertEqual(after["guide_ai"],0);self.assertEqual(after["105b"],before["105b"]-3)
+            self.assertNotEqual(self.req("/api/guide/ask",question,self.cookie)[0],200);self.assertEqual(answer.call_count,3)
+            other=self.req("/")[1]["Set-Cookie"].split(";")[0]
+            audio={"token":tokens[0],"language":"en-IN","consent":True}
+            self.assertEqual(self.req("/api/guide/speak",audio,other)[0],400)
+            self.assertEqual(self.req("/api/guide/speak",{**audio,"token":"invalid"},self.cookie)[0],400)
+            self.assertEqual(self.req("/api/guide/speak",{**audio,"consent":False},self.cookie)[0],400)
+            tts.assert_not_called()
+            self.assertEqual(self.req("/api/guide/speak",audio,self.cookie)[0],200)
+            self.assertEqual(tts.call_count,1);self.assertEqual(tts.call_args.args[:2],(reply["message"],"en-IN"))
+            self.assertEqual(json.loads(self.req("/api/status",cookie=other)[2])["remaining"]["guide_ai"],3)
     def test_prism_context_acknowledgement_is_scoped_and_does_not_consume_credits(self):
         goal={'goal':'Prepare a study plan with exam date unknown','mode':'prism'}
         with patch('sarvam.plan',side_effect=lambda g,k:demo_candidates(g)) as planner,patch('sarvam.critique',side_effect=lambda g,actions,k:{a.id:{'goal_fit':0.8,'needs_context':0.6 if a.id=='0' else 0.59} for a in actions}) as prism:

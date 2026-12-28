@@ -1,6 +1,25 @@
 name: KARYA live Sarvam smoke (manual only)
 on:
   workflow_dispatch:
+    inputs:
+      guide_smoke:
+        description: 'Explicitly authorize bounded guide smoke on its candidate branch'
+        type: boolean
+        default: false
+      guide_case:
+        description: Synthetic guide fixture
+        type: choice
+        options: [onboarding, clarify]
+        default: onboarding
+      guide_language:
+        description: Requested guide reply language
+        type: choice
+        options: [en-IN, te-IN, hi-IN]
+        default: en-IN
+      guide_speak:
+        description: Also allow one Bulbul readout after verified 105B answer
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -8,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   live:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.guide_smoke != true
     runs-on: ubuntu-22.04
     timeout-minutes: 4
     steps:
@@ -48,3 +67,23 @@ jobs:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
           KARYA_ALLOW_ROMAN_TABLE_LIVE: "yes"
         run: PYTHONPATH=. python3 scripts/roman_table_live_validation.py
+
+  guide:
+    # Explicit manual-only opt-in, exact candidate branch; never under PR/push.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/founder-dynamic-voice-guide-dec28' && inputs.guide_smoke == true
+    runs-on: ubuntu-22.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Bounded guide fixture (one 105B, optional one Bulbul, no retry)
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          GUIDE_CASE: ${{ inputs.guide_case }}
+          GUIDE_LANGUAGE: ${{ inputs.guide_language }}
+          GUIDE_SPEAK: ${{ inputs.guide_speak }}
+        run: |
+          args=(--confirm-live --case "$GUIDE_CASE" --language "$GUIDE_LANGUAGE")
+          if [ "$GUIDE_SPEAK" = "true" ]; then args+=(--speak); fi
+          PYTHONPATH=. python3 scripts/live_guide_smoke.py "${args[@]}"

@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 from engine import Action, append_event, verify_chain, digest, rank, demo_candidates, string, apply_critique
-import sarvam, voice, research, result_translation
+import sarvam, voice, research, result_translation, guide_ai
 from dataclasses import replace
 
 ROOT=Path(__file__).resolve().parent
@@ -263,6 +263,28 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():return self.json(403,{"error":"Invalid local origin"})
         try:
             b=self.body(1400000 if self.path=="/api/voice/transcribe" else 18000)
+            if self.path=="/api/guide/ask":
+                request,lang=guide_ai.validate_request(b)
+                if request is None:return self.json(200,{"kind":"unsupported","message":guide_ai.UNSUPPORTED[lang],"field":"none","token":None,"model_used":False})
+                key=os.getenv("SARVAM_API_KEY")
+                if not key:raise sarvam.SarvamError("Missing key. Use the fixed guide.","missing_key")
+                store=self.server.store
+                cap=max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10"))))
+                store.reserve_call(cap)
+                reply=guide_ai.ask(request,key)
+                token=guide_ai.issue_token(reply["message"],lang,getattr(store,"session","private")) if reply["kind"]!="unsupported" else None
+                return self.json(200,{**reply,"token":token,"model_used":True})
+            if self.path=="/api/guide/speak":
+                if set(b)!={"token","language","consent"} or b.get("consent") is not True:raise ValueError("Explicit guide speech consent required")
+                store=self.server.store
+                lang=b.get("language")
+                message=guide_ai.verify_token(b.get("token"),lang,getattr(store,"session","private"))
+                key=os.getenv("SARVAM_API_KEY")
+                if not key:raise sarvam.SarvamError("Missing key. The written answer is still available.","missing_key")
+                cap=max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10"))))
+                voice_cap=max(1,min(12,int(os.getenv("KARYA_MAX_VOICE_CALLS_PER_DAY","6"))))
+                store.reserve_call(cap,voice_cap)
+                return self.json(200,voice.synthesize(message,lang,key))
             if self.path=="/api/result/translate":
                 if set(b)!={"run","language","consent"} or b.get("consent") is not True:
                     raise ValueError("Explicit result translation consent required")
@@ -277,7 +299,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not value.strip() or (b.get("source"),b.get("target")) not in {("te-IN","en-IN"),("hi-IN","en-IN"),("en-IN","te-IN"),("en-IN","hi-IN")} or b.get("consent") is not True:raise ValueError("Review script conversion input and consent")
                 self.server.store.reserve_call(max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10")))))
                 return self.json(200,voice.transliterate(b,key))
-            if self.path in {"/api/voice/transcribe","/api/voice/speak"}:
+            if self.path in {"/api/voice/transcribe","/api/voice/speak","/api/voice/guide"}:
                 key=os.getenv("SARVAM_API_KEY")
                 if not key:raise sarvam.SarvamError("Missing key. No speech API call made.")
                 if b.get("consent") is not True:raise ValueError("Explicit speech API consent required")
@@ -286,9 +308,36 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path=="/api/voice/transcribe":
                     voice.decode_recording(b)
                     self.server.store.reserve_call(cap,voice_cap)
-                    return self.json(200,voice.transcribe(b,key))
+                    result=voice.transcribe(b,key)
+                    if b.get("guide_readback") is True:
+                        transcript=result.get("transcript")
+                        lang=result.get("reply_language")
+                        message=voice.work_task_readback(transcript,lang)
+                        if message:
+                            result={**result,"guide_readback_message":message,"guide_readback_token":guide_ai.issue_token(message,lang,getattr(self.server.store,"session","private"))}
+                    return self.json(200,result)
+                if self.path=="/api/voice/guide":
+                    if set(b)!={"answer","language","consent"}:raise ValueError("Use a supported KARYA guide answer")
+                    answer,lang=b.get("answer"),b.get("language")
+                    voice.guide_text(answer,lang)
+                    self.server.store.reserve_call(cap,voice_cap)
+                    return self.json(200,voice.speak_guide(answer,lang,key))
                 run=self.server.store.get_run(string(b.get("run"),64))
                 lang=b.get("language","en-IN")
+                if "work_stage" in b:
+                    if set(b)!={"run","language","consent","work_stage","head"}:raise ValueError("Use the current work step")
+                    message,complete=voice.work_run_summary(run,b["head"],b["work_stage"],lang)
+                    if not complete:return self.json(200,{"text":message,"audio":None,"mime":None,"work_stage":b["work_stage"],"head":run["head"],"context_read":False,"model_used":False})
+                    self.server.store.reserve_call(cap,voice_cap)
+                    spoken=voice.synthesize(message,lang,key)
+                    return self.json(200,{**spoken,"work_stage":b["work_stage"],"head":run["head"],"context_read":complete})
+                if "review_choice" in b or "head" in b:
+                    if set(b)!={"run","language","consent","review_choice","head"}:raise ValueError("Use the current selected draft")
+                    reviewed,context_read=voice.selected_review_summary(run,b["review_choice"],b["head"],lang)
+                    if not context_read:return self.json(200,{"text":reviewed,"audio":None,"mime":None,"review_choice":b["review_choice"],"head":run["head"],"context_read":False,"model_used":False})
+                    self.server.store.reserve_call(cap,voice_cap)
+                    spoken=voice.synthesize(reviewed,lang,key)
+                    return self.json(200,{**spoken,"review_choice":b["review_choice"],"head":run["head"],"context_read":context_read})
                 voice.summary(run,lang)
                 self.server.store.reserve_call(cap,voice_cap)
                 return self.json(200,voice.speak(run,lang,key))

@@ -223,10 +223,10 @@ def provider_http_error(e,service="Sarvam"):
     if service!="Sarvam": diag["service"]=service
     return SarvamError(msg+". No automatic retry.","http_error",diag)
 
-def structured_request(goal,key,system_prompt,response_format,parser,open_fn=urlopen):
+def structured_request(goal,key,system_prompt,response_format,parser,open_fn=urlopen,max_tokens=2200):
     if not key: raise SarvamError("Missing SARVAM_API_KEY. Choose local demo or configure the key on your server.","missing_key")
     body={"model":"sarvam-105b","messages":[{"role":"system","content":system_prompt},{"role":"user","content":goal}],
-          "response_format":response_format,"reasoning_effort":"none","temperature":.2,"max_tokens":2200,"stream":False}
+          "response_format":response_format,"reasoning_effort":"none","temperature":.2,"max_tokens":max_tokens,"stream":False}
     req=Request(ENDPOINT,data=json.dumps(body,ensure_ascii=False).encode(),headers={"api-subscription-key":key,"Content-Type":"application/json"},method="POST")
     try:
         with open_fn(req,timeout=35) as response:
