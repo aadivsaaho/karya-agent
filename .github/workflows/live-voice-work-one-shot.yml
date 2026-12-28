@@ -1,0 +1,35 @@
+name: KARYA isolated exact voice-work provider evidence
+on:
+  push:
+    branches: [founder-voice-work-live-validation-dec28]
+    paths: ['.github/workflows/live-voice-work-one-shot.yml']
+permissions:
+  contents: read
+concurrency:
+  group: karya-voice-work-exact-once-6ca39dc
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/founder-voice-work-live-validation-dec28' && github.run_attempt == 1 && github.event.head_commit.message == 'Authorize one exact final voice-work validation, max six calls'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b86620a036b6d96205911dfdb7ecda9c37d5f89b
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare audio decoder prior to all provider calls
+        run: |
+          test "$(git rev-parse HEAD)" = "b86620a036b6d96205911dfdb7ecda9c37d5f89b"
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+      - name: Verify exact runtime and synthetic fixture with zero provider calls
+        run: PYTHONPATH=. python3 scripts/live_voice_work_verification.py --dry-run
+      - name: One authorized synthetic voice-work validation, maximum six calls, no retry
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: PYTHONPATH=. python3 scripts/live_voice_work_verification.py --confirm-live
