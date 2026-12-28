@@ -165,5 +165,37 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     assert not errors,errors
                     page.close()
                     print(f'PASS {width} formatted comparison preview, saved bytes, styled export and hostile markup escaping',flush=True)
+            # Accurate wording depends on deployment status, not a fixed local cap.
+            states=[
+                (None,'Live voice is unavailable here. You can still type your task.',False),
+                ('private','Voice transcription and replies count toward both local daily API and speech limits. Script conversion uses the daily API limit.',True),
+                ('public','Public voice calls and paid script conversion use the shared credit budget, not individual allowances.',True),
+            ]
+            for state,wording,available in states:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                provider_requests=[]
+                page.on('request',lambda r:provider_requests.append(r.url) if r.method=='POST' else None)
+                if state=='public':
+                    # Controlled limited-host status; no provider credentials or requests.
+                    page.route(base+'/api/status',lambda r:r.fulfill(json={'public_demo':True,'limited_live':True,'live_available':True,'voice_available':True,'transliteration_available':True,'remaining':{'saaras':300,'105b':300,'prism':300,'bulbul':200,'translit':100,'research':2},'max_options':4}))
+                with patch.dict(os.environ,{'SARVAM_API_KEY':'synthetic-test-key' if state=='private' else ''}):
+                    page.goto(base+'/?advanced=1')
+                    expect(page.locator('#voiceQuotaPolicy')).to_have_text(wording)
+                    if available:expect(page.locator('#autoSpeak')).to_be_enabled()
+                    else:expect(page.locator('#autoSpeak')).to_be_disabled()
+                page.locator('.hero-cta').click()
+                expect(page.locator('#voiceQuotaPolicy')).to_be_visible()
+                for lang,script,needle in [('te','native',re.compile('[\\u0c00-\\u0c7f]')),('hi','native',re.compile('[\\u0900-\\u097f]')),('te','roman',re.compile('^[^\\u0c00-\\u0c7f\\u0900-\\u097f]+$')),('hi','roman',re.compile('^[^\\u0c00-\\u0c7f\\u0900-\\u097f]+$'))]:
+                    page.locator('#introLang').select_option(lang);page.locator('#introScript').select_option(script)
+                    expected=page.evaluate('(s)=>KaryaLocale.translated(s)',wording)
+                    expect(page.locator('#voiceQuotaPolicy')).to_have_text(expected);expect(page.locator('#voiceQuotaPolicy')).to_have_text(needle)
+                    assert expected!=wording
+                    expect(page.locator('#speakReply')).to_have_text(needle)
+                    expect(page.locator('#speakReply')).not_to_have_text('Speak current result (1 call)')
+                page.locator('#introLang').select_option('en')
+                expect(page.locator('#voiceQuotaPolicy')).to_have_text(wording)
+                assert not provider_requests,provider_requests
+                page.close()
+                print('PASS voice quota wording',state,'English, native/Roman Telugu and Hindi; zero API requests',flush=True)
             browser.close()
     finally:server.shutdown(); server.server_close()
