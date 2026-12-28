@@ -77,6 +77,47 @@ def urls(value):
 def currency_tokens(value):
     return re.findall(r"₹|[$€£]|\b(?:INR|USD|EUR|GBP)\b",value)
 
+# Recognize explicit unresolved fields, not all Markdown bracketed prose.
+# Double brackets are an explicit field convention in editable drafts.
+# Single brackets need a known field label or a clear fill-in instruction.
+_FIELD_TOKEN=re.compile(r"(?<![\w\\!\[\]])(?:\[\[[^\[\]\r\n]{1,160}\]\]|\[[^\[\]\r\n]{1,160}\])(?![\[\]])")
+_FIELD_LABEL=re.compile(
+    r"(?i)^(?:(?:your|my|their|the|recipient(?:'s|’s)|sender(?:'s|’s)|company(?:'s|’s)|student(?:'s|’s)|full|first|last|contact|project|event|organization|organisation|office|school|college|client|customer|supplier)\s+)*(?:name|address|email(?: address)?|phone(?: number)?|mobile(?: number)?|date|time|date/time|deadline|venue|location|amount|budget|title|topic|subject|designation|organization|organisation|company|signature|reference(?: number)?|details|tbd|fill in)(?:\s+of\s+[\w\s'-]{1,50})?$"
+    r"|^(?:(?:మీ|నా|వారి|గ్రహీత|పంపినవారి|సంస్థ|కంపెనీ|పూర్తి|మొదటి|చివరి|కార్యక్రమ|ప్రాజెక్ట్)\s+)*(?:పేరు|చిరునామా|ఈమెయిల్|ఇమెయిల్|ఫోన్(?: నంబర్)?|మొబైల్(?: నంబర్)?|తేదీ|సమయం|గడువు|వేదిక|ప్రదేశం|మొత్తం|బడ్జెట్|విషయం|శీర్షిక|హోదా|సంతకం|వివరాలు)$"
+    r"|^(?:(?:आपका|आपकी|अपना|अपनी|मेरा|मेरी|उनका|उनकी|प्राप्तकर्ता का|प्रेषक का|कंपनी का|संस्था का|पूरा|पूर्ण|पहला|अंतिम|परियोजना का|कार्यक्रम का)\s+)*(?:नाम|पता|ईमेल|फ़ोन(?: नंबर)?|फोन(?: नंबर)?|मोबाइल(?: नंबर)?|दिनांक|तारीख|समय|समय सीमा|स्थान|राशि|बजट|विषय|शीर्षक|पद|हस्ताक्षर|विवरण)$"
+)
+_FILL_IN=re.compile(
+    r"(?i)^(?:insert|enter|fill(?: in)?|add|replace with|provide|specify)\s+.+"
+    r"|(?:ఇక్కడ\s+.+|.+)\s*(?:పూరించండి|నమోదు చేయండి|భర్తీ చేయండి|జోడించండి)$"
+    r"|(?:यहाँ\s+.+|.+)\s*(?:भरें|दर्ज करें|लिखें|जोड़ें)$"
+)
+def placeholder_spans(line):
+    for match in _FIELD_TOKEN.finditer(line):
+        token=match.group(0)
+        # Inline/image/reference links, footnotes, and checkbox/numeric
+        # citations are not unresolved fields. Other prose is translatable.
+        tail=line[match.end():]
+        if tail.startswith(("(","[")) or re.match(r"^:\s*(?:https?://|<https?://)",tail):continue
+        if token.startswith("[["):
+            yield match
+            continue
+        label=unicodedata.normalize("NFC",token[1:-1].strip())
+        if _FIELD_LABEL.fullmatch(label) or _FILL_IN.fullmatch(label):
+            yield match
+
+def placeholder_tokens(line):
+    # Keep labels verbatim and in the same order and table cell. A filled
+    # placeholder is new information, not translation.
+    return [(m.group(0),line[:m.start()].count("|")) for m in placeholder_spans(line)]
+
+def without_placeholders(document):
+    lines=[]
+    for line in document.splitlines():
+        for m in reversed(list(placeholder_spans(line))):
+            line=line[:m.start()]+line[m.end():]
+        lines.append(line)
+    return "\n".join(lines)
+
 def script_letter_count(text,lang):
     bounds={"te-IN":(0x0c00,0x0c7f),"hi-IN":(0x0900,0x097f)}
     if lang in bounds:
@@ -87,7 +128,7 @@ def script_letter_count(text,lang):
 def script_text(document):
     # URLs, known literal labels and markdown markers are intentionally kept
     # verbatim. They must not count as evidence of a successful translation.
-    value=re.sub(r"https?://[^\s<>()\[\]|]+","",document)
+    value=re.sub(r"https?://[^\s<>()\[\]|]+","",without_placeholders(document))
     value=re.sub(r"\b(?:AM|PM|INR|USD|EUR|GBP|KARYA|PDF|URL)\b","",value)
     return re.sub(r"\[[ xX]\]","",value)
 
@@ -155,6 +196,8 @@ def validate_preview(source,target,content):
     # Requiring a clear deadline marker is conservative; an unacceptable paraphrase is
     # rejected rather than silently changing the user's task. This does not prove meaning.
     for a,b in zip(s,t):
+        if placeholder_tokens(a)!=placeholder_tokens(b):
+            raise SarvamError("Translation changed an unresolved fill-in field; original unchanged.","translation_validation")
         if any(explicit_uncertainty(a,lang) for lang in LANGUAGES) and not explicit_uncertainty(b,target):
             raise SarvamError("Translation did not preserve explicit uncertainty; original unchanged.","translation_validation")
         relation=deadline_relation(a,"en-IN")
@@ -192,6 +235,7 @@ def translate(source,target,key,open_fn=urlopen):
         "This is translation only, not a new plan. Preserve every original line and blank line, markdown headings, "
         "bullet and checkbox markers, numbering, bold marks, pipes and all table cells. Keep every numeric literal "
         "and its punctuation, sign, time, named calendar month and day, explicit AM/PM, currency symbol or ISO code, and URL in the same line. Keep bare quantities in their original order; one clearly named calendar date and one clock time may change relative order for natural grammar, without changing either association. "
+        "Keep every unresolved fill-in field, such as [Your Name], [Date], or [[amount]], verbatim including its brackets, in its original line, order and table cell. Do not fill, add, remove or translate these labels: they are still for the user to complete. Translate the surrounding prose and normal Markdown link labels. "
         "Translate ordinary words naturally; preserve names. Preserve unknowns, caveats, uncertainty, deadlines "
         "and by-versus-on meaning. Do not add or remove facts, prices, actions, warnings or sections. "
         "Return only a JSON object with one string field content containing the "+target_name+" translation. Do not enclose it in code fences.")
