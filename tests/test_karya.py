@@ -794,6 +794,20 @@ class HTTPTests(unittest.TestCase):
             self.assertEqual(stt.call_count,3);self.assertEqual(tts.call_count,3)
             with self.assertRaises(HTTPError):self.post("/api/voice/transcribe",raw)
             self.assertEqual(stt.call_count,3)
+    def test_fixed_guide_speech_consent_and_bounds(self):
+        from unittest.mock import patch
+        from voice import guide_text,GUIDE_ANSWERS
+        fake_audio=base64.b64encode(b"ID3"+b"\x00"*32).decode()
+        with patch.dict("os.environ",{"SARVAM_API_KEY":"fake","KARYA_MAX_VOICE_CALLS_PER_DAY":"6"}), patch("server.voice.speak_guide",return_value={"audio":fake_audio,"mime":"audio/mpeg","text":"mock guide"}) as tts:
+            for bad in [{"answer":"arbitrary private words","language":"en-IN","consent":True},{"answer":"welcome","language":"en-IN","consent":False},{"answer":"welcome","language":"en-IN","consent":True,"text":"arbitrary"},{"answer":"welcome","language":"xx","consent":True}]:
+                with self.assertRaises(HTTPError):self.post("/api/voice/guide",bad)
+            tts.assert_not_called()
+            for lang in ("en-IN","te-IN","hi-IN"):
+                self.assertEqual(self.post("/api/voice/guide",{"answer":"welcome","language":lang,"consent":True})["mime"],"audio/mpeg")
+            self.assertEqual(tts.call_count,3)
+        for answer in GUIDE_ANSWERS:
+            for lang in ("en-IN","te-IN","hi-IN"):
+                self.assertTrue(0<len(guide_text(answer,lang))<=350)
     def test_three_language_voice_to_approved_draft_offline(self):
         # Simulated provider outputs only: verify the app preserves the reviewed
         # transcript and artifact bytes without claiming acoustic/model accuracy.
