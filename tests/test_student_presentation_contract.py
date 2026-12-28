@@ -123,7 +123,7 @@ class StudentPresentation(unittest.TestCase):
                 self.assertIn("do not invent an end time",prompt)
                 self.assertEqual(req.call_args.args[3]["json_schema"]["schema"]["properties"]["candidates"]["items"]["properties"]["tool"]["enum"],["markdown"])
                 parser=req.call_args.args[4]
-                self.assertEqual(len(parser(response(content,content.replace("1.","1.",1)+"\n") if False else response(content,content+"\nExtra useful note."))),2)
+                self.assertEqual(len(parser(response(content,content+"\nExtra useful note."))),2)
                 for i in (0,1):
                     bad=content.replace("5.","4.",1)
                     with self.assertRaises(SarvamError) as error:
