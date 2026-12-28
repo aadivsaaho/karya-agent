@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as root:
                 for step,visible in [(3,'#approval'),(2,'#strategy'),(1,'#intent'),(0,'.hero')]:
                     page.locator('#backToWelcome').click();expect(page.locator(visible)).to_be_visible()
                     if step:
-                        box=page.locator('#flowNav').bounding_box();page.evaluate('scrollTo(0,document.body.scrollHeight)');page.wait_for_timeout(400)
+                        box=page.locator('#flowNav').bounding_box();page.evaluate("document.querySelector('main').scrollTo(0,document.querySelector('main').scrollHeight)");page.wait_for_timeout(400)
                         assert page.locator('#flowNav').bounding_box()==box
                         expect(page.locator('#editTask')).to_be_visible()
                 page.locator('.hero-cta').click();expect(page.locator('#typedConfirmed')).to_be_checked()
