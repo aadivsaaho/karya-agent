@@ -184,12 +184,12 @@ with tempfile.TemporaryDirectory() as r, patch.dict(os.environ,{'SARVAM_API_KEY'
      expect(page.locator('#strategy')).to_be_visible();expect(first).to_have_attribute('aria-pressed','true')
      expect(page.locator('.hero-grid [data-step="2"]')).to_have_attribute('aria-current','step');expect(page.locator('.hero-grid [data-step]')).to_have_count(3)
      expect(page.locator('#reviewHelp > summary')).to_have_text('Help');page.locator('#reviewHelp > summary').click();expect(page.locator('#reviewHelp p')).to_be_visible();page.locator('#reviewHelp > summary').click();expect(page.locator('#reviewHelp p')).to_be_hidden()
-     original_preview=page.locator('#preview').inner_text()
+     original_preview=page.locator('#preview').inner_html()
      for lang in ('te','hi','en'):
       page.locator('#introLang').select_option(lang)
       if lang!='en':page.locator('[data-intro-script=native]').click()
       expect(page.locator('#reviewHeading')).to_have_text(page.evaluate("KaryaLocale.translated('Review selected draft')"))
-      expect(page.locator('#preview')).to_have_text(original_preview)
+      assert page.locator('#preview').inner_html()==original_preview
       expect(first).to_have_attribute('aria-pressed','true')
       if lang=='te':
        page.locator('#reviewHeading').scroll_into_view_if_needed();print('KARYA_COMBINED_TE_'+str(w)+'_JPEG='+base64.b64encode(page.screenshot(type='jpeg',quality=65,animations='disabled')).decode(),flush=True)
