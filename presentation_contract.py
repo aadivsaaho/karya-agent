@@ -123,7 +123,7 @@ def student_presentation_issues(content,spec):
         # Only assert explicit unsupported presentation-duration claims, or
         # presentation agenda with clock-based entries. Practice/prep duration
         # is not the activity duration. No broad time-of-day policing.
-        duration_claim=re.search(r"(?m)^\s*(?:[-*]\s+)?(?:presentation\s+)?"+_DURATION+r"\s*[:=]\s*"+_N+r"\s*"+_TIME_UNIT,s,re.I)
+        duration_claim=re.search(r"(?m)(?:^|[.;।]\s+)(?:[-*]\s+)?(?:presentation\s+)?"+_DURATION+r"\s*[:=]\s*"+_N+r"\s*"+_TIME_UNIT+r"|(?:presentation|ప్రెజెంటేషన్|प्रस्तुति)\s+(?:lasts|will\s+last|is)\s+"+_N+r"\s*"+_TIME_UNIT,s,re.I)
         agenda=[]
         for heading,rows in sections:
             if re.search(r"^(?:presentation\s+)?(?:agenda|schedule)(?:\s|$)|ప్రెజెంటేషన్\s+(?:అజెండా|షెడ్యూల్)|प्रस्तुति\s+(?:कार्यक्रम|समय-सारणी)",heading,re.I):
