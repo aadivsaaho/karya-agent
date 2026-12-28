@@ -125,6 +125,22 @@ def explicit_native_date_relation(line):
         return "on"
     return None
 
+# Narrow, explicit uncertainty phrases only. These are not a general negation
+# classifier and cannot establish that the same individual field remains unknown.
+_UNCERTAINTY={
+    "en-IN":r"(?<!not )\b(?:unknown|unverified|unconfirmed)\b|\bnot\s+(?:yet\s+)?(?:confirmed|verified|known)\b|\b(?:confirmation|verification)\s+(?:is\s+)?pending\b",
+    "te-IN":r"తెలియదు|తెలియలేదు|తెలియని|నిర్ధారణ\s*(?:కాలేదు|కావాల్సి ఉంది|పెండింగ్)|ధృవీకరణ\s*(?:కాలేదు|కావాల్సి ఉంది|పెండింగ్)|నిర్ధారించ(?:బడ)?లేదు|ధృవీకరించ(?:బడ)?లేదు|నిర్ధారితం\s*కాదు|ఖరారు\s*కాలేదు|కన్ఫర్మ్\s*కాలేదు",
+    "hi-IN":r"अज्ञात|अपुष्ट|असत्यापित|पता\s*नहीं|मालूम\s*नहीं|पुष्टि\s*(?:अभी\s*)?नहीं|सत्यापित\s*(?:अभी\s*)?नहीं|कन्फर्म\s*(?:अभी\s*)?नहीं|पुष्टि\s*(?:बाकी|लंबित)",
+}
+def explicit_uncertainty(line,language):
+    text=unicodedata.normalize("NFC",script_text(line))
+    # Skip explicit double negation instead of interpreting it incorrectly.
+    if language=="en-IN" and re.search(r"\bnot\s+(?:unknown|unverified|unconfirmed)\b",text,re.I):
+        return False
+    if language=="hi-IN" and re.search(r"(?:अज्ञात|अपुष्ट|असत्यापित)\s+नहीं",text):
+        return False
+    return bool(re.search(_UNCERTAINTY[language],text,re.I))
+
 def validate_preview(source,target,content):
     if target not in LANGUAGES:raise ValueError("Unsupported result language")
     if not isinstance(content,str) or not 1<=len(content)<=MAX_PREVIEW or not meaningful_text(content):
@@ -139,6 +155,8 @@ def validate_preview(source,target,content):
     # Requiring a clear deadline marker is conservative; an unacceptable paraphrase is
     # rejected rather than silently changing the user's task. This does not prove meaning.
     for a,b in zip(s,t):
+        if any(explicit_uncertainty(a,lang) for lang in LANGUAGES) and not explicit_uncertainty(b,target):
+            raise SarvamError("Translation did not preserve explicit uncertainty; original unchanged.","translation_validation")
         relation=deadline_relation(a,"en-IN")
         if target!="en-IN" and relation=="by" and deadline_relation(b,target)!="by":
             raise SarvamError("Translation did not preserve an explicit by-date; original unchanged.","translation_validation")
