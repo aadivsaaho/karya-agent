@@ -432,5 +432,91 @@ with tempfile.TemporaryDirectory() as root:
                         print(f'PASS {w}: dynamic scoped 105B guide, explicit reviewed task consent, signed Bulbul replay, no auto action, clarification re-review',flush=True)
                 finally:
                     dynamic_server.shutdown();dynamic_server.server_close();dynamic_thread.join();base=original_base
+            # Foreground opt-in prototype: real browser microphone track lifetime
+            # and actual audio playback; deterministic analyser signal/transcripts
+            # are test fixtures, not a natural-speech accuracy claim.
+            with tempfile.TemporaryDirectory() as handsfree_root:
+                hf_server=make_server(0,handsfree_root)
+                hf_thread=threading.Thread(target=hf_server.serve_forever,daemon=True);hf_thread.start()
+                hf_base=f'http://127.0.0.1:{hf_server.server_address[1]}'
+                try:
+                    import io, wave
+                    sample=io.BytesIO()
+                    with wave.open(sample,'wb') as wav:
+                        wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(16000);wav.writeframes(b'\x00\x00'*6400)
+                    hf_audio=base64.b64encode(sample.getvalue()).decode()
+                    hf_vad="""(() => {
+                        window.hfTracks=[];window.hfVadSilent=false;window.hfWatch=[];
+                        const original=MediaDevices.prototype.getUserMedia;
+                        MediaDevices.prototype.getUserMedia=async function(...args){
+                            const stream=await original.apply(this,args);
+                            window.hfTracks.push(...stream.getAudioTracks());
+                            window.hfWatch.push(['mic',document.querySelector('#guideAudio').paused]);
+                            return stream;
+                        };
+                        const native=AudioContext.prototype.createAnalyser;
+                        AudioContext.prototype.createAnalyser=function(){
+                            const node=native.call(this);let count=0;
+                            node.getFloatTimeDomainData=values=>values.fill(!window.hfVadSilent&&++count<=5?.1:0);
+                            return node;
+                        };
+                        document.addEventListener('play',e=>{if(e.target.id==='guideAudio')
+                            window.hfWatch.push(['audio',window.hfTracks.every(t=>t.readyState==='ended')])},true);
+                    })()"""
+                    cases=[(320,500,'en',['What is this?','Use these words','Explain simply','Use these words','What is this?']),
+                           (390,844,'te',['ఇది ఏంటి?','yes']),(1366,900,'hi',[])]
+                    for w,h,lang,transcripts in cases:
+                        page=browser.new_page(viewport={'width':w,'height':h});errors=[];speech=[];uploads=[];plans=[];execs=[]
+                        page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
+                        page.route(hf_base+'/api/voice/guide',lambda r:(speech.append(r.request.post_data_json),r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})))
+                        def hf_transcribe(r):
+                            uploads.append(r.request.post_data_json)
+                            value=transcripts[len(uploads)-1] if len(uploads)<=len(transcripts) else 'UNEXPECTED'
+                            r.fulfill(json={'transcript':value,'language':{'en':'en-IN','te':'te-IN','hi':'hi-IN'}[lang],'reply_language':{'en':'en-IN','te':'te-IN','hi':'hi-IN'}[lang],'language_probability':.9,'words':[]})
+                        page.route(hf_base+'/api/voice/transcribe',hf_transcribe)
+                        page.route(hf_base+'/api/plan',lambda r:(plans.append(r.request),r.abort()))
+                        page.route(hf_base+'/api/execute',lambda r:(execs.append(r.request),r.abort()))
+                        with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-foreground-guide','KARYA_MAX_CALLS_PER_DAY':'50','KARYA_MAX_VOICE_CALLS_PER_DAY':'30'}):
+                            page.goto(hf_base);page.locator('#introLang').select_option(lang);page.locator('#guideToggle').click()
+                            assert not uploads and not speech and page.evaluate('hfTracks.length')==0
+                            expect(page.locator('#guideHandsFree')).to_be_enabled();page.locator('#guideHandsFree').click()
+                            expect(page.locator('#guideHandsFree')).to_have_attribute('aria-pressed','true')
+                            if w==320:
+                                # Initial audio must finish before mic opens. Re-arm only
+                                # after exact spoken confirmation and actual answer playback.
+                                page.wait_for_function('hfTracks.length>=2')
+                                expect(page.locator('#guideWords')).to_have_value('What is this?')
+                                assert len(uploads)==1
+                                page.wait_for_function('hfTracks.length>=5',timeout=20000)
+                                expect(page.locator('#guideHandsFree')).to_have_attribute('aria-pressed','false',timeout=10000)
+                                assert len(uploads)==5 and len(speech)==2,(len(uploads),len(speech))
+                                expect(page.locator('#guideWords')).to_have_value('What is this?')
+                                expect(page.locator('#guideConfirm')).to_be_enabled()
+                                page.wait_for_timeout(600);assert len(uploads)==5
+                                capture(page,'HANDSFREE_'+str(w))
+                            elif w==390:
+                                expect(page.locator('#guideHandsFree')).to_have_attribute('aria-pressed','false',timeout=18000)
+                                assert len(uploads)==2 and len(speech)==1
+                                expect(page.locator('#guideWords')).to_have_value('ఇది ఏంటి?')
+                                expect(page.locator('#guideConfirm')).to_be_enabled()
+                                # Silence sends nothing. Stop while mic actually open.
+                                page.evaluate('window.hfVadSilent=true');page.locator('#guideHandsFree').click()
+                                page.wait_for_function('hfTracks.length>=3')
+                                expect(page.locator('#guideHandsFree')).to_have_attribute('aria-pressed','false',timeout=12000)
+                                assert len(uploads)==2
+                                expect(page.locator('#guideStatus')).to_have_text(page.evaluate("KaryaLocale.translated('No clear speech detected. Nothing was sent.')"))
+                            else:
+                                # Actual mic is open; blur cancellation closes every
+                                # track and never sends the discarded recording.
+                                page.wait_for_function('hfTracks.some(t=>t.readyState==="live")')
+                                page.evaluate("window.dispatchEvent(new Event('blur'))")
+                                expect(page.locator('#guideHandsFree')).to_have_attribute('aria-pressed','false')
+                                page.wait_for_timeout(1800);assert not uploads
+                            assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
+                            assert page.evaluate('hfWatch.every(x=>x[1]===true)'),page.evaluate('hfWatch')
+                            assert not plans and not execs and not errors,errors
+                        page.close();print(f'PASS {w}: bounded foreground hands-free guide, audio/mic exclusion, explicit confirmation, no save',flush=True)
+                finally:
+                    hf_server.shutdown();hf_server.server_close();hf_thread.join()
             browser.close()
     finally:server.shutdown();server.server_close();t.join()
