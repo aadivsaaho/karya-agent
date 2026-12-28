@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 expect(page.locator('.result-language-inline input[type=radio]')).to_have_count(4)
                 expect(page.locator('#receipt .success button')).to_have_count(4)
                 expect(page.locator('#receipt .technical-receipt')).to_be_attached()
-                page.locator('[data-result-language="te-IN"]').check()
+                page.locator('[data-result-language="te-IN"]').click()
                 expect(article).to_contain_text('కార్యశాల ప్రణాళిక')
                 expect(article).to_have_attribute('data-translation-language','te-IN')
                 expect(page.locator('[data-result-language="te-IN"]')).to_be_checked()
@@ -56,22 +56,25 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                     page.get_by_role('button',name='Save as PDF',exact=True).click()
                 assert pdf.value.suggested_filename=='karya-translated-te-IN.pdf' and Path(pdf.value.path()).read_bytes().startswith(b'%PDF-1.4')
                 before=article.inner_text()
-                page.locator('[data-result-language="hi-IN"]').check()
+                page.locator('#backToWelcome').click();expect(page.locator('#approval')).to_be_visible()
+                page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible()
+                assert article.inner_text()==before and len(requests)==1
+                page.locator('[data-result-language="hi-IN"]').click()
                 expect(page.locator('.result-language-status')).to_contain_text('Translation unavailable or unverified')
                 expect(page.locator('[data-result-language="te-IN"]')).to_be_checked()
                 assert article.inner_text()==before
                 expect(page.locator('.result-language-review input')).to_be_checked()
-                page.locator('[data-result-language="en-IN"]').check()
+                page.locator('[data-result-language="en-IN"]').click()
                 expect(page.locator('.result-language-status')).to_contain_text('Translation unavailable or unverified')
                 expect(page.locator('[data-result-language="te-IN"]')).to_be_checked()
                 assert article.inner_text()==before
                 page.locator('#introLang').select_option('hi');page.locator('#introLang').select_option('en')
                 assert article.inner_text()==before
-                page.locator('[data-result-language="auto"]').check()
+                page.locator('[data-result-language="auto"]').click()
                 assert article.inner_text()==original
                 expect(page.locator('.result-language-review')).to_be_hidden()
                 expect(page.get_by_role('button',name='Download formatted document',exact=True)).to_be_enabled()
-                page.locator('[data-result-language="te-IN"]').check()
+                page.locator('[data-result-language="te-IN"]').click()
                 expect(article).to_contain_text('కార్యశాల ప్రణాళిక');assert len(requests)==3
                 expect(page.locator('.result-language-review input')).not_to_be_checked()
                 # The actual canonical artifact is unchanged despite translated view.
