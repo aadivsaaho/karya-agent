@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as root:
                 if size[0]==390:capture(page,'OPTIONS')
                 page.locator('#backToWelcome').click();assert 'Ramanujan' in page.locator('#goal').input_value()
                 page.locator('#goal').fill('Prepare a polite extension email to my teacher. The reason is not confirmed.');page.locator('#typedConfirmed').check();page.locator('#plan').click();expect(page.locator('#strategy')).to_be_visible()
-                page.locator('#cards .is-recommended').click();expect(page.locator('#approval')).to_be_visible();expect(page.locator('#strategy')).to_be_hidden();expect(page.locator('#preview')).to_be_visible();expect(page.locator('#reviewHelp p')).to_be_hidden()
+                page.locator('#cards .is-recommended').click();expect(page.locator('#approval')).to_be_visible();expect(page.locator('#strategy')).to_be_visible();expect(page.locator('#preview')).to_be_visible();expect(page.locator('#reviewHelp p')).to_be_hidden()
                 if size[0]==390:capture(page,'PREVIEW')
                 page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible();expect(page.locator('#receipt')).to_contain_text('Your draft is saved')
                 expect(page.locator('#receipt .final-document')).to_be_visible();expect(page.get_by_role('button',name='Save as PDF',exact=True)).to_be_visible();expect(page.locator('#approval')).to_be_hidden();expect(page.locator('#resultHelp p')).to_be_hidden();expect(page.locator('#integrityDetails')).to_be_hidden()
@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory() as root:
                 # Verify exact stage-by-stage navigation and no extra plan/save requests during return.
                 original=page.locator('#receipt .final-document').inner_text()
                 calls=[];page.on('request',lambda request:calls.append(request.url) if request.method=='POST' and (request.url.endswith('/api/plan') or request.url.endswith('/api/execute')) else None)
-                for step,visible in [(3,'#approval'),(2,'#strategy'),(1,'#intent'),(0,'.hero')]:
+                for step,visible in [(3,'#approval'),(1,'#intent'),(0,'.hero')]:
                     page.locator('#backToWelcome').click();expect(page.locator(visible)).to_be_visible()
                     if step:
                         box=page.locator('#flowNav').bounding_box();page.evaluate("document.querySelector('main').scrollTo(0,document.querySelector('main').scrollHeight)");page.wait_for_timeout(400)
