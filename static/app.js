@@ -483,7 +483,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
  const note=node('p','tiny result-language-note','New languages send this saved draft to Sarvam and use live API quota. The original stays saved.');
  box.append(choices,note,status,reference,reviewLine);receipt.append(box);
  const runId=source.id,sourceSha=source.receipt.sha256,meta=source.events?.[0]?.meta||{};
- const known=['en-IN','te-IN','hi-IN'].includes(meta.output_language)?meta.output_language:meta.workshop_review?.language;
+ const known=['en-IN','te-IN','hi-IN'].includes(source.source_language)?source.source_language:null;
  const tooLong=()=>Array.from(original.content).length>resultTranslationMaxSource;
  const lengthStatus=()=>`This saved draft is longer than the ${resultTranslationMaxSource.toLocaleString('en-US')}-character live translation limit. Your original remains available.`;
  const cacheKey=runId+':'+sourceSha;
