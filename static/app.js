@@ -640,7 +640,7 @@ refreshTypedReview();
 
 /* Bounded opt-in voice guide. No microphone or provider call until a deliberate user action. */
 (function(){
- const answers={"work_confirm":"Review all five task details on screen. Only say the two exact confirmation phrases if they are correct.","welcome":"KARYA helps you start postponed digital work. Tell us your task, deadline and requirements. Review two drafts, approve one, and save your file.","details":"Tell us what you need, the date and time, who it is for, your limits and the finished output you want. Say when a detail is unknown.","languages":"Speak or type in Telugu, Hindi or English. Check your transcript before planning. Choose a result language separately if needed.","approve":"You choose and review a draft. Only your explicit approval saves a local file. You can download the document or PDF; nothing is sent or scheduled automatically.","credits":"Live speech and AI use the shared credit budget only when requested. Replaying a prepared voice guide answer uses no new call. The fixed workshop sample is free, not AI-generated.","tell":"Tell me the digital task you keep postponing. What is it about, when is it due, and what finished result do you need? Speak or type, then review the details.","choose":"Drafts are ready to compare. Listen to the route summary, read the choices, or say choose first or choose second. Review the selected draft before approval.","review":"Read the selected draft and check the dates, names and details. If ready, tap Approve and save result. Saying yes does not save anything.","result":"Your approved local file is ready. Choose PDF, formatted document, print PDF or copy text. Review any translated draft before exporting. Take the first action from your approved file.","simple":"In simple terms: tell KARYA one postponed digital task. Check the two draft choices, approve the one you want, save it and take one small step."};
+ const answers={"work_welcome":"Ask KARYA a guide question or tell us the postponed digital task, deadline, important details and desired result. Review and explicitly approve the draft before saving.","work_confirm":"Review all five task details on screen. Only say the two exact confirmation phrases if they are correct.","welcome":"KARYA helps you start postponed digital work. Tell us your task, deadline and requirements. Review two drafts, approve one, and save your file.","details":"Tell us what you need, the date and time, who it is for, your limits and the finished output you want. Say when a detail is unknown.","languages":"Speak or type in Telugu, Hindi or English. Check your transcript before planning. Choose a result language separately if needed.","approve":"You choose and review a draft. Only your explicit approval saves a local file. You can download the document or PDF; nothing is sent or scheduled automatically.","credits":"Live speech and AI use the shared credit budget only when requested. Replaying a prepared voice guide answer uses no new call. The fixed workshop sample is free, not AI-generated.","tell":"Tell me the digital task you keep postponing. What is it about, when is it due, and what finished result do you need? Speak or type, then review the details.","choose":"Drafts are ready to compare. Listen to the route summary, read the choices, or say choose first or choose second. Review the selected draft before approval.","review":"Read the selected draft and check the dates, names and details. If ready, tap Approve and save result. Saying yes does not save anything.","result":"Your approved local file is ready. Choose PDF, formatted document, print PDF or copy text. Review any translated draft before exporting. Take the first action from your approved file.","simple":"In simple terms: tell KARYA one postponed digital task. Check the two draft choices, approve the one you want, save it and take one small step."};
  const shell=$('#guideShell'),body=$('#guideBody'),toggle=$('#guideToggle'),words=$('#guideWords'),mic=$('#guideMic'),confirm=$('#guideConfirm'),apply=$('#guideApply'),useTask=$('#guideUseTask'),listen=$('#guideListen'),listenCurrent=$('#guideListenCurrent'),audio=$('#guideAudio'),status=$('#guideStatus');
  let on=false,stageView=0,epoch=0,stream=null,capture=null,starting=false,pending=false,timer=null,chosen=null,heard=null,command=null,cache=new Map();
  let confirmedWords=null,aiTurns=0,aiAnswer=null,aiToken=null,aiLanguage=null,detailField=null,detailGoal=null;
@@ -649,6 +649,7 @@ refreshTypedReview();
  const workPhrases={
   task:{second:['use these words as my task','ఈ మాటలను నా పనిగా వాడండి','इन शब्दों को मेरा काम बनाएं','ee maatalanu naa paniga vaadandi','in shabdon ko mera kaam banaye']},
   question:{second:['ask this question','ఈ ప్రశ్న అడగండి','यह सवाल पूछें','ee prashna adagandi','ye sawal pooche']},
+  dynamicQuestion:{second:['ask this question','ఈ ప్రశ్న అడగండి','यह सवाल पूछें','ee prashna adagandi','ye sawal pooche']},
   exportPdf:{first:['save as pdf','పిడిఎఫ్ సేవ్ చేయండి','पीडीएफ सहेजें','pdf save cheyandi','pdf save kare'],second:['confirm pdf download','పిడిఎఫ్ డౌన్‌లోడ్ నిర్ధారించండి','पीडीएफ डाउनलोड पुष्टि करें','pdf download confirm cheyandi','pdf download confirm kare']},
   exportDoc:{first:['download formatted document','డాక్యుమెంట్ డౌన్‌లోడ్ చేయండి','दस्तावेज़ डाउनलोड करें','document download cheyandi','document download kare'],second:['confirm formatted document download','డాక్యుమెంట్ డౌన్‌లోడ్ నిర్ధారించండి','दस्तावेज़ डाउनलोड पुष्टि करें','document download confirm cheyandi','document download confirm kare']},
   exportCopy:{first:['copy text','టెక్స్ట్ కాపీ చేయండి','टेक्स्ट कॉपी करें','text copy cheyandi','text copy kare'],second:['confirm copy text','టెక్స్ట్ కాపీ నిర్ధారించండి','टेक्स्ट कॉपी पुष्टि करें','text copy confirm cheyandi','text copy confirm kare']},
@@ -665,7 +666,7 @@ refreshTypedReview();
  const workPhraseIndex=()=>introLang.value==='te'?(introScript.value==='native'?1:3):introLang.value==='hi'?(introScript.value==='native'?2:4):0;
  function workPromptText(hf,phase){
   let list=[];if(phase==='confirm'&&hf.intent)list=[workPhrases[hf.intent].second[workPhraseIndex()]];
-  else if(hf.intake)list=[introLang.value==='te'?(introScript.value==='native'?'కార్య గురించి అడగండి లేదా మీ పని గురించి చెప్పండి.':'Karya gurinchi adagandi leda mee pani gurinchi cheppandi.'):introLang.value==='hi'?(introScript.value==='native'?'कार्य के बारे में पूछें या अपना काम बताएं।':'Karya ke bare mein pooche ya apna kaam bataye.'):'Ask about KARYA or tell us your actual digital task.'];
+  else if(hf.intake)list=[introLang.value==='te'?(introScript.value==='native'?'కార్యను అడగండి [మీ ప్రశ్న] లేదా మీ పని గురించి చెప్పండి.':'Karya ni adugandi [mee prashna] leda mee pani gurinchi cheppandi.'):introLang.value==='hi'?(introScript.value==='native'?'कार्य से पूछें [अपना सवाल] या अपना काम बताएं।':'Karya se pooche [apna sawal] ya apna kaam bataye.'):'Ask KARYA [your specific question], or tell us your actual digital task.'];
   else if(stageView===1)list=[workPhrases.plan.first[workPhraseIndex()]];
   else if(stageView===2)list=[workPhrases.choose1.first[workPhraseIndex()],workPhrases.choose2.first[workPhraseIndex()]];
   else if(stageView===3){const id=workApprovalIntent();if(id)list=[workPhrases[id].first[workPhraseIndex()]]}
@@ -675,8 +676,9 @@ refreshTypedReview();
  function workApprovalIntent(){const i=run?.options?.findIndex(o=>o.id===selected);if(i!==0&&i!==1)return null;const o=run.options[i];return (needsContext(o)?'incomplete':'approve')+(i+1)}
  function workSnapshot(){return JSON.stringify({stage:stageView,goal:$('#goal').value,revision:goalRevision,voice:voicePending,typed:$('#typedConfirmed').checked,confirmed:$('#voiceConfirmed').checked,fields:reviewStates(),dirty:scriptDirty,roman:$('#romanGoal').value,writing:scriptView,mode:mode.value,output:$('#outputLang').value,research:$('#researchQuery').value,consent:$('#researchConsent').checked,researchKind:$('#researchKind').value,workshop:workshopRecord(),workshopReady:workshopReady(),run:run?.id,head:run?.head,selected,context:$('#contextAcknowledged').checked,fail:$('#fail').checked,receipt:run?.receipt?.sha256,variant:coachDisplayedTranslation?.variant?.sha256||null,translationReviewed:coachDisplayedTranslation?.reviewed||false,resultLanguage:resultSpeechLanguage})}
  function workRunLock(){return run?run.id+'|'+run.head+'|'+(selected||''):null}
+ function extractWorkQuestion(value){const m=value.trim().match(/^(?:ask\s+karya|కార్యను అడగండి|కార్యను అడుగు|कार्य से पूछें|कार्य से पूछो|karya ni adugandi|karya ni adugu|karya se pooche|karya se pucho)(?:\s*:\s*|\s+)(.{3,450})$/iu);return m?m[1].trim():null}
  function eligibleWorkIntent(value,hf){
-  if(hf.intake)return knownFaq(value)?'question':'task';
+  if(hf.intake){const q=extractWorkQuestion(value);return knownFaq(value)||(q&&knownFaq(normalize(q)))?'question':q?'dynamicQuestion':'task'}
   let ids=stageView===1?['plan']:stageView===2?['choose1','choose2']:stageView===3?[workApprovalIntent()].filter(Boolean):stageView===4?Object.keys(workExports):[];
   const id=ids.find(i=>workPhrases[i].first.includes(value));if(!id)return null;
   if(id==='plan'&&(scriptDirty||(!hf.taskHeard&&!reviewMatchesGuideTask())||!$('#goal').value.trim()))return null;
@@ -821,7 +823,7 @@ refreshTypedReview();
   handsfreeTimer=setTimeout(()=>{if(handsfree!==hf)return;if(!foreground()||active()||blocked()){if(foreground()&&blocked()){scheduleWorkStage(hf);return}pauseHandsfree('Voice work paused. Check the screen and continue manually.');return}
    hf.intake=stageView===0||(stageView===1&&!$('#goal').value.trim());hf.intent=null;hf.lock=null;hf.taskReadback=false;
    if(hf.turns>=maxTurns(hf)){if(stageView===4){pauseHandsfree('Voice work ended. Your approved file is ready; choose an export on screen.');return}pauseHandsfree('Voice guide limit reached. Check the displayed words and use the on-screen controls.');return}
-   if(hf.intake){displayAnswer(stageAnswer());playFixedAnswer(true)}
+   if(hf.intake){displayAnswer('work_welcome');playFixedAnswer(true)}
    else if(stageView===1){displayAnswer('work_confirm');playFixedAnswer(true)}
    else if(stageView===2&&run&&!run.receipt)playWorkAudio(hf,'choices',{run:run.id,language:lang(),consent:true,work_stage:'choices',head:run.head})
    else if(stageView===3&&run&&selected&&!run.receipt)playWorkAudio(hf,'selected',{run:run.id,language:lang(),consent:true,review_choice:selected,head:run.head})
@@ -832,8 +834,9 @@ refreshTypedReview();
  async function playWorkAudio(hf,kind,payload){if(handsfree!==hf||!foreground()||active()||blocked()||bulbulExhausted||!voiceAvailable){pauseHandsfree('Voice work paused. Check the screen and continue manually.');return}
   const t=epoch,lock=workRunLock();pending=true;stopAudio();note('Preparing guide audio with Bulbul v3…');refresh();
   try{
-   const d=await post(kind==='task'?'/api/guide/speak':'/api/voice/speak',payload);if(handsfree!==hf||t!==epoch||!foreground())return;
-   if(typeof d.text!=='string'||!d.text.trim()||!d.audio||(kind==='task'&&d.text!==hf.readbackMessage)||(kind!=='task'&&lock!==workRunLock()))throw Error('Mismatched spoken review');
+   const d=await post(kind==='task'||kind==='dynamic'?'/api/guide/speak':'/api/voice/speak',payload);if(handsfree!==hf||t!==epoch||!foreground())return;
+   if(d.context_read===false){pauseHandsfree('The complete draft and context must be reviewed on screen before saving.');return}
+   if(typeof d.text!=='string'||!d.text.trim()||!d.audio||(kind==='task'&&d.text!==hf.readbackMessage)||(kind==='dynamic'&&d.text!==hf.dynamicAnswer)||(kind!=='task'&&kind!=='dynamic'&&lock!==workRunLock()))throw Error('Mismatched spoken review');
    if(kind==='selected'){const o=run?.options?.find(x=>x.id===selected);hf.selectedContextRead=d.review_choice===selected&&d.head===run.head&&d.context_read===true&&!!o&&d.text.includes(o.title)&&(!o.caveat||d.text.includes(o.caveat.trim()))&&(!run.warning||d.text.includes(run.warning.trim()));if(!hf.selectedContextRead){pauseHandsfree('The complete draft and context must be reviewed on screen before saving.');return}}
    if(kind==='choices'&&(d.work_stage!=='choices'||d.head!==run.head||d.context_read!==true||!run.options.slice(0,2).every(o=>d.text.includes(o.title))))throw Error('Mismatched spoken choices');
    if(kind==='result'&&(d.work_stage!=='result'||d.head!==run.head||d.context_read!==true||!run.receipt))throw Error('Mismatched result');
@@ -841,11 +844,28 @@ refreshTypedReview();
    if(hf.workUrl)URL.revokeObjectURL(hf.workUrl);hf.workUrl=URL.createObjectURL(new Blob([buf],{type:'audio/mpeg'}));audio.src=hf.workUrl;show(audio);hf.afterAudio=kind;hf.audioLock=lock;hf.playing=true;text(handsfreeState,'Guide audio is playing. The microphone is off.');audio.play().catch(()=>{if(handsfree===hf)pauseHandsfree()});
   }catch(_){if(handsfree===hf&&t===epoch)pauseHandsfree('Voice work paused. Check the screen and continue manually.')}finally{if(t===epoch){pending=false;refresh()}}
  }
+ async function askWorkQuestion(hf){
+  const question=extractWorkQuestion(hf.first);
+  if(!hf.taskReadback||!question||handsfree!==hf||!foreground()||!voiceAvailable||aiLeft()<=0||active()||blocked()){pauseHandsfree('Voice work paused. Check the screen and continue manually.');return}
+  // Explicit spoken confirmation authorizes one scoped guide question only.
+  // No goal, transcript history or private reviewed task is supplied.
+  const t=epoch,language=lang(),previous=hf.previousDynamic||'';pending=true;aiTurns++;aiToken=null;aiLanguage=language;show(aiSpeak,false);show(aiOutput,false);show(aiProof,false);stopAudio();note('Preparing a bounded 105B guide answer…');refresh();
+  try{
+   const d=await post('/api/guide/ask',{question,language,context:'',previous,consent:true});
+   if(handsfree!==hf||t!==epoch||!foreground()||lang()!==language)return;
+   if(!['help','unsupported'].includes(d.kind)||d.field!=='none'||typeof d.message!=='string'||!d.message.trim()||d.message.length>350)throw Error('Invalid guide answer');
+   if(d.model_used===false)aiTurns=Math.max(0,aiTurns-1);aiAnswer=d.message;aiLanguage=language;aiToken=typeof d.token==='string'?d.token:null;
+   show(aiProof,d.model_used===true&&d.kind==='help');renderAi();pending=false;refresh();
+   if(d.model_used!==true||d.kind!=='help'||!aiToken){pauseHandsfree('Voice work paused. Check the screen and continue manually.');return}
+   hf.dynamicAnswer=aiAnswer;hf.previousDynamic=aiAnswer;hf.intent=null;note('Guide answer ready. No actions taken.');await playWorkAudio(hf,'dynamic',{token:aiToken,language,consent:true});
+  }catch(_){if(handsfree===hf&&t===epoch)pauseHandsfree('Voice work paused. Check the screen and continue manually.')}finally{if(t===epoch){pending=false;refresh()}}
+ }
  async function finishWorkConfirmation(value){const hf=handsfree;if(!hf?.work||!hf.intent)return;const id=hf.intent;
   if(!workPhrases[id].second.includes(normalize(value))){pauseHandsfree('Confirmation was not recognized. Check the displayed words; nothing was applied.');return}
   if(hf.lock!==workSnapshot()){pauseHandsfree('The task or selected draft changed. No voice action was applied.');return}
+  if(id==='dynamicQuestion'){await askWorkQuestion(hf);return}
   if(id==='question'){
-   const answer=knownFaq(normalize(hf.first));if(!hf.taskReadback||!answer){pauseHandsfree();return}hf.intent=null;resetTurn();displayAnswer(answer);playFixedAnswer(true);return
+   const q=extractWorkQuestion(hf.first),answer=knownFaq(normalize(hf.first))||(q&&knownFaq(normalize(q)));if(!hf.taskReadback||!answer){pauseHandsfree();return}hf.intent=null;resetTurn();displayAnswer(answer);playFixedAnswer(true);return
   }
   if(id==='task'){
    if(!hf.taskReadback||!hf.heard||hf.first!==hf.heard.transcript){pauseHandsfree('Read-back is unavailable for this task. Check the text and continue manually.');return}
