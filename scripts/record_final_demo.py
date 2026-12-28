@@ -1,7 +1,7 @@
 """Exact deployed UI, recorded against the no-credit public demo server.
 This script is evidence tooling, not runtime code. No Sarvam key or live calls.
 """
-import os,time,json,tempfile,threading,hashlib,shutil,subprocess
+import os,time,json,tempfile,threading,hashlib,shutil,subprocess,re
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 from public_demo import make_public_server
@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as root:
             page.locator('#introLang').select_option('hi');expect(page.locator('#introScript')).to_have_value('native')
             hold('Hindi starts in Devanagari, with a separate script preference.',2.5)
             page.locator('#introLang').select_option('en')
-            page.locator('#exampleCard').click();expect(page.locator('#goal')).to_contain_text('Ramanujan')
+            page.locator('#exampleCard').click();expect(page.locator('#goal')).to_have_value(re.compile('Ramanujan'))
             expect(page.locator('#plan')).to_be_disabled();hold('The selected example prefills a real, editable task. Review is required.',4);freeze('03-typed-review')
             page.locator('#goal').fill(GOAL);expect(page.locator('#typedConfirmed')).not_to_be_checked()
             page.locator('#typedConfirmed').check();expect(page.locator('#plan')).to_be_enabled()
