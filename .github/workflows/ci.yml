@@ -39,3 +39,6 @@ jobs:
         run: PYTHONPATH=. python3 scripts/locale_smoke.py
       - name: Welcome carousel and direct language choices
         run: PYTHONPATH=. python3 scripts/welcome_smoke.py
+
+      - name: Corrected Roman voice transcript after unavailable conversion
+        run: PYTHONPATH=. python3 scripts/voice_correction_smoke.py

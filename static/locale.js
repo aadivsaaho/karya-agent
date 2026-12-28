@@ -57,6 +57,10 @@ Show: English letters|ఇంగ్లీషు అక్షరాలు చూ�
 Sync edit to original script|మూల లిపిలో మార్పు చేయండి|मूल लिपि में बदलाव करें
 Sync edit to English letters|ఇంగ్లీషు అక్షరాల్లో మార్పు చేయండి|अंग्रेज़ी अक्षरों में बदलाव करें
 Use original script only|మూల లిపి మాత్రమే వాడండి|केवल मूल लिपि इस्तेमाल करें
+Use edited English letters|మార్చిన ఇంగ్లీషు అక్షరాలను వాడండి|बदले हुए अंग्रेज़ी अक्षर इस्तेमाल करें
+Discard English-letter edits|ఇంగ్లీషు అక్షరాల మార్పులను వదిలేయండి|अंग्रेज़ी अक्षरों के बदलाव हटाएं
+Use your edited English letters or update the other writing style before confirming.|నిర్ధారించే ముందు మార్చిన ఇంగ్లీషు అక్షరాలను వాడండి లేదా మరో లిపిని నవీకరించండి.|पुष्टि से पहले बदले हुए अंग्रेज़ी अक्षर इस्तेमाल करें या दूसरी लिपि अपडेट करें।
+Using your edited English letters. Review and confirm the corrected task.|మార్చిన ఇంగ్లీషు అక్షరాలను వాడుతున్నాం. సరిచేసిన పనిని చూసి నిర్ధారించండి.|बदले हुए अंग्रेज़ी अक्षर इस्तेमाल हो रहे हैं। सुधारे गए काम की समीक्षा करके पुष्टि करें।
 Need research sources?|పరిశోధన ఆధారాలు కావాలా?|शोध के स्रोत चाहिए?
 Find background information or research-paper links from Wikipedia or Crossref. Enter a public topic only. Live fares and opening hours are not verified.|వికీపీడియా లేదా క్రాస్‌రెఫ్ నుంచి సమాచారం, పరిశోధన లింకులు పొందండి. వ్యక్తిగత వివరాలు వద్దు. తాజా ధరలు, వేళలు నిర్ధారించబడవు.|विकिपीडिया या क्रॉसरेफ से जानकारी और शोध लिंक पाएं। निजी जानकारी न दें। मौजूदा किराए और समय सत्यापित नहीं हैं।
 Public topic (no personal details)|పబ్లిక్ అంశం (వ్యక్తిగత వివరాలు వద్దు)|सार्वजनिक विषय (निजी जानकारी नहीं)
