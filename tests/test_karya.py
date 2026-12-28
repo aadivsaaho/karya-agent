@@ -846,6 +846,18 @@ class HTTPTests(unittest.TestCase):
             self.assertTrue(choices["context_read"]);self.assertIn("confirm option one",choices["text"]);self.assertIn(option["title"],choices["text"])
             with self.assertRaises(HTTPError):self.post("/api/voice/speak",{**choice_request,"head":"stale"})
             self.assertIsNone(voice.work_task_readback("x"*350,"en-IN"))
+            # Overbound context returns a truthful manual-review fallback
+            # before a Bulbul reservation or provider request.
+            from dataclasses import replace
+            with patch("server.sarvam.plan",return_value=[replace(a,caveat="x"*240) for a in demo_candidates(d["transcript"])]):
+                long_run=self.post("/api/plan",{"goal":d["transcript"],"mode":"live"})
+            long_option=long_run["options"][0]
+            with self.s.store.connect() as connection:before=connection.execute("SELECT COUNT(*) FROM calls").fetchone()[0]
+            calls=tts.call_count
+            fallback=self.post("/api/voice/speak",{**request,"run":long_run["id"],"review_choice":long_option["id"],"head":long_run["head"]})
+            self.assertFalse(fallback["context_read"]);self.assertFalse(fallback["model_used"]);self.assertIsNone(fallback["audio"])
+            self.assertEqual(tts.call_count,calls)
+            with self.s.store.connect() as connection:self.assertEqual(connection.execute("SELECT COUNT(*) FROM calls").fetchone()[0],before)
             for lang in ("en-IN","te-IN","hi-IN"):
                 self.assertLessEqual(len(voice.WORK_EXPORT_PROMPTS[lang]),350)
             saved=self.post("/api/execute",{"run":run["id"],"action":option["id"],"approve":True})
