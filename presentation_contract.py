@@ -16,11 +16,11 @@ _NUMBERS={
 }
 _N=r"(?:\d{1,2}|"+ "|".join(map(re.escape,sorted(_NUMBERS,key=len,reverse=True)))+r")"
 _SLIDES=r"(?:slides?|స్లైడ్(?:లు|స్)?|स्लाइड(?:्स|ें)?)"
-_MEMBERS=r"(?:students?|team\s+members?|विद्यार्थी|विद्यार्थियों|छात्र(?:ों)?|सदस्य(?:ों)?|విద్యార్థులు|విద్యార్థి|సభ్యులు)"
+_MEMBERS=r"(?:students?|స్టూడెంట్(?:స్)?|team\s+members?|विद्यार्थी|विद्यार्थियों|छात्र(?:ों)?|सदस्य(?:ों)?|విద్యార్థులు|విద్యార్థి|సభ్యులు)"
 _OUTLINE=r"(?:slide[- ]by[- ]slide|(?:slide\s+)?outline|slide\s+plan|అవుట్[‌-]?లైన్|రూపు?రేఖలు|రూపురేఖ|रूपरेखा|स्लाइड\s+योजना)"
-_ROLES=r"(?:team\s+roles?|student\s+roles?|member\s+roles?|role\s+assignments?|team\s+assignments?|team\s+duties|బృంద\s+(?:పాత్రలు|బాధ్యతలు)|(?:విద్యార్థుల|సభ్యుల)\s+బాధ్యతలు|టీమ్\s+రోల్స్|टीम\s+(?:की\s+)?(?:भूमिक(?:ाएँ|ााएं|ाएँ|ाएं|ा)|जिम्मेदारियाँ|ज़िम्मेदारियाँ|जिम्मेदारियां|ज़िम्मेदारियां)|(?:छात्रों|सदस्यों)\s+की\s+भूमिक(?:ाएँ|ााएं|ाएँ|ाएं|ा)|भूमिका\s+विभाजन)"
+_ROLES=r"(?:team\s+roles?|student\s+roles?|member\s+roles?|role\s+assignments?|team\s+assignments?|team\s+duties|బృంద\s+(?:పాత్రలు|బాధ్యతలు)|(?:విద్యార్థుల|సభ్యుల)\s+బాధ్యతలు|టీమ్\s+రోల్(?:స్)?|टीम\s+(?:की\s+)?(?:भूमिक(?:ाएँ|ााएं|ाएँ|ाएं|ा)|जिम्मेदारियाँ|ज़िम्मेदारियाँ|जिम्मेदारियां|ज़िम्मेदारियां)|(?:छात्रों|सदस्यों)\s+की\s+भूमिक(?:ाएँ|ााएं|ाएँ|ाएं|ा)|भूमिका\s+विभाजन)"
 _CHECK=r"(?:check[ -]?list|చెక్[‌-]?లిస్ట్|తనిఖీ\s+జాబితా|जाँच\s+सूची|जांच\s+सूची|चेकलिस्ट)"
-_STUDENT=r"(?:\bstudent(?:s)?\b|\bcollege\b|\bcollege\s+project\b|\bBSc\b|\bclass\b|విద్యార్థి|విద్యార్థు|కాలేజీ|కళాశాల|छात्र|विद्यार्थी|कॉलेज)"
+_STUDENT=r"(?:\bstudent(?:s)?\b|\bcollege\b|\bcollege\s+project\b|\bBSc\b|\bclass\b|విద్యార్థి|విద్యార్థు|స్టూడెంట్|కాలేజీ|కళాశాల|छात्र|विद्यार्थी|कॉलेज)"
 _PRESENTATION=r"(?:presentation|present\b|project|ప్రెజెంటేషన్|ప్రదర్శన|ప్రాజెక్ట్|प्रस्तुति|प्रोजेक्ट)"
 _DURATION=r"(?:duration|presentation\s+length|కాలవ్యవధి|వ్యవధి|अवधि|समयावधि)"
 _TIME_UNIT=r"(?:minutes?|mins?|hours?|నిమిషాలు|నిమిషాల|గంటలు|గంటల|मिनट|घंटे|घंटों)"
@@ -106,7 +106,7 @@ def student_presentation_issues(content,spec):
     sections=_sections(s)
     issue=[]
     slides=_indexed_rows(_section(sections,_OUTLINE),r"slide|స్లైడ్|स्लाइड")
-    roles=_indexed_rows(_section(sections,_ROLES),r"student|member|person|విద్యార్థి|సభ్యుడు|छात्र|विद्यार्थी|सदस्य",True)
+    roles=_indexed_rows(_section(sections,_ROLES),r"student|member|person|స్టూడెంట్|విద్యార్థి|సభ్యుడు|छात्र|विद्यार्थी|सदस्य",True)
     if sorted(i for i,_ in slides)!=list(range(1,spec["slides"]+1)) or len({x for _,x in slides})!=spec["slides"]:
         issue.append("slide_outline")
     if sorted(i for i,_ in roles)!=list(range(1,spec["members"]+1)) or len({x for _,x in roles})!=spec["members"]:
