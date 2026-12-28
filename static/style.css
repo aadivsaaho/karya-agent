@@ -294,3 +294,10 @@ body:not(.expert) #backToTask,body:not(.expert) #backToOptions{display:none!impo
  body:not([data-view="0"])>#flowNav{position:static;flex:none;width:100%;margin:0;justify-content:flex-end;gap:6px;padding:6px max(12px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));border-top:1px solid #342f24;background:#080807}
  body:not([data-view="0"])>#flowNav button{flex:none;box-shadow:none}
 }
+
+/* Keep the guided transcript review concise; details stay available above confirmation. */
+#syncNote:empty{display:none}
+body:not(.expert) #voiceReview{margin-top:18px}
+body:not(.expert) #voiceReview #reviewDetails{margin:12px 0 14px}
+body:not(.expert) #voiceReview #quickReview{margin:0;display:block}
+#voiceReviewWarning{margin:8px 0 0;line-height:1.4}
