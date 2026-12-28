@@ -39,6 +39,8 @@ Think ahead.|ముందే ఆలోచించండి.|आगे की �
 Act with proof.|ఆధారంతో కార్యం చేయండి.|प्रमाण के साथ काम करें।
 Tell us|మాకు చెప్పండి|हमें बताएं
 Choose|ఎంచుకోండి|चुनें
+Choose & review|ఎంచుకొని సమీక్షించండి|चुनें और जाँचें
+Review selected draft|ఎంచుకున్న డ్రాఫ్ట్‌ను సమీక్షించండి|चुना मसौदा जाँचें
 Review|సమీక్షించండి|जाँचें
 Get result|ఫలితం పొందండి|नतीजा पाएं
 ← Back|← వెనక్కి|← वापस
@@ -106,7 +108,14 @@ Use this public topic to look up sources.|ఈ అంశానికి ఆధా
 Result language|ఫలితం ఏ భాషలో కావాలి?|नतीजा किस भाषा में चाहिए?
 Same as your task|మీ పని భాషలోనే|आपके काम की भाषा में
 Review what you said|మీరు చెప్పినది చూసుకోండి|आपने जो कहा, उसे जाँचें
+Detected language: Telugu.|గుర్తించిన భాష: తెలుగు.|पहचानी गई भाषा: तेलुगु।
+Detected language: Hindi.|గుర్తించిన భాష: హిందీ.|पहचानी गई भाषा: हिंदी।
+Detected language: English.|గుర్తించిన భాష: ఇంగ్లీష్.|पहचानी गई भाषा: अंग्रेज़ी।
+Detected language unavailable.|భాష గుర్తింపు సమాచారం అందుబాటులో లేదు.|भाषा की पहचान की जानकारी उपलब्ध नहीं है।
+Check the detected language in Review details, or record again.|వివరాల్లో గుర్తించిన భాషను చూడండి లేదా మళ్లీ రికార్డ్ చేయండి.|विवरण में पहचानी गई भाषा देखें या फिर से रिकॉर्ड करें।
 Check names, dates, amounts and what you need.|పేర్లు, తేదీలు, మొత్తాలు, అవసరాలు చూసుకోండి.|नाम, तारीख, रकम और ज़रूरत जाँचें।
+Original speech transcript (unchanged)|మూల మాటల టెక్స్ట్ (మార్పు లేదు)|मूल बोलकर दिया गया पाठ (अपरिवर्तित)
+Common English words were shown in Telugu letters. Check the meaning before confirming.|కొన్ని సాధారణ ఇంగ్లీషు పదాలను తెలుగు అక్షరాల్లో చూపించాం. నిర్ధారించే ముందు అర్థాన్ని చూసుకోండి.|कुछ सामान्य अंग्रेज़ी शब्द तेलुगु अक्षरों में दिखाए गए हैं। पुष्टि से पहले अर्थ जांचें।
 Confirm task|పని నిర్ధారించండి|काम की पुष्टि करें
 Confirmed ✓|నిర్ధారించారు ✓|पुष्टि हुई ✓
 Review details / wrong language?|వివరాలు / భాష తప్పిందా?|विवरण / गलत भाषा?
@@ -136,6 +145,7 @@ Try a free sample draft (not AI)|ఉచిత నమూనా (AI కాదు)|
 02 / FORESIGHT|02 / ఎంపిక|02 / चुनाव
 Choose what you want to create|ఏది తయారు చేయాలో ఎంచుకోండి|क्या बनाना है, चुनें
 Help choosing a draft|ఫలితం ఎంచుకోవడంలో సహాయం|सही मसौदा चुनने में मदद
+Help|సహాయం|मदद
 Select the recommended draft or another version. You can review it before saving, or go back to edit your task.|సూచించిన నమూనా లేదా మరో రూపాన్ని ఎంచుకోండి. సేవ్ చేసే ముందు చూసుకోండి లేదా పని మార్చండి.|सुझाया गया मसौदा या दूसरा रूप चुनें। सहेजने से पहले जाँचें या काम बदलें।
 Retrieved public sources|పొందిన పబ్లిక్ ఆధారాలు|मिले सार्वजनिक स्रोत
 ← Edit your task|← మీ పని మార్చండి|← अपना काम बदलें
@@ -246,7 +256,7 @@ Your task is still here; try a shorter request.|మీ పని అలాగే
 const dictionary=new Map(rows.trim().split('\n').map(line=>{const [en,te,hi]=line.split('|');return[en,{te,hi}]}));
 let language='en',script='roman',romanizer=null;
 const memo=new WeakMap(), attributes=new WeakMap();
-const ignore='#preview,.final-document,.option-top,.option-intro:not(.preview-note),#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,#introCopy,#aboutKarya,#exampleHeading,.example-carousel,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
+const ignore='#preview,.final-document,.option-top,.option-intro:not(.preview-note),#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,[data-original-speech],#introCopy,#aboutKarya,#exampleHeading,.example-carousel,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
 // Translate only application-owned recovery templates around the literal
  // approved action. The quoted user/model content is never transliterated.
 const recoveryTemplates=[
@@ -277,6 +287,8 @@ function translated(s){
   if(route&&dictionary.has(route[2]))value=route[1]+dictionary.get(route[2])[language];
   const first=s.match(/^First action: (.+)$/s);
   if(first){let prefix=language==='te'?'మొదటి చర్య: ':'पहला कदम: ';if(script==='roman'&&romanizer)prefix=romanUI(prefix);return prefix+first[1]}
+  const detect=s.match(/^Language detection score: (\d+)% \(not transcription accuracy\)\.$/);
+  if(detect)value=language==='te'?'భాష గుర్తింపు స్కోర్: '+detect[1]+'% (ట్రాన్స్‌క్రిప్షన్ ఖచ్చితత్వం కాదు).':'भाषा पहचान स्कोर: '+detect[1]+'% (लिप्यंतरण की सटीकता नहीं)।';
   const max=s.match(/^Max (\d+) sec$/);
   if(max)value=language==='te'?'గరిష్ఠం '+max[1]+' సెకన్లు':'अधिकतम '+max[1]+' सेकंड';
   const duration=s.match(/^Record up to (\d+) seconds\. Allow microphone access to start\.$/);

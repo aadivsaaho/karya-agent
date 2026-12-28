@@ -21,6 +21,29 @@ def validate_critical_review(value):
     return {k:value[k] for k in sorted(CRITICAL_REVIEW_KEYS)}
 
 
+def corroborated_result_language(run,source):
+    """Only known templates or requested native locale with script evidence.
+    Metadata alone represents a request, not the actual saved document's
+    language. Never infer English from Roman-script text.
+    """
+    meta=run["events"][0]["meta"]
+    workshop=meta.get("workshop_review") or {}
+    requested=meta.get("output_language") or workshop.get("language")
+    if run["mode"]=="demo":
+        from engine import english_workshop_candidates,telugu_workshop_candidates
+        for lang,candidates in (("en-IN",english_workshop_candidates),("te-IN",telugu_workshop_candidates)):
+            if any(action.content==source for action in candidates()):return lang
+        if workshop:
+            from scripts.structured_workshop import UserReviewedWorkshop,demo_workshop
+            try:
+                reviewed=UserReviewedWorkshop.from_request(workshop)
+                candidates,_=demo_workshop(reviewed)
+                if any(action.content==source for action in candidates):return reviewed.language
+            except (ValueError,TypeError):pass
+        return None
+    return result_translation.corroborated_native_language(source,requested)
+
+
 class Store:
     def __init__(self,path):
         self.path=Path(path)
@@ -67,7 +90,14 @@ class Store:
     def event(self,data,kind,meta):
         append_event(data["events"],{"kind":kind,"time":datetime.now(timezone.utc).isoformat(),"meta":meta})
     def public(self,data):
-        return {**data,"valid_chain":verify_chain(data["events"]),"head":data["events"][-1]["hash"],"memory":self.memory()}
+        valid=verify_chain(data["events"])
+        source_language=None
+        if valid and data.get("receipt"):
+            last=data["events"][-1]
+            approved=next((o for o in data["options"] if o["id"]==last.get("meta",{}).get("action")),None)
+            if last.get("kind")=="verified" and approved and digest(approved["content"].encode())==data["receipt"]["sha256"]==last["meta"].get("sha256"):
+                source_language=corroborated_result_language(data,approved["content"])
+        return {**data,"source_language":source_language,"valid_chain":valid,"head":data["events"][-1]["hash"],"memory":self.memory()}
     def load(self,c,rid):
         row=c.execute("SELECT payload FROM runs WHERE id=?",(rid,)).fetchone()
         if not row: raise ValueError("Run not found")
@@ -149,9 +179,7 @@ class Store:
                 raise ValueError("Invalid verified artifact")
             raw=self.artifact(rid,match[2])
             source=raw.decode("utf-8"); source_sha=receipt["sha256"]
-            meta=run["events"][0]["meta"]
-            source_language=meta.get("output_language") or (meta.get("workshop_review") or {}).get("language")
-            if source_language not in result_translation.LANGUAGES:source_language=None
+            source_language=corroborated_result_language(run,source)
             if language==source_language:
                 return {"kind":"original","content":source,"language":language,"source_language":source_language,
                         "source_sha256":source_sha,"sha256":source_sha,"cached":True}
