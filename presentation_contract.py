@@ -101,7 +101,7 @@ def student_presentation_prompt(spec,language):
                           ", ".join("## "+x for x in labels["hi-IN"])+", then "+first_labels["hi-IN"]+". ")
     scope=f"Each independent candidate must include precisely {spec['slides']} numbered slide rows (1 through {spec['slides']}), each with a concrete distinct topic and intended content; precisely {spec['members']} numbered or individually labelled student role rows (one per person, with a concrete distinct responsibility); and at least three actual actionable final checklist items. "
     timing=("Presentation duration is unprovided/unknown: state that it is unconfirmed in context; do not invent an end time, presentation duration, or clock-based agenda. A confirmed start time is a deadline/start only. " if spec["duration_unprovided"] else "")
-    return "\nEXPLICIT STUDENT PRESENTATION CONTRACT: "+heading_guidance+scope+timing+"Keep the exact task/topic as reviewed; if wording is unclear, mark the unclear detail rather than guessing a subject or correcting speech silently. Keep each artifact independently useful. Finish with one immediate first action the user can perform now using this artifact, e.g. open the slide outline and write slide 1, not a generic group instruction such as everyone should practice. Do not just repeat counts as tasks."
+    return "\nEXPLICIT STUDENT PRESENTATION CONTRACT: "+heading_guidance+scope+timing+"Keep the exact task/topic as reviewed; if wording is unclear, mark the unclear detail rather than guessing a subject or correcting speech silently. Keep each artifact independently useful. Make the two complete alternatives substantively distinct in their slide-outline or team-responsibility rows, not just their title, context, checklist, or first-action wording. For example, use an explanation-first approach versus an example-first approach, or different concrete preparation emphases when appropriate. Keep all user-specified topics, facts, counts, dates, times, budget and assigned responsibilities unchanged; do not fabricate differences or add unconfirmed facts. Reasonable overlap is expected. Finish with one immediate first action the user can perform now using this artifact, e.g. open the slide outline and write slide 1, not a generic group instruction such as everyone should practice. Do not just repeat counts as tasks."
 def _sections(s):
     sections=[]
     parent_level=0
@@ -198,6 +198,27 @@ def _first_action_language_matches(label,action,body,language,allow_mixed):
         counts=_script_counts(body)
         if base!="latin" or counts["te-IN"]==counts["hi-IN"]==counts["other"]==0:return False
     return True
+
+def _presentation_row_key(value):
+    # Normalize formatting/case/punctuation, without discarding Indic vowel
+    # signs or other combining marks. This is a literal core comparison, not
+    # a semantic similarity classifier or a mandate to change user facts.
+    # Preserve meaningful math/technical symbols (e.g. C++ versus C).
+    value=unicodedata.normalize("NFKC",value).casefold()
+    return " ".join("".join(c if unicodedata.category(c)[0] in ("L","M","N") or c in "+#/%&₹$€£=<>^" else " " for c in value).split())
+
+def student_presentation_pair_distinct(contents):
+    # Called only after independent completeness validation. Ignore shared
+    # context/title and checklist/first-action cosmetics. At least one
+    # substantive indexed outline or responsibility row must differ.
+    signatures=[]
+    for content in contents:
+        sections=_sections(_normal(content))
+        outline=_indexed_rows(_section(sections,_OUTLINE),r"slide|స్లైడ్|स्लाइड")
+        roles=_indexed_rows(_section(sections,_ROLES),r"student|member|person|స్టూడెంట్|విద్యార్థి|సభ్యుడు|छात्र|विद्यार्थी|सदस्य",True)
+        signatures.append((tuple(sorted((i,_presentation_row_key(value)) for i,value in outline)),
+                           tuple(sorted((i,_presentation_row_key(value)) for i,value in roles))))
+    return len(signatures)==len(set(signatures))
 
 def student_presentation_issues(content,spec,language=None,allow_mixed=False):
     s=_normal(content)
