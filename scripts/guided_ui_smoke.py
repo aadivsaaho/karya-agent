@@ -185,6 +185,7 @@ with tempfile.TemporaryDirectory() as root:
                 (502,{'category':'token_cap','finish_reason':'length'},'Live AI reached its response limit before finishing the drafts.'),
                 (502,{'category':'format_contract'},'A draft did not meet the requested format or include all required parts.'),
                 (502,{'category':'format_contract','presentation_issues':[{'candidate':0,'issues':[private_marker]}]},'A presentation draft did not meet the requested details.'),
+                (502,{'category':'format_contract','presentation_issues':[{'candidate':0,'issues':['first_action_language']}]},'A presentation first action was in a different language.'),
                 (502,{'category':'deadline_contract'},'A draft did not preserve a deadline or unconfirmed detail.'),
                 (502,{'category':'feasibility_contract'},'A draft did not preserve a deadline or unconfirmed detail.'),
                 (502,{'category':'invalid_drafts'},'Live AI returned placeholder or duplicate drafts.'),
