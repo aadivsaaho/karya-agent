@@ -53,7 +53,7 @@ class MeteredStore:
     def __getattr__(self,k):return getattr(self.store,k)
     def reserve_research(self):self.quota.reserve(self.session,"research")
     def reserve_call(self,*args):
-        models={'/api/voice/transcribe':['saaras'],'/api/voice/speak':['bulbul'],'/api/voice/transliterate':['translit'],'/api/plan':['105b','prism']}.get(self.route,[])
+        models={'/api/voice/transcribe':['saaras'],'/api/voice/speak':['bulbul'],'/api/voice/transliterate':['translit'],'/api/plan':['105b','prism'],'/api/result/translate':['105b']}.get(self.route,[])
         if self.index>=len(models):raise ValueError('Unexpected provider call blocked')
         self.quota.reserve(self.session,models[self.index]);self.index+=1
 
@@ -99,7 +99,7 @@ class LimitedHandler(DemoHandler):
         if not self.allowed():return self.json(403,{'error':'Invalid demo origin'})
         if path=='/api/status' and self.active():
             remaining=self.server.quota.remaining(self.cookie_key()) if self.cookie_key() else {m:0 for m in RESERVE}
-            return self.json(200,{'public_demo':True,'limited_live':True,'live_available':True,'voice_available':True,'transliteration_available':True,'remaining':remaining,'max_options':4})
+            return self.json(200,{'public_demo':True,'limited_live':True,'live_available':True,'voice_available':True,'transliteration_available':True,'translation_available':True,'remaining':remaining,'max_options':4})
         if path=='/' and self.active():
             try:
                 k,new=self.server.sessions.session(self.cookie_key()); headers={}
@@ -111,7 +111,7 @@ class LimitedHandler(DemoHandler):
     def do_POST(self):
         if not self.active():return super().do_POST()
         if not self.allowed(post=True):return self.json(403,{'error':'Invalid demo origin'})
-        if self.path not in {'/api/plan','/api/execute','/api/voice/transcribe','/api/voice/speak','/api/voice/transliterate'}:return self.json(403,{'error':'Unsupported endpoint'})
+        if self.path not in {'/api/plan','/api/execute','/api/voice/transcribe','/api/voice/speak','/api/voice/transliterate','/api/result/translate'}:return self.json(403,{'error':'Unsupported endpoint'})
         try:
             b=Handler.body(self,1400000 if self.path=='/api/voice/transcribe' else 18000)
             if self.path=='/api/voice/transcribe':strict_pcm(b)
