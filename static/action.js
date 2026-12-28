@@ -47,16 +47,22 @@ function report(state){
 function rawFirstItem(option){
  if(!option||typeof option.content!=='string')return '';
  // Read a bounded, complete line from the approved artifact, never launch actions.
- const labels=/^(?:first action|next step|start now|first step|modati adugu|modati charyaa?|tadupari adugu|taruvati adugu|pehla kadam|pahla kadam|agla kadam|మొదటి అడుగు|మొదటి చర్య|తదుపరి అడుగు|पहला कदम|अगला कदम|पहली कार्रवाई)\s*[:：–—-]\s*(.+)$/iu;
+ // A broader next step may appear first in a full plan. Prefer the
+ // explicitly named first action (the planner's intended two-minute step).
+ const explicit=/^(?:first action|start now|first step|modati adugu|modati charyaa?|pehla kadam|pahla kadam|మొదటి అడుగు|మొదటి చర్య|पहला कदम|पहली कार्रवाई)\s*[:：–—-]\s*(.+)$/iu;
+ const fallback=/^(?:next step|tadupari adugu|taruvati adugu|agla kadam|తదుపరి అడుగు|अगला कदम)\s*[:：–—-]\s*(.+)$/iu;
  const clean=v=>v.trim().replace(/^\*\*|\*\*$/g,'').trim();
  const usable=v=>v && Array.from(v).length<=180 && !/^https?:|^\[|^\.{3}|^<|^\{/.test(v);
  if(option.tool!=='draft_email'){
-  for(const raw of option.content.split(/\r?\n/)){
-   const line=raw.trim().replace(/^#{1,6}\s+|^[-*]\s+|^\*\*/g,'').replace(/\*\*/g,'');
-   const match=line.match(labels);
-   if(match){const item=clean(match[1]);if(usable(item))return item}
+  const lines=option.content.split(/\r?\n/);
+  for(const labels of [explicit,fallback]){
+   for(const raw of lines){
+    const line=raw.trim().replace(/^#{1,6}\s+|^[-*]\s+|^\*\*/g,'').replace(/\*\*/g,'');
+    const match=line.match(labels);
+    if(match){const item=clean(match[1]);if(usable(item))return item}
+   }
   }
-  for(const raw of option.content.split(/\r?\n/)){
+  for(const raw of lines){
    const match=raw.trim().match(/^[-*]\s+\[ \]\s+(.+)$/);
    if(match){const item=clean(match[1]);if(usable(item))return item}
   }

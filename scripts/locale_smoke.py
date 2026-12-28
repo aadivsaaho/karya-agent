@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                 page=browser.new_page(viewport={'width':width,'height':height});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                 page.goto(base)
                 for lang,script,needle in [('te','native',re.compile('[\u0c00-\u0c7f]')),('hi','native',re.compile('[\u0900-\u097f]')),('te','roman',re.compile('^[^\u0c00-\u0c7f\u0900-\u097f]+$')),('hi','roman',re.compile('^[^\u0c00-\u0c7f\u0900-\u097f]+$'))]:
-                    page.locator('#introLang').select_option(lang);page.locator('#introScript').select_option(script)
+                    page.locator('#introLang').select_option(lang);page.locator('[data-intro-script="'+script+'"]').click()
                     if page.locator('#intent').is_visible():page.locator('#backToWelcome').click()
                     expect(page.locator('#exampleHeading')).to_be_visible()
                     page.locator('#exampleNext').click();expect(page.locator('#exampleCounter')).to_contain_text('2 / 5');page.locator('#examplePrev').click();expect(page.locator('#exampleCounter')).to_contain_text('1 / 5')
@@ -30,10 +30,10 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     expect(page.locator('#backToWelcome')).to_be_visible()
                     box=page.locator('#flowNav').bounding_box()
                     assert box['x']+box['width']>width-32 and box['y']+box['height']>height-32
-                    page.evaluate('window.scrollTo(0,document.documentElement.scrollHeight)')
+                    page.evaluate("document.querySelector('main').scrollTo(0,document.querySelector('main').scrollHeight)")
                     page.wait_for_timeout(100)
                     assert page.locator('#flowNav').bounding_box()==box
-                    page.evaluate('window.scrollTo(0,0)')
+                    page.evaluate("document.querySelector('main').scrollTo(0,0)")
                     expect(page.locator('#backToWelcome')).to_have_text(needle)
                     page.locator('#goal').fill('Preserve this task on return')
                     original_url=page.url
@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     expect(page.locator('#goal')).not_to_have_attribute('placeholder','I keep putting off… I need…')
                     for switch_lang,switch_script in [('en','roman'),('te','native'),('hi','native'),('te','roman'),('en','roman')]:
                         page.locator('#introLang').select_option(switch_lang)
-                        if switch_lang!='en':page.locator('#introScript').select_option(switch_script)
+                        if switch_lang!='en':page.locator('[data-intro-script="'+switch_script+'"]').click()
                         expect(page.locator('html')).to_have_attribute('lang',switch_lang)
                         expected=page.evaluate("KaryaLocale.translated('Type your task')")
                         expect(page.locator('#typeTask')).to_have_text(expected)
@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     page.locator('#introLang').select_option('en')
                     expect(page.locator('#backToWelcome')).to_have_text('← Back')
                     page.locator('#introLang').select_option(lang)
-                    page.locator('#introScript').select_option(script)
+                    page.locator('[data-intro-script="'+script+'"]').click()
                     page.locator('#goal').fill('I need a college project tomorrow')
                     expect(page.locator('#smartContext')).to_be_visible();expect(page.locator('#smartContextQuestions li')).to_have_count(2)
                     expect(page.locator('#smartContextQuestions li').first).to_have_text(needle)
@@ -87,10 +87,17 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     expect(page.locator('#caveat')).to_contain_text('This creates a local file only.')
                     expect(page.locator('.guided-nav')).to_have_attribute('aria-label','Your progress')
                     expect(page.locator('#goal')).to_have_value(goal);assert page.locator('#preview').inner_text()==before
-                    page.locator('#introLang').select_option(lang);page.locator('#introScript').select_option(script)
+                    page.locator('#introLang').select_option(lang);page.locator('[data-intro-script="'+script+'"]').click()
                     expect(page.locator('#execute')).to_have_text(needle);page.locator('#execute').click()
                     expect(page.locator('#outcome')).to_be_visible();expect(page.locator('#outcome h2')).to_have_text(needle)
                     expect(page.locator('#newTask')).not_to_have_text('Start another task')
+                    saved_document=page.locator('#receipt .final-document').inner_text()
+                    chosen_output=page.locator('#outputLang').input_value()
+                    page.locator('#introLang').select_option('en')
+                    page.locator('#introLang').select_option(lang)
+                    expect(page.locator('#introScript')).to_have_value(script)
+                    assert page.locator('#receipt .final-document').inner_text()==saved_document
+                    assert page.locator('#outputLang').input_value()==chosen_output
                     page.locator('#coachBlocker').select_option('information')
                     expect(page.locator('#coachRecovery')).to_be_visible();expect(page.locator('#coachRecovery')).to_have_text(needle)
                     expect(page.locator('#coachRecovery')).not_to_contain_text('Identify one missing fact')
@@ -99,7 +106,7 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     page.locator('#introLang').select_option('en');expect(page.locator('#typeTask')).to_have_text('Type your task')
                     assert not errors,errors
                     print(f'PASS {width} {lang}/{script}: intro, task, choose, review, result and English restore; content preserved',flush=True)
-                page.locator('#introLang').select_option('te');page.locator('#introScript').select_option('native');page.reload();expect(page.locator('#introLang')).to_have_value('te');expect(page.locator('#introScript')).to_have_value('native')
+                page.locator('#introLang').select_option('te');page.locator('[data-intro-script="'+'native'+'"]').click();page.reload();expect(page.locator('#introLang')).to_have_value('te');expect(page.locator('#introScript')).to_have_value('native')
                 page.close()
                 # Replay genuine synthetic English specialist output through
                 # the actual review/save/download UI with no provider requests.
@@ -149,7 +156,7 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                         original=page.locator('#coachRecovery').inner_text()
                         assert actual_action in original
                         for lang,script,needle in [('te','native',re.compile('[\u0c00-\u0c7f]')),('hi','native',re.compile('[\u0900-\u097f]')),('te','roman',re.compile('^[^\u0c00-\u0c7f\u0900-\u097f]+$')),('hi','roman',re.compile('^[^\u0c00-\u0c7f\u0900-\u097f]+$'))]:
-                            page.locator('#introLang').select_option(lang);page.locator('#introScript').select_option(script)
+                            page.locator('#introLang').select_option(lang);page.locator('[data-intro-script="'+script+'"]').click()
                             expect(page.locator('#coachRecovery')).to_have_text(needle)
                             expect(page.locator('#coachRecovery')).not_to_have_text(original)
                             expect(page.locator('#coachRecovery')).to_contain_text(actual_action)
@@ -165,5 +172,37 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     assert not errors,errors
                     page.close()
                     print(f'PASS {width} formatted comparison preview, saved bytes, styled export and hostile markup escaping',flush=True)
+            # Accurate wording depends on deployment status, not a fixed local cap.
+            states=[
+                (None,'Live voice is unavailable here. You can still type your task.',False),
+                ('private','Voice transcription and replies count toward both local daily API and speech limits. Script conversion uses the daily API limit.',True),
+                ('public','Public voice calls and paid script conversion use the shared credit budget, not individual allowances.',True),
+            ]
+            for state,wording,available in states:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                provider_requests=[]
+                page.on('request',lambda r:provider_requests.append(r.url) if r.method=='POST' else None)
+                if state=='public':
+                    # Controlled limited-host status; no provider credentials or requests.
+                    page.route(base+'/api/status',lambda r:r.fulfill(json={'public_demo':True,'limited_live':True,'live_available':True,'voice_available':True,'transliteration_available':True,'remaining':{'saaras':300,'105b':300,'prism':300,'bulbul':200,'translit':100,'research':2},'max_options':4}))
+                with patch.dict(os.environ,{'SARVAM_API_KEY':'synthetic-test-key' if state=='private' else ''}):
+                    page.goto(base+'/?advanced=1')
+                    expect(page.locator('#voiceQuotaPolicy')).to_have_text(wording)
+                    if available:expect(page.locator('#autoSpeak')).to_be_enabled()
+                    else:expect(page.locator('#autoSpeak')).to_be_disabled()
+                page.locator('.hero-cta').click()
+                expect(page.locator('#voiceQuotaPolicy')).to_be_visible()
+                for lang,script,needle in [('te','native',re.compile('[\\u0c00-\\u0c7f]')),('hi','native',re.compile('[\\u0900-\\u097f]')),('te','roman',re.compile('^[^\\u0c00-\\u0c7f\\u0900-\\u097f]+$')),('hi','roman',re.compile('^[^\\u0c00-\\u0c7f\\u0900-\\u097f]+$'))]:
+                    page.locator('#introLang').select_option(lang);page.locator('[data-intro-script="'+script+'"]').click()
+                    expected=page.evaluate('(s)=>KaryaLocale.translated(s)',wording)
+                    expect(page.locator('#voiceQuotaPolicy')).to_have_text(expected);expect(page.locator('#voiceQuotaPolicy')).to_have_text(needle)
+                    assert expected!=wording
+                    expect(page.locator('#speakReply')).to_have_text(needle)
+                    expect(page.locator('#speakReply')).not_to_have_text('Speak current result (1 call)')
+                page.locator('#introLang').select_option('en')
+                expect(page.locator('#voiceQuotaPolicy')).to_have_text(wording)
+                assert not provider_requests,provider_requests
+                page.close()
+                print('PASS voice quota wording',state,'English, native/Roman Telugu and Hindi; zero API requests',flush=True)
             browser.close()
     finally:server.shutdown(); server.server_close()
