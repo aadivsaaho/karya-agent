@@ -54,10 +54,21 @@ Optional live audio. One request per new answer; replay uses no new call.|ఐచ
 Optional live status summary, not the full document. Replay uses no new call.|ఐచ్ఛిక లైవ్ స్థితి సారాంశం, పూర్తి డాక్యుమెంట్ కాదు. మళ్లీ వినడానికి కొత్త కాల్ లేదు.|वैकल्पिक लाइव स्थिति का सारांश, पूरा दस्तावेज़ नहीं। दोबारा सुनने में नई कॉल नहीं।
 Your question or command|మీ ప్రశ్న లేదా ఆదేశం|आपका सवाल या निर्देश
 Ask about KARYA or use a clear command|కార్య గురించి అడగండి లేదా స్పష్టమైన ఆదేశం చెప్పండి|कार्य के बारे में पूछें या स्पष्ट निर्देश दें
+Start hands-free guide|హ్యాండ్స్-ఫ్రీ గైడ్ ప్రారంభించండి|हैंड्स-फ़्री गाइड शुरू करें
+Stop hands-free guide|హ్యాండ్స్-ఫ్రీ గైడ్ ఆపండి|हैंड्स-फ़्री गाइड रोकें
+Optional microphone access while this tab is active. Up to five short voice turns; detected speech is sent to Saaras and guide audio uses Bulbul credits. Stop anytime. Plan, approval and download still need your confirmation on screen.|ఈ ట్యాబ్ చురుకుగా ఉన్నప్పుడు మాత్రమే ఐచ్ఛిక మైక్. గరిష్ఠంగా ఐదు చిన్న వాయిస్ టర్న్‌లు. మాటలు Saarasకు, గైడ్ ఆడియో Bulbulకు క్రెడిట్లు వాడతాయి. ఎప్పుడైనా ఆపండి. ప్రణాళిక, ఆమోదం, డౌన్‌లోడ్‌కు స్క్రీన్‌పై నిర్ధారణ అవసరం.|यह टैब सक्रिय होने पर ही वैकल्पिक माइक। अधिकतम पाँच छोटे वॉइस टर्न। बोली Saaras को भेजी जाती है और गाइड ऑडियो Bulbul क्रेडिट इस्तेमाल करता है। कभी भी रोकें। योजना, मंज़ूरी और डाउनलोड के लिए स्क्रीन पर पुष्टि चाहिए।
+Listening. Speak one short question or task; silence stops recording.|వింటున్నాను. ఒక చిన్న ప్రశ్న లేదా పని చెప్పండి; మౌనంగా ఉంటే రికార్డింగ్ ఆగుతుంది.|सुन रहा हूँ। एक छोटा सवाल या काम बोलें; चुप होने पर रिकॉर्डिंग रुकेगी।
+Check the displayed words. Say “Use these words” or stop and edit them.|చూపిన మాటలు చూడండి. “ఈ మాటలు వాడండి” అని చెప్పండి లేదా ఆపి సవరించండి.|दिखे शब्द जाँचें। “ये शब्द इस्तेमाल करें” बोलें या रोककर बदलें।
+Hands-free guide is paused. Use the on-screen controls to continue.|హ్యాండ్స్-ఫ్రీ గైడ్ ఆగింది. కొనసాగించడానికి స్క్రీన్ నియంత్రణలు వాడండి.|हैंड्स-फ़्री गाइड रुकी है। आगे बढ़ने के लिए स्क्रीन नियंत्रण इस्तेमाल करें।
+No clear speech detected. Nothing was sent.|స్పష్టమైన మాటలు వినబడలేదు. ఏదీ పంపలేదు.|स्पष्ट बोली नहीं मिली। कुछ नहीं भेजा गया।
+Confirmation was not recognized. Check the displayed words; nothing was applied.|నిర్ధారణ గుర్తించలేదు. చూపిన మాటలను చూసుకోండి; ఏదీ అమలు కాలేదు.|पुष्टि पहचान में नहीं आई। दिखे शब्द जाँचें; कुछ लागू नहीं हुआ।
+Voice guide limit reached. Check the displayed words and use the on-screen controls.|వాయిస్ గైడ్ పరిమితి చేరింది. చూపిన మాటలు చూసి స్క్రీన్ నియంత్రణలు వాడండి.|वॉइस गाइड सीमा पूरी हुई। दिखे शब्द जाँचकर स्क्रीन नियंत्रण इस्तेमाल करें।
+Guide audio is playing. The microphone is off.|గైడ్ ఆడియో వస్తోంది. మైక్ ఆఫ్‌లో ఉంది.|गाइड ऑडियो चल रहा है। माइक बंद है।
+Microphone unavailable. Use text or the guide choices.|మైక్ అందుబాటులో లేదు. వచనం లేదా గైడ్ ఎంపికలు వాడండి.|माइक उपलब्ध नहीं है। लिखें या गाइड विकल्प इस्तेमाल करें।
 Record question|ప్రశ్న రికార్డ్ చేయండి|सवाल रिकॉर्ड करें
 Record command|ఆదేశం రికార్డ్ చేయండి|निर्देश रिकॉर्ड करें
 Stop and show text|ఆపి వచనం చూపించండి|रोकें और शब्द दिखाएं
-Tap Record, allow the microphone, then Stop and show text. Only explicit Stop sends audio to Saaras v4. Check the words before continuing.|రికార్డ్ నొక్కి మైక్ అనుమతించండి. ఆపితేనే Saaras v4కు ఆడియో వెళ్తుంది. మాటలను చూసి కొనసాగించండి.|रिकॉर्ड दबाकर माइक की अनुमति दें। स्पष्ट रूप से रोकने पर ही ऑडियो Saaras v4 को जाएगा। आगे बढ़ने से पहले शब्द जाँचें।
+Tap Record, allow the microphone, then Stop and show text. In manual mode, only explicit Stop sends audio to Saaras v4. Check the words before continuing.|రికార్డ్ నొక్కి మైక్ అనుమతించండి. ఆపితేనే Saaras v4కు ఆడియో వెళ్తుంది. మాటలను చూసి కొనసాగించండి.|रिकॉर्ड दबाकर माइक की अनुमति दें। स्पष्ट रूप से रोकने पर ही ऑडियो Saaras v4 को जाएगा। आगे बढ़ने से पहले शब्द जाँचें।
 Use these words|ఈ మాటలు వాడండి|ये शब्द इस्तेमाल करें
 Apply command|ఆదేశం అమలు చేయండి|निर्देश लागू करें
 Use these words as my task|ఈ మాటలను నా పనిగా వాడండి|इन शब्दों को मेरा काम बनाएं
