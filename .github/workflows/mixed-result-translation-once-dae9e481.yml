@@ -1,0 +1,183 @@
+name: Isolated mixed result translation proof (one approved call)
+on:
+  push:
+    branches: [validate-mixed-result-translation-once-dae9e481]
+    paths: [".github/workflows/mixed-result-translation-once-dae9e481.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: karya-mixed-result-translation-once-dae9e481
+  cancel-in-progress: false
+jobs:
+  mixed_result_translation_probe:
+    # One authorized creation commit, non-default branch, no PR/manual/rerun.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/validate-mixed-result-translation-once-dae9e481' && github.event.head_commit.message == 'Authorize one isolated mixed result translation proof dae9e481' && github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact green runtime tree
+        run: |
+          test "$(git rev-parse HEAD^)" = "dae9e4815488ff676d42aa75f7c28c6b9166c229"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/mixed-result-translation-once-dae9e481.yml"
+      - name: Browser prerequisites before any provider request
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-core
+      - name: One existing-credit 105B translation of fictional mixed draft (no retry)
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: |
+          PYTHONPATH=. python3 - <<'PY'
+          import hashlib,io,json,os,tempfile
+          from pathlib import Path
+          from urllib.request import urlopen
+          from unittest.mock import patch
+          from engine import Action
+          import result_translation as rt
+          from sarvam import SarvamError,parse_structured_payload,strict_loads,ENDPOINT
+          from server import Store
+          source=("# College presentation - December 27\n\n"
+                  "**Context:** 3 students, 5 slides, budget ₹600, December 27 ఉదయం 10:00 AM-కు presentation.\n\n"
+                  "## Agenda\n- 10:00 AM: 3 students begin.\n- 10:05 AM: Introduction.\n"
+                  "- [ ] Confirm venue; unknown.\nhttps://example.org/agenda")
+          key=os.environ.get("SARVAM_API_KEY","")
+          def digest(text):return hashlib.sha256(text.encode("utf-8")).hexdigest()
+          def safe_json(value):return json.dumps(value,ensure_ascii=False).replace(key,"[REDACTED]") if key else json.dumps(value,ensure_ascii=False)
+          captured={};attempts=0;reservations=0
+          if not key:
+              print("PROBE_FAIL category=missing_key provider_attempts=0")
+              raise SystemExit(1)
+          def once(req,timeout):
+              global attempts
+              body=json.loads(req.data)
+              assert req.full_url==ENDPOINT and req.get_method()=="POST"
+              assert body["model"]=="sarvam-105b" and body["messages"][1]["content"]==source
+              assert attempts==0,"Second provider request blocked"
+              attempts+=1
+              with urlopen(req,timeout=timeout) as response: raw=response.read(128001)
+              try:
+                  payload,diagnostics=parse_structured_payload(strict_loads(raw))
+                  if isinstance(payload,dict) and set(payload)=={"content"} and isinstance(payload["content"],str) and len(payload["content"])<=rt.MAX_PREVIEW:
+                      captured["content"]=payload["content"]
+                  captured["diagnostics"]=diagnostics
+              except (SarvamError,ValueError,TypeError):pass
+              return io.BytesIO(raw)
+          def reserve():
+              global reservations
+              assert reservations==0,"Second reservation blocked"
+              reservations+=1
+          real_translate=rt.translate
+          options=[Action("0","Plan","markdown",source,.9,.9,2,.1,"Review"),
+                   Action("1","Alternative","markdown",source.replace("College","Alternate"),.8,.8,3,.1,"Review")]
+          with tempfile.TemporaryDirectory() as temp:
+              store=Store(temp)
+              run=store.create("Fictional presentation","prism",options,output_language="te-IN")
+              saved=store.execute(run["id"],"0",True)
+              assert saved["source_language"] is None
+              def unchanged():
+                  assert store.artifact(run["id"],"0")==source.encode()
+                  current=store.get_run(run["id"])
+                  assert current["receipt"]==saved["receipt"] and current["head"]==saved["head"]
+              try:
+                  with patch("result_translation.translate",side_effect=lambda original,target,secret:real_translate(original,target,secret,open_fn=once)):
+                      result=store.result_preview(run["id"],"te-IN",key,reserve)
+                      cached=store.result_preview(run["id"],"te-IN",key,reserve)
+                  assert result["kind"]=="translation_preview" and result["source_sha256"]==digest(source)
+                  assert result["sha256"]==digest(result["content"])!=digest(source)
+                  assert cached["cached"] is True and cached["content"]==result["content"]
+                  assert attempts==reservations==1
+                  unchanged()
+              except SarvamError as error:
+                  unchanged()
+                  print("PROBE_FAIL provider_attempts="+str(attempts)+" reservations="+str(reservations)+" category="+str(error.diagnostics.get("category","unknown")))
+                  if error.diagnostics.get("category")=="translation_validation":
+                      print("VALIDATION_ERROR="+safe_json(str(error)))
+                  print("SAFE_DIAGNOSTICS="+safe_json(error.diagnostics))
+                  if "content" in captured:print("RAW_SYNTHETIC_DOCUMENT="+safe_json(captured["content"]))
+                  raise SystemExit(1)
+              if "content" in captured:print("RAW_SYNTHETIC_DOCUMENT="+safe_json(captured["content"]))
+              print("SAFE_DIAGNOSTICS="+safe_json(captured.get("diagnostics",{})))
+              print("VALIDATED_SYNTHETIC_DOCUMENT="+safe_json(result["content"]))
+              print("PROBE_PASS provider_attempts=1 reservations=1 source_sha256="+result["source_sha256"]+" translation_sha256="+result["sha256"])
+              # Synthetic-only data, used by the next no-secret browser step.
+              assert key not in result["content"]
+              Path("/tmp/karya-mixed-probe.json").write_text(json.dumps({"source":source,"translation":result["content"],"source_sha256":result["source_sha256"],"sha256":result["sha256"]},ensure_ascii=False),encoding="utf-8")
+          PY
+      - name: Replay captured translation through actual browser PDF and HTML (zero calls)
+        run: |
+          PYTHONPATH=. python3 - <<'PY'
+          import hashlib,json,os,re,tempfile,threading
+          from pathlib import Path
+          from unittest.mock import patch
+          from playwright.sync_api import sync_playwright,expect
+          from engine import Action
+          from result_translation import validate_preview
+          from server import make_server
+          capture=json.loads(Path("/tmp/karya-mixed-probe.json").read_text("utf-8"))
+          source=capture["source"];native=capture["translation"]
+          def digest(text):return hashlib.sha256(text.encode("utf-8")).hexdigest()
+          assert validate_preview(source,"te-IN",native)==native
+          assert digest(source)==capture["source_sha256"] and digest(native)==capture["sha256"]
+          options=[Action("0","Plan","markdown",source,.9,.9,2,.1,"Review"),
+                   Action("1","Alternative","markdown",source.replace("College","Alternate"),.8,.8,3,.1,"Review")]
+          requests=[];outside=[];errors=[]
+          def forbidden(*args,**kwargs):raise AssertionError("No provider call allowed during browser replay")
+          with tempfile.TemporaryDirectory() as temp,patch.dict(os.environ,{"SARVAM_API_KEY":""}),patch("result_translation.translate",side_effect=forbidden),patch("sarvam.plan",side_effect=forbidden):
+              server=make_server(0,temp);threading.Thread(target=server.serve_forever,daemon=True).start()
+              base=f"http://127.0.0.1:{server.server_address[1]}"
+              try:
+                  run=server.store.create("Fictional presentation","prism",options,output_language="te-IN")
+                  saved=server.store.execute(run["id"],"0",True)
+                  assert saved["source_language"] is None and saved["receipt"]["sha256"]==capture["source_sha256"]
+                  with sync_playwright() as pw:
+                      browser=pw.chromium.launch(headless=True)
+                      page=browser.new_page(viewport={"width":390,"height":844},accept_downloads=True)
+                      page.on("pageerror",lambda e:errors.append(str(e)))
+                      def restrict(route):
+                          if route.request.url.startswith(base+"/"):route.continue_()
+                          else:
+                              outside.append(route.request.url);route.abort()
+                      page.route("**/*",restrict)
+                      page.add_init_script("localStorage.setItem('karya-last-run','"+saved["id"]+"')")
+                      page.route(base+"/api/status",lambda route:route.fulfill(json={"live_available":True,"translation_available":True,"limited_live":False,"voice_available":False,"transliteration_available":False,"max_options":4}))
+                      def replay(route):
+                          req=route.request.post_data_json;requests.append(req)
+                          assert req=={"run":saved["id"],"language":"te-IN","consent":True}
+                          route.fulfill(json={"kind":"translation_preview","language":"te-IN","content":native,"source_sha256":capture["source_sha256"],"sha256":capture["sha256"],"cached":False})
+                      page.route(base+"/api/result/translate",replay)
+                      page.goto(base);expect(page.locator("#outcome")).to_be_visible()
+                      article=page.locator("#receipt .final-document")
+                      expect(article).to_contain_text("College presentation")
+                      with page.expect_download() as original_pdf:
+                          page.get_by_role("button",name="Save as PDF",exact=True).click()
+                      original_bytes=Path(original_pdf.value.path()).read_bytes()
+                      page.locator('[data-result-language="te-IN"]').click()
+                      expect(article).to_have_attribute("data-translation-language","te-IN")
+                      title=re.sub(r"^#{1,6}\s+","",native.splitlines()[0])
+                      expect(article).to_contain_text(title)
+                      assert len(requests)==1
+                      page.locator(".result-language-review input").check()
+                      with page.expect_download() as html:
+                          page.get_by_role("button",name="Download formatted document",exact=True).click()
+                      html_bytes=Path(html.value.path()).read_bytes()
+                      assert html.value.suggested_filename=="karya-translated-te-IN.html" and capture["sha256"].encode() in html_bytes and capture["source_sha256"].encode() in html_bytes
+                      with page.expect_download() as pdf:
+                          page.get_by_role("button",name="Save as PDF",exact=True).click()
+                      pdf_bytes=Path(pdf.value.path()).read_bytes()
+                      assert pdf.value.suggested_filename=="karya-translated-te-IN.pdf" and pdf_bytes.startswith(b"%PDF-1.4") and pdf_bytes!=original_bytes
+                      page.locator('[data-result-language="auto"]').click()
+                      expect(article).to_contain_text("College presentation")
+                      page.locator('[data-result-language="te-IN"]').click();expect(article).to_contain_text(title)
+                      assert len(requests)==1 and not errors and not outside
+                      assert page.request.get(base+saved["receipt"]["download"]).body()==source.encode()
+                      assert server.store.get_run(saved["id"])["receipt"]==saved["receipt"]
+                      print("BROWSER_REPLAY_PASS provider_attempts=0 source_sha256="+capture["source_sha256"]+" translation_sha256="+capture["sha256"]+" html_sha256="+hashlib.sha256(html_bytes).hexdigest()+" pdf_sha256="+hashlib.sha256(pdf_bytes).hexdigest()+" pdf_bytes="+str(len(pdf_bytes)))
+                      browser.close()
+              finally:
+                  server.shutdown();server.server_close()
+          PY
