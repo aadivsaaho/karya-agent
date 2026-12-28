@@ -58,6 +58,57 @@ class TranslationTests(unittest.TestCase):
         with self.assertRaises(SarvamError):validate_preview("By 29 December and on 30 November","te-IN","30 డిసెంబర్ లోపు మరియు 29 నవంబర్ నాడు")
         with self.assertRaises(SarvamError):validate_preview("10:30 AM and 6:00 PM","te-IN","6:00 PM మరియు 10:30 AM సమయాలు")
 
+    def test_mixed_source_native_ordinal_and_attached_meridiem_preserve_facts(self):
+        # Synthetic equivalent of a reported mixed-language document, not a
+        # captured user's source or the unavailable provider response.
+        source=("# College presentation - December 27\n\n"
+                "**Context:** 3 students, 5 slides, budget ₹600, December 27 ఉదయం 10:00 AM-కు presentation.\n\n"
+                "## Agenda\n- 10:00 AM: 3 students begin.\n- 10:05 AM: Introduction.\n"
+                "- [ ] Confirm venue; unknown.\nhttps://example.org/agenda")
+        te=("# కాలేజీ ప్రెజెంటేషన్ - 27వ డిసెంబర్\n\n"
+            "**సందర్భం:** 3 మంది స్టూడెంట్స్, 5 స్లైడ్స్, బడ్జెట్ ₹600, 27వ డిసెంబర్ ఉదయం 10:00 AMకు ప్రెజెంటేషన్.\n\n"
+            "## కార్యక్రమం\n- 10:00 AM: 3 మంది విద్యార్థులు ప్రారంభిస్తారు.\n- 10:05 AM: పరిచయం.\n"
+            "- [ ] వేదికను నిర్ధారించండి; తెలియదు.\nhttps://example.org/agenda")
+        en=source.replace("ఉదయం 10:00 AM-కు presentation.", "at 10:00 AM presentation.")
+        hi=("# कॉलेज प्रस्तुति - 27 दिसंबर\n\n"
+            "**संदर्भ:** 3 छात्र, 5 स्लाइड, बजट ₹600, 27 दिसंबर सुबह 10:00 AM प्रस्तुति।\n\n"
+            "## कार्यक्रम\n- 10:00 AM: 3 छात्र शुरू करते हैं।\n- 10:05 AM: परिचय।\n"
+            "- [ ] स्थान की पुष्टि करें; अज्ञात।\nhttps://example.org/agenda")
+        for a,b,target in ((source,te,"te-IN"),(source,hi,"hi-IN"),(te,en,"en-IN"),
+                           (te,hi,"hi-IN"),(hi,te,"te-IN")):
+            with self.subTest(target=target):
+                self.assertEqual(validate_preview(a,target,b),b)
+        self.assertEqual(validate_preview(source,"te-IN",te.replace("AMకు","AMకి")),te.replace("AMకు","AMకి"))
+        # Day-first and month-first ordinals are the same date, but explicit
+        # deadline and appointment words must remain attached to the same date.
+        deadline="Submit by December 27."
+        native="డిసెంబర్ 27వ తేదీ లోపు సమర్పించండి."
+        self.assertEqual(validate_preview(deadline,"te-IN",native),native)
+        self.assertEqual(validate_preview(native,"en-IN",deadline),deadline)
+        appointment="Meet on December 27."
+        native_on="డిసెంబర్ 27వ తేదీన కలవండి."
+        self.assertEqual(validate_preview(appointment,"te-IN",native_on),native_on)
+        self.assertEqual(validate_preview(native_on,"en-IN",appointment),appointment)
+        for a,b,target in (
+            (deadline,native.replace("లోపు","నాడు"),"te-IN"),
+            (native,deadline.replace("by","on"),"en-IN"),
+            (native_on,appointment.replace("on","by"),"en-IN"),
+            (source,te.replace("27వ డిసెంబర్","28వ డిసెంబర్",1),"te-IN"),
+            (source,te.replace("27వ డిసెంబర్","27వ నవంబర్",1),"te-IN"),
+            (source,te.replace("27వ డిసెంబర్","27వ రోజు",1),"te-IN"),
+            (source,te.replace("10:00 AMకు","10:00 PMకు"),"te-IN"),
+            (source,te.replace("10:00 AMకు","10:00కు"),"te-IN"),
+            (source,te.replace("10:00 AMకు","10:00 AMకుSomething"),"te-IN"),
+            (source,te.replace("10:00 AMకు","10:01 AMకు"),"te-IN"),
+            (source,te.replace("₹600","₹601"),"te-IN"),
+            (source,te.replace("3 మంది స్టూడెంట్స్, 5 స్లైడ్స్","5 మంది స్టూడెంట్స్, 3 స్లైడ్స్"),"te-IN"),
+            (source,te.replace("## కార్యక్రమం","కార్యక్రమం"),"te-IN"),
+            (source,te.replace("తెలియదు","నిర్ధారించారు"),"te-IN"),
+            (source,te.replace("example.org","example.net"),"te-IN"),
+        ):
+            with self.subTest(target=target,b=b):
+                with self.assertRaises(SarvamError):validate_preview(a,target,b)
+
     def test_actual_native_echo_and_script_label_inflation(self):
         # Actual controlled TE->EN call, run 52235816729: model echoed
         # this source verbatim instead of translating it.
