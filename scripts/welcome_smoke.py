@@ -90,7 +90,7 @@ with tempfile.TemporaryDirectory() as r, patch.dict(os.environ,{'SARVAM_API_KEY'
     print('PASS',w,h,'five cards, swipe, same-language prefill, typed confirmation, default output payload, fixed Back',flush=True);page.close()
    # Replay actual captured specializations from a no-credit fixture, including
    # identical context lines and distinct approaches. Also check exact duplicates.
-   fixture=json.loads((Path(__file__).parent.parent/'tests/fixtures/welcome_targeted_live_dec28.json').read_text())['outputs'][2]
+   fixture=json.loads((Path(__file__).parent.parent/'tests/fixtures/welcome_targeted_live_dec28.json').read_text())['outputs']['2']
    travel_goal='Plan a one-day temple trip from Hyderabad to Yadadri for four people next Sunday at 7 AM with a budget of Rs 2,000 each. Give itinerary, estimated budget and packing checklist; live fares and timings are unverified.'
    def assert_nav_space(page):
     main=page.locator('main');nav=page.locator('#flowNav')
@@ -134,9 +134,9 @@ with tempfile.TemporaryDirectory() as r, patch.dict(os.environ,{'SARVAM_API_KEY'
       assert 'packing checklist' in original.lower()
       assert assert_nav_space(page)>0
       # Resize as with a mobile keyboard; reserved viewport strip remains accessible.
-      page.set_viewport_size({'width':w,'height':max(300,h-200)})
+      page.set_viewport_size({'width':w,'height':max(300,h-200)});page.wait_for_timeout(120)
       assert_nav_space(page)
-      page.set_viewport_size({'width':w,'height':h})
+      page.set_viewport_size({'width':w,'height':h});page.wait_for_timeout(120)
       assert_nav_space(page)
       # Real export button remains reachable above the dedicated nav row.
       pdf=page.get_by_role('button',name='Save as PDF',exact=True)
