@@ -86,6 +86,24 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(validate_preview(native,"en-IN",english),english)
         self.assertEqual(validate_preview(native,"hi-IN",hindi),hindi)
 
+    def test_explicit_uncertainty_preserved_without_claiming_general_semantics(self):
+        en="The venue is not confirmed"
+        te="వేదిక ఇంకా నిర్ధారణ కాలేదు"
+        hi="स्थान की पुष्टि नहीं हुई है"
+        for source,target,valid,flipped in (
+            (en,"te-IN",te,"వేదిక నిర్ధారించబడింది"),
+            (en,"hi-IN",hi,"स्थान की पुष्टि हुई है"),
+            (te,"en-IN",en,"The venue is confirmed"),
+            (hi,"en-IN",en,"The venue is confirmed"),
+            ("Fare unverified","te-IN","ఛార్జీ ధృవీకరించబడలేదు","ఛార్జీ ధృవీకరించబడింది"),
+            ("Fare unknown","hi-IN","किराया अज्ञात","किराया ज्ञात"),
+        ):
+            with self.subTest(source=source,target=target):
+                self.assertEqual(validate_preview(source,target,valid),valid)
+                with self.assertRaises(SarvamError):validate_preview(source,target,flipped)
+        # Not a blanket negation rule: no explicit uncertainty about this fact.
+        self.assertEqual(validate_preview("The venue is not unknown","te-IN","వేదిక తెలుసు"),"వేదిక తెలుసు")
+
     def test_public_session_verified_source_cache_and_budget(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)
