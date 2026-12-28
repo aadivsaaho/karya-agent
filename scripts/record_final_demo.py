@@ -68,11 +68,9 @@ with tempfile.TemporaryDirectory() as root:
             assert all(url.startswith(base) or url.startswith('data:') or url.startswith('blob:') for url in requests),requests
             assert not errors,errors
             video=page.video;ctx.close();original=Path(video.path());browser.close()
-            output=OUT/'browser-recording.mp4'
-            subprocess.run(['ffmpeg','-y','-i',str(original),'-an','-c:v','libx264','-pix_fmt','yuv420p','-crf','26','-preset','medium','-movflags','+faststart',str(output)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-            original.unlink()
+            output=OUT/'browser-recording.webm'
+            original.replace(output)
             metadata={'source_commit':'27a7eba879ce71c03b6ad236bb536bfa912a96eb','mode':'fixed fictional local public demo; no provider calls','timeline':timeline,'titles':titles,'previews':teasers,'source_sha256':SOURCE_SHA,'pdf_sha256':sha(OUT/'workshop-original.pdf'),'video_sha256':sha(output)}
             (OUT/'manifest.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2))
-            subprocess.run(['ffmpeg','-v','error','-i',str(output),'-f','null','-'],check=True)
             print(json.dumps(metadata,ensure_ascii=False))
     finally:server.shutdown();server.server_close();t.join()
