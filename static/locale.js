@@ -2,6 +2,19 @@
 (function(){
 'use strict';
 const rows=`
+I compared dates, amounts and anything marked unknown with the original.|అసలు డ్రాఫ్ట్‌తో తేదీలు, మొత్తాలు, తెలియని వివరాలను పోల్చాను.|मैंने मूल मसौदे से तारीखें, रकम और अज्ञात जानकारी मिलाई है।
+Compare with original saved draft|అసలు సేవ్ చేసిన డ్రాఫ్ట్‌తో పోల్చండి|मूल सहेजे मसौदे से तुलना करें
+Another step is in progress. Your draft is unchanged.|మరో పని జరుగుతోంది. మీ డ్రాఫ్ట్ మారలేదు.|एक और काम जारी है। आपका मसौदा नहीं बदला।
+
+I checked the translated details and dates.|అనువదించిన వివరాలు, తేదీలు చెక్ చేశాను.|मैंने अनुवादित विवरण और तारीखें जांच ली हैं।
+New languages send this saved draft to Sarvam using shared credits. The original stays saved.|మరో భాష ఎంచుకుంటే సేవ్ చేసిన డ్రాఫ్ట్ మాత్రమే Sarvamకు వెళ్తుంది. షేర్డ్ క్రెడిట్స్ వాడుతుంది. అసలు ఫైలు మారదు.|दूसरी भाषा चुनने पर केवल सहेजा हुआ मसौदा Sarvam को जाएगा। साझा क्रेडिट इस्तेमाल होंगे। मूल फ़ाइल नहीं बदलेगी।
+Live translation unavailable. Your original saved draft remains available.|లైవ్ అనువాదం అందుబాటులో లేదు. అసలు డ్రాఫ్ట్ ఇంకా అందుబాటులో ఉంది.|लाइव अनुवाद उपलब्ध नहीं है। मूल मसौदा उपलब्ध है।
+Original saved draft.|అసలు సేవ్ చేసిన డ్రాఫ్ట్.|मूल सहेजा हुआ मसौदा।
+Original saved draft|అసలు సేవ్ చేసిన డ్రాఫ్ట్|मूल सहेजा हुआ मसौदा
+Preparing a separate translated draft…|విడిగా అనువాద డ్రాఫ్ట్ సిద్ధం చేస్తున్నాం…|अलग अनुवादित मसौदा तैयार हो रहा है…
+Review the translated details before using or downloading this draft.|ఈ డ్రాఫ్ట్ వాడే ముందు అనువదించిన వివరాలను చెక్ చేయండి.|मसौदा इस्तेमाल या डाउनलोड करने से पहले अनुवादित विवरण जांच लें।
+Translation unavailable or unverified. Your previous draft remains unchanged.|అనువాదం అందుబాటులో లేదు లేదా నిర్ధారించబడలేదు. మీ ముందు డ్రాఫ్ట్ మారలేదు.|अनुवाद उपलब्ध नहीं है या सत्यापित नहीं हुआ। पिछला मसौदा अपरिवर्तित है।
+
 Language|భాష|भाषा
 Your progress|మీ పురోగతి|आपकी प्रगति
 Execution stages|పని దశలు|काम के चरण
@@ -23,6 +36,15 @@ Choose|ఎంచుకోండి|चुनें
 Review|సమీక్షించండి|जाँचें
 Get result|ఫలితం పొందండి|नतीजा पाएं
 ← Back|← వెనక్కి|← वापस
+Edit task|పని మార్చండి|काम बदलें
+Task navigation|పని నావిగేషన్|काम नेविगेशन
+Review your task|మీ పనిని సమీక్షించండి|अपना काम जांचें
+Check your details, dates, times and requirements before continuing.|కొనసాగించే ముందు వివరాలు, తేదీలు, సమయాలు మరియు అవసరాలను తనిఖీ చేయండి.|आगे बढ़ने से पहले विवरण, तारीखें, समय और ज़रूरतें जांचें।
+Review and confirm your typed task before continuing.|కొనసాగించే ముందు మీ పనిని సమీక్షించి నిర్ధారించండి.|आगे बढ़ने से पहले अपना लिखा काम जांच कर पुष्टि करें।
+View saved result|సేవ్ చేసిన ఫలితాన్ని చూడండి|सहेजा गया नतीजा देखें
+Shared voice budget is used up. You can still type your task.|పంచుకున్న వాయిస్ బడ్జెట్ అయిపోయింది. మీరు ఇంకా మీ పనిని టైప్ చేయవచ్చు.|साझा वॉइस बजट खत्म है। आप अपना काम लिख सकते हैं।
+Shared live budget is used up. Try a free workshop example (not AI).|పంచుకున్న లైవ్ బడ్జెట్ అయిపోయింది. ఉచిత వర్క్‌షాప్ ఉదాహరణను ప్రయత్నించండి (AI కాదు).|साझा लाइव बजट खत्म है। मुफ़्त वर्कशॉप उदाहरण आज़माएं (AI नहीं)।
+Use free workshop example|ఉచిత వర్క్‌షాప్ ఉదాహరణ వాడండి|मुफ़्त वर्कशॉप उदाहरण इस्तेमाल करें
 ← Edit task|← పని మార్చండి|← काम बदलें
 Advanced view|మరిన్ని ఎంపికలు|अधिक विकल्प
 01 / INTENT|01 / మీ పని|01 / आपका काम

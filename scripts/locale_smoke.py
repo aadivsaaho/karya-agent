@@ -22,17 +22,17 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     sample=page.locator('#exampleCard span').inner_text()
                     page.locator('#exampleCard').click()
                     expect(page.locator('#goal')).to_have_value(sample)
-                    expect(page.locator('[data-output-lang]')).to_have_count(4)
+                    expect(page.locator('#intent .output-language')).to_be_hidden()
                     expect(page.locator('[data-output-lang=auto]')).to_have_attribute('aria-pressed','true')
                     assert len(sample)>70
                     expect(page.locator('#typeTask')).to_have_text(needle)
                     expect(page.locator('#typeTask')).not_to_have_text('Type your task')
                     expect(page.locator('#backToWelcome')).to_be_visible()
-                    box=page.locator('#backToWelcome').bounding_box()
+                    box=page.locator('#flowNav').bounding_box()
                     assert box['x']+box['width']>width-32 and box['y']+box['height']>height-32
                     page.evaluate('window.scrollTo(0,document.documentElement.scrollHeight)')
                     page.wait_for_timeout(100)
-                    assert page.locator('#backToWelcome').bounding_box()==box
+                    assert page.locator('#flowNav').bounding_box()==box
                     page.evaluate('window.scrollTo(0,0)')
                     expect(page.locator('#backToWelcome')).to_have_text(needle)
                     page.locator('#goal').fill('Preserve this task on return')
@@ -74,7 +74,7 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     goal='Create a polite email to my teacher asking for an extension. No reason confirmed.'
                     page.locator('#goal').fill(goal)
                     expect(page.locator('#smartContext')).to_be_hidden()
-                    page.locator('#plan').click()
+                    page.locator('#typedConfirmed').check();page.locator('#plan').click()
                     expect(page.locator('#strategy')).to_be_visible();expect(page.locator('#strategy h2')).to_have_text(needle)
                     expect(page.locator('.route-label').first).not_to_contain_text('RECOMMENDED DRAFT')
                     page.locator('#cards .is-recommended').click()
@@ -111,7 +111,7 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                 with patch('server.demo_candidates',return_value=validate_candidates({'candidates':[row1,row2]})):
                     page=browser.new_page(viewport={'width':width,'height':height},accept_downloads=True)
                     errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-                    page.goto(base);page.locator('.hero-cta').click();page.locator('#goal').fill(fixture['goal']);page.locator('#plan').click()
+                    page.goto(base);page.locator('.hero-cta').click();page.locator('#goal').fill(fixture['goal']);page.locator('#typedConfirmed').check();page.locator('#plan').click()
                     page.locator('#cards .is-recommended').click()
                     expect(page.locator('#preview table')).to_be_visible()
                     expect(page.locator('#preview table thead th')).to_have_count(3)

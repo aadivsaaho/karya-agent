@@ -69,6 +69,6 @@ async function create(article,title){
  }
  finish();return pdfBlob(images);
 }
-async function download(article,title){const blob=await create(article,title),url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='karya-draft.pdf';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}
+async function download(article,title,filename='karya-draft.pdf'){const blob=await create(article,title),url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}
 window.KaryaPdf={create,download};
 })();
