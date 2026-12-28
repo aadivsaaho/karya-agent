@@ -262,3 +262,5 @@ body:not(.expert) #backToTask,body:not(.expert) #backToOptions{display:none!impo
 #receipt .success .result-language-note,#receipt .success .result-language-status{display:block;font-size:11px;line-height:1.4;overflow-wrap:anywhere;margin:4px 0}
 .translated-provenance{font-size:11px;font-weight:600;color:#6d552d;border-bottom:1px solid #bdaa81;padding-bottom:4px;}
 @media print{.result-language-inline{display:none!important}}
+
+.original-translation-compare{margin:6px 0;padding:4px 0;font-size:12px}.original-translation-compare summary{cursor:pointer;font-weight:600}.original-translation-reference{max-height:240px;overflow:auto;font-size:13px;line-height:1.5;padding:10px;margin-top:7px}
