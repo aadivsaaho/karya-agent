@@ -1,0 +1,107 @@
+name: Exact release post-cutoff mobile proof (no credits)
+on:
+  push:
+    branches: [validate-cutoff-mobile-27a7eba]
+    paths: ['.github/workflows/cutoff-mobile-once-27a7eba.yml']
+permissions:
+  contents: read
+jobs:
+  cutoff-mobile:
+    if: github.ref == 'refs/heads/validate-cutoff-mobile-27a7eba' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare no-credit browser
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-core
+      - name: Verify post-cutoff mobile Workshop and actual PDF
+        env:
+          SARVAM_API_KEY: ""
+        run: |
+          PYTHONPATH=. python3 - <<'PY'
+          import hashlib,io,json,sqlite3,tempfile
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          from unittest.mock import patch
+          from playwright.sync_api import sync_playwright,expect
+          from limited_live import make_wsgi,END
+          from engine import english_workshop_candidates
+          ORIGIN="https://cutoff-proof.pythonanywhere.com"
+          EXPECTED="066e2c7db4e783a6414fa4fb4cae50181e6c7386d25eb06bf9b578ed0765b0b1"
+          with tempfile.TemporaryDirectory() as folder:
+              root=Path(folder)
+              key=root/"key";key.write_text("synthetic-not-a-real-api-key");key.chmod(0o600)
+              quota=root/"quota.sqlite"
+              app=make_wsgi(ORIGIN,quota,key,root/"sessions",clock=lambda:END+1)
+              posts=[];statuses=[];external=[];errors=[]
+              def intercept(route):
+                  req=route.request
+                  url=urlsplit(req.url)
+                  if url.scheme+"://"+url.netloc!=ORIGIN:
+                      external.append(url.netloc);route.abort();return
+                  headers=req.all_headers()
+                  data=req.post_data_buffer or b""
+                  env={"PATH_INFO":url.path or "/","QUERY_STRING":url.query,
+                       "REQUEST_METHOD":req.method,"HTTP_HOST":url.netloc,
+                       "CONTENT_LENGTH":str(len(data)),"wsgi.input":io.BytesIO(data)}
+                  for name,value in headers.items():
+                      norm=name.upper().replace("-","_")
+                      if norm=="CONTENT_TYPE":env[norm]=value
+                      elif norm not in ("HOST","CONTENT_LENGTH"):env["HTTP_"+norm]=value
+                  if req.method=="POST":posts.append(url.path)
+                  response=[]
+                  body=b"".join(app(env,lambda status,head:response.extend([int(status.split()[0]),dict(head)])))
+                  if url.path=="/api/status":statuses.append(json.loads(body))
+                  route.fulfill(status=response[0],headers=response[1],body=body)
+              deny=AssertionError("provider invocation forbidden in cutoff QA")
+              with patch("sarvam.plan",side_effect=deny) as planner,patch("sarvam.critique",side_effect=deny) as prism,patch("result_translation.translate",side_effect=deny) as translation,patch("voice.transcribe",side_effect=deny) as voice,patch("voice.speak",side_effect=deny) as speech:
+                  with sync_playwright() as pw:
+                      browser=pw.chromium.launch(headless=True)
+                      page=browser.new_page(viewport={"width":390,"height":844},accept_downloads=True)
+                      page.on("pageerror",lambda error:errors.append(str(error)))
+                      page.route("**/*",intercept)
+                      page.goto(ORIGIN+"/?advanced=1")
+                      expect(page.locator(".public-notice")).to_contain_text("NO API CREDITS")
+                      expect(page.locator("#mode option[value=live]")).to_have_attribute("disabled","")
+                      expect(page.locator("#mode option[value=prism]")).to_have_attribute("disabled","")
+                      expect(page.locator("#mode")).to_have_value("demo")
+                      assert statuses and statuses[-1]["live_available"] is False
+                      assert statuses[-1]["voice_available"] is False
+                      page.locator("#sampleTe").click()
+                      page.locator("#typedConfirmed").check()
+                      page.locator("#plan").click()
+                      expect(page.locator("#modeBadge")).to_have_text("LOCAL DEMO")
+                      page.locator("#cards .is-recommended").click()
+                      expect(page.locator("#approval")).to_be_visible()
+                      page.locator("#execute").click()
+                      expect(page.locator("#outcome")).to_be_visible()
+                      expect(page.locator("#receipt")).to_contain_text(EXPECTED)
+                      expect(page.locator("#receipt")).to_contain_text("331 bytes")
+                      expect(page.locator("#receipt .final-document")).to_contain_text("Total: 45 minutes")
+                      expect(page.locator("#receipt .final-document")).to_contain_text("Venue: not confirmed")
+                      expect(page.locator('[data-result-language="te-IN"]')).to_be_disabled()
+                      with page.expect_download() as artifact:
+                          page.locator("#receipt a").first.click()
+                      raw=Path(artifact.value.path()).read_bytes()
+                      assert raw==english_workshop_candidates()[0].content.encode()
+                      assert len(raw)==331 and hashlib.sha256(raw).hexdigest()==EXPECTED
+                      with page.expect_download() as pdf:
+                          page.get_by_role("button",name="Save as PDF",exact=True).click()
+                      pdf_bytes=Path(pdf.value.path()).read_bytes()
+                      assert pdf_bytes.startswith(b"%PDF-1.4")
+                      assert b"/MediaBox [0 0 595.28 841.89]" in pdf_bytes
+                      assert pdf.value.suggested_filename=="karya-draft.pdf"
+                      assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                      browser.close()
+                  assert not errors,errors
+                  assert not external,external
+                  assert posts==["/api/plan","/api/execute"],posts
+                  for mock in (planner,prism,translation,voice,speech):mock.assert_not_called()
+                  with sqlite3.connect(quota) as con:assert con.execute("SELECT count(*) FROM reservations").fetchone()[0]==0
+                  print("CUTOFF_MOBILE_PASS", "injected-END+1", "390x844", "local-demo", "331-byte-source", EXPECTED, "A4-PDF",len(pdf_bytes),hashlib.sha256(pdf_bytes).hexdigest(),"provider-attempts=0",flush=True)
+          PY
