@@ -20,7 +20,7 @@ _MEMBERS=r"(?:students?|team\s+members?|विद्यार्थी|विद
 _OUTLINE=r"(?:slide[- ]by[- ]slide|(?:slide\s+)?outline|slide\s+plan|అవుట్[‌-]?లైన్|రూపు?రేఖలు|రూపురేఖ|रूपरेखा|स्लाइड\s+योजना)"
 _ROLES=r"(?:team\s+roles?|student\s+roles?|member\s+roles?|role\s+assignments?|team\s+assignments?|team\s+duties|బృంద\s+(?:పాత్రలు|బాధ్యతలు)|విద్యార్థుల\s+బాధ్యతలు|టీమ్\s+రోల్స్|टीम\s+(?:की\s+)?भूमिक(?:ाएँ|ााएं|ाएँ|ाएं|ा)|(?:छात्रों|सदस्यों)\s+की\s+भूमिक(?:ाएँ|ााएं|ाएँ|ाएं|ा)|भूमिका\s+विभाजन)"
 _CHECK=r"(?:check[ -]?list|చెక్[‌-]?లిస్ట్|తనిఖీ\s+జాబితా|जाँच\s+सूची|जांच\s+सूची|चेकलिस्ट)"
-_STUDENT=r"(?:\bstudent(?:s)?\b|\bcollege\b|\bcollege\s+project\b|\bBSc\b|\bclass\b|విద్యార్థి|కాలేజీ|కళాశాల|छात्र|विद्यार्थी|कॉलेज)"
+_STUDENT=r"(?:\bstudent(?:s)?\b|\bcollege\b|\bcollege\s+project\b|\bBSc\b|\bclass\b|విద్యార్థి|విద్యార్థు|కాలేజీ|కళాశాల|छात्र|विद्यार्थी|कॉलेज)"
 _PRESENTATION=r"(?:presentation|present\b|project|ప్రెజెంటేషన్|ప్రదర్శన|ప్రాజెక్ట్|प्रस्तुति|प्रोजेक्ट)"
 _DURATION=r"(?:duration|presentation\s+length|కాలవ్యవధి|వ్యవధి|अवधि|समयावधि)"
 _TIME_UNIT=r"(?:minutes?|mins?|hours?|నిమిషాలు|నిమిషాల|గంటలు|గంటల|मिनट|घंटे|घंटों)"
@@ -39,6 +39,11 @@ def student_presentation_contract(goal):
     s=_normal(goal)
     if not all(re.search(p,s,re.I) for p in (_STUDENT,_PRESENTATION,_OUTLINE,_ROLES,_CHECK)) or re.search(_NEGATE,s,re.I):
         return None
+    # Range, alternative or approximate counts are not exact constraints.
+    qualifier=r"(?:at\s+least|at\s+most|up\s+to|around|approx(?:imately)?|about|minimum|maximum|more\s+than|fewer\s+than|not|కనీసం|సుమారు|कम\s+से\s+कम|लगभग|अधिकतम)"
+    for noun in (_SLIDES,_MEMBERS):
+        if re.search(qualifier+r"\s+"+_N+r"\s+"+noun,s,re.I) or re.search(_N+r"\s*(?:or|to|/|–|-|లేదా|నుంచి|या|से)\s*"+_N+r"\s+"+noun,s,re.I):
+            return None
     slides=_counts(s,_SLIDES)
     members=_counts(s,_MEMBERS)
     members.update(_count(x) for x in re.findall(r"\bteam\s+of\s+("+_N+r")(?!\w)",s,re.I))
