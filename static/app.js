@@ -672,7 +672,7 @@ refreshTypedReview();
  };
  let confirmedWords=null,aiTurns=0,aiAnswer=null,aiToken=null,aiLanguage=null,detailField=null,detailGoal=null;
  const handsfreeButton=$('#guideHandsFree'),handsfreeState=$('#guideHandsFreeState'),workButton=$('#guideWork'),workPrompt=$('#guideWorkPrompt');
- const maxTurns=hf=>hf?.work?10:5;
+ const maxTurns=hf=>hf?.work?10+Math.min(2,hf.fixedHelpTurns||0):5;
  const workPhrases={
   task:{second:['use these words as my task','ఈ మాటలను నా పనిగా వాడండి','इन शब्दों को मेरा काम बनाएं','ee maatalanu naa paniga vaadandi','in shabdon ko mera kaam banaye']},
   question:{second:['ask this question','ఈ ప్రశ్న అడగండి','यह सवाल पूछें','ee prashna adagandi','ye sawal pooche']},
@@ -705,7 +705,7 @@ refreshTypedReview();
  function workRunLock(){return run?run.id+'|'+run.head+'|'+(selected||''):null}
  function extractWorkQuestion(value){const m=value.trim().match(/^(?:ask\s+karya|కార్యను అడగండి|కార్యను అడుగు|कार्य से पूछें|कार्य से पूछो|karya ni adugandi|karya ni adugu|karya se pooche|karya se pucho)(?:\s*:\s*|\s+)(.{3,450})$/iu);if(m)return m[1].trim();
   // Explicit product-capability question framing only, never arbitrary tasks.
-  return /^(?:(?:what|how|why|can|does|is|will|which)\b.{0,80}\bkarya\b|కార్య(?:లో|తో|కు)?\s+.{0,120}(?:ఏం|ఏమి|ఏవి|ఏది|ఎలా|కుదురుతుందా)|कार्य(?: में| से)?\s+.{0,120}(?:क्या|कैसे|कौन)|karya\b.{0,100}(?:enti|ela|em|kya|kaise))/iu.test(value.trim())?value.trim():null
+  return /^(?:(?:what|how|why|can|does|is|will|which)\b.{0,80}\bkarya\b|కార్య(?:లో|తో|కు)?\s+.{0,120}(?:ఏం|ఏమి|ఏవి|ఏది|ఏ\s|ఎలా|కుదురుతుందా|ఉన్నాయా|ఉన్నాయి)|कार्य(?: में| से)?\s+.{0,120}(?:क्या|कैसे|कौन)|karya\b.{0,100}(?:enti|ela|em|kya|kaise))/iu.test(value.trim())?value.trim():null
  }
  function eligibleWorkIntent(value,hf){
   if(hf.intake){const q=extractWorkQuestion(value);return knownFaq(value)||(q&&knownFaq(normalize(q)))?'question':q?'dynamicQuestion':'task'}
@@ -827,11 +827,11 @@ refreshTypedReview();
    rec.onstop=async()=>{if(t===epoch)releaseVad();if(capture===turn)capture=null;acquired.getTracks().forEach(track=>track.stop());if(stream===acquired)stream=null;if(t===epoch){clearTimeout(timer);timer=null}if(!on||t!==epoch||!turn.send||(hf&&(!foreground()||handsfree!==hf))){if(on&&t===epoch){if(hf)pauseHandsfree('No clear speech detected. Nothing was sent.');else {note('Recording limit reached. Record again or type.');refresh()}}return}
     const blob=new Blob(chunks,{type:rec.mimeType||mime});if(!blob.size||blob.size>400000){if(hf)pauseHandsfree();else{note('Recording empty or too large. Try a shorter clip.');refresh()}return}
     pending=true;note('Transcribing with Saaras v4…');refresh();try{const ready=limitedLive?await canonicalShortWav(blob):blob,encoded=asBase64(await ready.arrayBuffer());if(!on||t!==epoch||(hf&&(!foreground()||handsfree!==hf)))return;const d=await post('/api/voice/transcribe',{audio:encoded,mime:ready.type,language:'unknown',keyterms:[],consent:true,...(hf?.work&&hf.intake&&phase==='ask'?{guide_readback:true}:{})});if(!on||t!==epoch||(hf&&(!foreground()||handsfree!==hf)))return;if(typeof d.transcript!=='string'||!d.transcript.trim())throw new Error('Empty transcript');
-     if(hf){pending=false;if(hf.work){if(phase==='confirm'){await finishWorkConfirmation(d.transcript);return}heard=d;words.value=d.transcript.slice(0,500);hf.first=words.value;hf.heard=d;hf.intent=eligibleWorkIntent(normalize(hf.first),hf);hf.lock=workSnapshot();note('Saaras v4 · Check these words before using them.');refresh();
+     if(hf){pending=false;if(hf.work){if(phase==='confirm'){await finishWorkConfirmation(d.transcript);return}heard=d;words.value=d.transcript.slice(0,500);hf.first=words.value;hf.heard=d;hf.lastFaq=false;hf.intent=eligibleWorkIntent(normalize(hf.first),hf);hf.lock=workSnapshot();note('Saaras v4 · Check these words before using them.');refresh();
        if(!hf.intent){pauseHandsfree('Voice work paused. Check the screen and continue manually.');return}
        // A clearly recognized fixed product question is read-only help. In
        // normal one-button mode answer it directly, never treat it as a task.
-       if(floating&&hf.intake&&hf.intent==='question'){const q=extractWorkQuestion(hf.first),answer=knownFaq(normalize(hf.first))||(q&&knownFaq(normalize(q)));if(answer){hf.intent=null;hf.lastFaq=true;displayAnswer(answer);note('Guide answer ready. No actions taken.');playFixedAnswer(true);return}}
+       if(floating&&hf.intake&&hf.intent==='question'){const q=extractWorkQuestion(hf.first),answer=knownFaq(normalize(hf.first))||(q&&knownFaq(normalize(q)));if(answer){hf.intent=null;hf.fixedHelpTurns=(hf.fixedHelpTurns||0)+1;if(hf.fixedHelpTurns>2){pauseHandsfree('Voice guide limit reached. Check the displayed words and use the on-screen controls.');return}hf.lastFaq=true;displayAnswer(answer);note('Guide answer ready. No actions taken.');playFixedAnswer(true);return}}
        if(hf.intake){if(!d.guide_readback_token||typeof d.guide_readback_message!=='string'||!d.guide_readback_message.startsWith(hf.first+' ')||d.transcript!==hf.first){pauseHandsfree('Read-back is unavailable for this task. Check the text and continue manually.');return}hf.readbackMessage=d.guide_readback_message;await playWorkAudio(hf,'task',{token:d.guide_readback_token,language:d.reply_language,consent:true});return}
        queueHandsfree('confirm');return}
      if(phase==='confirm'){finishHandsfreeConfirmation(d.transcript);return}heard=d;words.value=d.transcript.slice(0,500);hf.first=words.value;hf.heard=d;note('Saaras v4 · Check these words before using them.');refresh();queueHandsfree('confirm');return}
