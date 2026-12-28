@@ -5,7 +5,8 @@ from unittest.mock import patch
 from pathlib import Path
 from sarvam import (
     _WELCOME_GOALS, _WELCOME_GUIDANCE, welcome_example_kind, travel_example_issues,
-    parse_with_format_contract, travel_example_pair_distinct, SarvamError, plan, PLAN_FORMAT,
+    parse_with_format_contract, travel_example_pair_distinct, welcome_procurement_issues,
+    plan_shape_issues, SarvamError, plan, PLAN_FORMAT,
 )
 
 TRAVEL = """One-day Hyderabad to Yadadri trip for 4 people next Sunday. Leave 7 AM. INR 2,000 each; INR 8,000 total maximum.
@@ -108,3 +109,60 @@ class WelcomeQuality(unittest.TestCase):
             parse_with_format_contract(response(a,b),CONTRACT)
         b=b.replace("INR 3000.","INR 4000.").replace("INR 2500.","INR 2000.")
         self.assertEqual(len(parse_with_format_contract(response(a,b),CONTRACT)),2)
+
+    def test_second_live_round_travel_chronological_same_day_return(self):
+        fixture=json.loads((Path(__file__).parent/"fixtures/welcome_five_live_dec28.json").read_text())
+        a,b=[row["content"] for row in fixture["outputs"]["2"]]
+        self.assertEqual(travel_example_issues(a),[])
+        self.assertEqual(travel_example_issues(b),[])
+        self.assertEqual(len(parse_with_format_contract(response(a,b),CONTRACT)),2)
+        self.assertEqual(travel_example_issues(b.replace("7 PM: Reach Hyderabad","19:00: Reach Hyderabad")),[])
+        for bad in (
+            b.replace("7 PM: Reach Hyderabad","6 AM: Reach Hyderabad"),
+            b.replace("7 PM: Reach Hyderabad","7 PM: Reach Hyderabad the next day"),
+            b.replace("7 PM: Reach Hyderabad","7 PM: Begin return journey to Hyderabad"),
+            b.replace("7 PM: Reach Hyderabad","9 AM: Reach Hyderabad"),
+            b.replace("3:30 PM: Begin return journey to Hyderabad","3:30 PM: Visit temple again"),
+        ):
+            self.assertIn("itinerary",travel_example_issues(bad))
+
+    def test_observed_interview_overlength_and_new_compact_prompt(self):
+        fixture=json.loads((Path(__file__).parent/"fixtures/welcome_five_live_dec28.json").read_text())
+        a,b=[row["content"] for row in fixture["outputs"]["1"]]
+        self.assertGreater(len(a),2400)
+        raw=json.loads(response(a,b)["choices"][0]["message"]["content"])
+        self.assertIn({"path":"candidates[0].content","code":"text_too_long"},plan_shape_issues(raw))
+        with patch("sarvam.structured_request") as req:
+            plan(_WELCOME_GOALS[0][1],"dummy",output_language="en-IN")
+            prompt=req.call_args.args[2]
+            for term in ("UNDER 2000 CHARACTERS","exactly ten short realistic numbered questions","minutes summing to 60","portfolio storytelling","4–6 examples"):
+                self.assertIn(term,prompt)
+
+    def test_observed_procurement_date_and_column_failures(self):
+        fixture=json.loads((Path(__file__).parent/"fixtures/welcome_five_live_dec28.json").read_text())
+        a,b=[row["content"] for row in fixture["outputs"]["3"]]
+        self.assertTrue(welcome_procurement_issues(a))
+        self.assertTrue(welcome_procurement_issues(b))
+        self.assertTrue(welcome_procurement_issues("Confirm delivery schedule relative to 29 December"))
+        self.assertTrue(welcome_procurement_issues("First action: Call both suppliers today"))
+        self.assertFalse(welcome_procurement_issues("Decision by 29 December; delivery date unknown. Ask suppliers separately."))
+        with patch("sarvam.structured_request") as req:
+            plan(_WELCOME_GOALS[0][3],"dummy",output_language="en-IN")
+            prompt=req.call_args.args[2]
+            self.assertIn("NOT a delivery deadline",prompt)
+            self.assertIn("Supplier A and Supplier B",prompt)
+            parser=req.call_args.args[4]
+            with self.assertRaises(SarvamError):
+                parser(response(a,b))
+            a=a.replace("Confirm ability to meet 29 December target date","Record quote by 29 December; ask delivery separately")
+            b=b.replace("Route 1: Local supplier","Supplier A").replace("Route 2: Online / catalog supplier","Supplier B").replace("Confirm delivery schedule relative to 29 December","Ask for the unknown delivery schedule separately").replace("First action: Call both suppliers today","First action: Find one actual supplier contact").replace("Decide and place order before decision deadline","Compare quotes by 29 December")
+            self.assertFalse(welcome_procurement_issues(a))
+            self.assertFalse(welcome_procurement_issues(b))
+            self.assertEqual(len(parser(response(a,b))),2)
+
+    def test_student_and_research_guidance_is_distinct_and_relevant(self):
+        for idx,markers in ((0,("biography-to-mathematics","mathematical-contribution-first")),(4,("engineering/system-design","local-environment","do not invent citations, budget, venue or class-year requirements"))):
+            with patch("sarvam.structured_request") as req:
+                plan(_WELCOME_GOALS[0][idx],"dummy",output_language="en-IN")
+                prompt=req.call_args.args[2]
+                for marker in markers:self.assertIn(marker,prompt)
