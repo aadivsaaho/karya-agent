@@ -17,8 +17,11 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
             browser=pw.chromium.launch(headless=True,executable_path=os.getenv('KARYA_BROWSER_EXECUTABLE') or None)
             for w,h in [(390,844),(1366,900)]:
                 page=browser.new_page(viewport={'width':w,'height':h},accept_downloads=True)
-                errors=[];requests=[];source={};page.on('pageerror',lambda e:errors.append(str(e)))
+                errors=[];requests=[];plans=[];pending_translations=[];source={};page.on('pageerror',lambda e:errors.append(str(e)))
                 page.route(base+'/api/status',lambda route:route.fulfill(json={'live_available':True,'voice_available':False,'transliteration_available':False,'translation_available':True,'public_demo':False,'limited_live':False,'max_options':4}))
+                def plan_request(route):
+                    plans.append(route.request.post_data_json);route.continue_()
+                page.route(base+'/api/plan',plan_request)
                 def translated(route):
                     req=route.request.post_data_json;requests.append(req)
                     assert req['run']==source['id'] and req['consent'] is True and set(req)=={'run','language','consent'}
@@ -26,7 +29,9 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                         route.fulfill(status=429,json={'error':'Synthetic budget exhausted'})
                     else:
                         content=TE if req['language']=='te-IN' else 'Unverified wrong-hash fixture'
-                        route.fulfill(json={'content':content,'kind':'translation_preview','language':req['language'],'source_sha256':source['receipt']['sha256'],'sha256':digest(content) if req['language']=='te-IN' else '0'*64,'cached':False})
+                        payload={'content':content,'kind':'translation_preview','language':req['language'],'source_sha256':source['receipt']['sha256'],'sha256':digest(content) if req['language']=='te-IN' else '0'*64,'cached':False}
+                        if req['language']=='te-IN' and w==1366:pending_translations.append((route,payload))
+                        else:route.fulfill(json=payload)
                 page.route(base+'/api/result/translate',translated)
                 page.goto(base);page.locator('.hero-cta').click();page.locator('#goal').fill(GOAL)
                 page.locator('#typedConfirmed').check();page.locator('#plan').click()
@@ -40,7 +45,16 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 expect(page.locator('.result-language-inline input[type=radio]')).to_have_count(4)
                 expect(page.locator('#receipt .success button')).to_have_count(4)
                 expect(page.locator('#receipt .technical-receipt')).to_be_attached()
-                page.locator('[data-result-language="te-IN"]').click()
+                if w==1366:
+                    with page.expect_request(lambda r:r.url.endswith('/api/result/translate')):
+                        page.locator('[data-result-language="te-IN"]').click()
+                    expect(page.locator('.result-language-status')).to_contain_text('Preparing a separate translated draft')
+                    page.locator('#expertView').evaluate("el=>{el.checked=true;el.dispatchEvent(new Event('change'))}")
+                    page.locator('#plan').click();page.wait_for_timeout(100)
+                    assert len(plans)==1 and len(pending_translations)==1,'Overlapping planning or missing translation'
+                    page.locator('#expertView').evaluate("el=>{el.checked=false;el.dispatchEvent(new Event('change'))}")
+                    route,payload=pending_translations.pop();route.fulfill(json=payload)
+                else:page.locator('[data-result-language="te-IN"]').click()
                 expect(article).to_contain_text('కార్యశాల ప్రణాళిక')
                 expect(article).to_have_attribute('data-translation-language','te-IN')
                 expect(page.locator('[data-result-language="te-IN"]')).to_be_checked()
