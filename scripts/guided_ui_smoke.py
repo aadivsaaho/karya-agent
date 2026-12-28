@@ -102,7 +102,11 @@ with tempfile.TemporaryDirectory() as root:
                         expect(page.locator('#voiceReview > strong')).to_have_text(page.evaluate("KaryaLocale.translated('Review what you said')"))
                         expect(page.locator('#voiceReviewWarning')).to_be_hidden();expect(page.locator('#voiceReviewInfo')).to_be_hidden();expect(page.locator('#voiceReview .review-short')).to_be_hidden()
                         summary=page.locator('#reviewDetails > summary');confirm=page.locator('#quickReview')
-                        assert summary.bounding_box()['y']+summary.bounding_box()['height']<confirm.bounding_box()['y']
+                        page.wait_for_timeout(350)
+                        geometry=summary.evaluate("""el=>{const a=el.getBoundingClientRect(),b=document.querySelector('#quickReview').getBoundingClientRect();return {bottom:a.bottom,top:b.top,ordered:!!(el.compareDocumentPosition(document.querySelector('#quickReview'))&Node.DOCUMENT_POSITION_FOLLOWING)}}""")
+                        assert geometry['ordered'] and geometry['bottom']<geometry['top'],geometry
+                        if lang=='en':
+                            page.locator('#voiceReview').scroll_into_view_if_needed();capture(page,'COMPACT_REVIEW_'+str(w))
                         expect(page.locator('#voiceConfirmed')).not_to_be_checked()
                         page.locator('#plan').click();expect(page.locator('#error')).to_be_visible();assert not plans
                         summary.click();expect(page.locator('#voiceReviewInfo')).to_be_visible()
