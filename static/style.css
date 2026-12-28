@@ -291,6 +291,6 @@ body:not(.expert) #backToTask,body:not(.expert) #backToOptions{display:none!impo
  body:not([data-view="0"])>header{flex:none}
  body:not([data-view="0"])>main{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;margin-block:0;padding-bottom:12px;overscroll-behavior-y:contain;scroll-padding-block:10px}
  body:not([data-view="0"])>main>*{flex-shrink:0}
- body:not([data-view="0"])>#flowNav{position:static;flex:none;width:min(100%,1160px);margin:0 auto;justify-content:flex-end;gap:6px;padding:6px max(12px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));border-top:1px solid #342f24;background:#080807}
+ body:not([data-view="0"])>#flowNav{position:static;flex:none;width:100%;margin:0;justify-content:flex-end;gap:6px;padding:6px max(12px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));border-top:1px solid #342f24;background:#080807}
  body:not([data-view="0"])>#flowNav button{flex:none;box-shadow:none}
 }
