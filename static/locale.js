@@ -112,6 +112,8 @@ Detected language: English.|గుర్తించిన భాష: ఇంగ�
 Detected language unavailable.|భాష గుర్తింపు సమాచారం అందుబాటులో లేదు.|भाषा की पहचान की जानकारी उपलब्ध नहीं है।
 Check the detected language in Review details, or record again.|వివరాల్లో గుర్తించిన భాషను చూడండి లేదా మళ్లీ రికార్డ్ చేయండి.|विवरण में पहचानी गई भाषा देखें या फिर से रिकॉर्ड करें।
 Check names, dates, amounts and what you need.|పేర్లు, తేదీలు, మొత్తాలు, అవసరాలు చూసుకోండి.|नाम, तारीख, रकम और ज़रूरत जाँचें।
+Original speech transcript (unchanged)|మూల మాటల టెక్స్ట్ (మార్పు లేదు)|मूल बोलकर दिया गया पाठ (अपरिवर्तित)
+Common English words were shown in Telugu letters. Check the meaning before confirming.|కొన్ని సాధారణ ఇంగ్లీషు పదాలను తెలుగు అక్షరాల్లో చూపించాం. నిర్ధారించే ముందు అర్థాన్ని చూసుకోండి.|कुछ सामान्य अंग्रेज़ी शब्द तेलुगु अक्षरों में दिखाए गए हैं। पुष्टि से पहले अर्थ जांचें।
 Confirm task|పని నిర్ధారించండి|काम की पुष्टि करें
 Confirmed ✓|నిర్ధారించారు ✓|पुष्टि हुई ✓
 Review details / wrong language?|వివరాలు / భాష తప్పిందా?|विवरण / गलत भाषा?
@@ -251,7 +253,7 @@ Your task is still here; try a shorter request.|మీ పని అలాగే
 const dictionary=new Map(rows.trim().split('\n').map(line=>{const [en,te,hi]=line.split('|');return[en,{te,hi}]}));
 let language='en',script='roman',romanizer=null;
 const memo=new WeakMap(), attributes=new WeakMap();
-const ignore='#preview,.final-document,.option-top,.option-intro:not(.preview-note),#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,#introCopy,#aboutKarya,#exampleHeading,.example-carousel,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
+const ignore='#preview,.final-document,.option-top,.option-intro:not(.preview-note),#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,[data-original-speech],#introCopy,#aboutKarya,#exampleHeading,.example-carousel,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
 // Translate only application-owned recovery templates around the literal
  // approved action. The quoted user/model content is never transliterated.
 const recoveryTemplates=[
