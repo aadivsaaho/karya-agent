@@ -264,3 +264,5 @@ body:not(.expert) #backToTask,body:not(.expert) #backToOptions{display:none!impo
 @media print{.result-language-inline{display:none!important}}
 
 .original-translation-compare{margin:6px 0;padding:4px 0;font-size:12px}.original-translation-compare summary{cursor:pointer;font-weight:600}.original-translation-reference{max-height:240px;overflow:auto;font-size:13px;line-height:1.5;padding:10px;margin-top:7px}
+
+@media(max-width:520px){.result-language-dots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 9px}.result-language-dot{min-height:30px;font-size:12px}}
