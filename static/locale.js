@@ -2,6 +2,29 @@
 (function(){
 'use strict';
 const rows=`
+Skip this clarification|ఈ స్పష్టీకరణ వదిలేయండి|यह स्पष्टीकरण छोड़ें
+Clarification skipped. Unknown details remain unknown.|స్పష్టీకరణ వదిలాం. తెలియని వివరాలు తెలియనివిగానే ఉంటాయి.|स्पष्टीकरण छोड़ा। अज्ञात जानकारी अज्ञात ही है।
+Include my reviewed task in this question|ఈ ప్రశ్నలో నేను చూసిన పనిని కలపండి|इस सवाल में मेरा जाँचा काम शामिल करें
+Ask 105B for a simple explanation|105Bతో సులభంగా వివరించండి|105B से आसान जवाब पूछें
+Optional live AI: one call per question, up to three per session. Only the question, visible previous answer and selected reviewed task are sent. No actions.|ఐచ్ఛిక లైవ్ AI: ప్రశ్నకు ఒక కాల్, సెషన్‌కు మూడు వరకు. ప్రశ్న, కనిపించే ముందు జవాబు, ఎంచుకున్న సమీక్షించిన పని మాత్రమే పంపుతుంది. ఏ చర్య లేదు.|वैकल्पिक लाइव AI: हर सवाल पर एक कॉल, सत्र में तीन तक। सिर्फ सवाल, दिखाई देने वाला पिछला जवाब और चुना जाँचा काम भेजा जाता है। कोई कार्रवाई नहीं।
+Sarvam 105B · Guide answer|Sarvam 105B · గైడ్ జవాబు|Sarvam 105B · गाइड जवाब
+Listen to guide answer · Bulbul v3|గైడ్ జవాబు వినండి · Bulbul v3|गाइड जवाब सुनें · Bulbul v3
+Add these words to my task|ఈ మాటలను నా పనికి కలపండి|इन शब्दों को मेरे काम में जोड़ें
+Guide AI limit reached. Fixed guide answers are still available.|గైడ్ AI పరిమితి చేరింది. స్థిర గైడ్ జవాబులు అందుబాటులో ఉన్నాయి.|गाइड AI सीमा पूरी हुई। तय जवाब अभी उपलब्ध हैं।
+No action taken. Nothing was saved.|ఏ చర్య చేయలేదు. ఏదీ సేవ్ కాలేదు.|कोई कार्रवाई नहीं हुई। कुछ सहेजा नहीं गया।
+Check this detail and add it to your task if correct.|ఈ వివరాన్ని చూసి సరైతే మీ పనికి కలపండి.|इस जानकारी को जाँचें और सही हो तो काम में जोड़ें।
+Preparing a bounded 105B guide answer…|పరిమిత 105B గైడ్ జవాబు సిద్ధమవుతోంది…|सीमित 105B गाइड जवाब तैयार हो रहा है…
+Answer this clarification, then confirm the words before adding them to your task.|ఈ స్పష్టీకరణకు జవాబు చెప్పి, పనికి కలిపే ముందు మాటలను చూసి నిర్ధారించండి.|इस सवाल का जवाब दें, फिर काम में जोड़ने से पहले शब्दों की पुष्टि करें।
+Guide answer ready. No actions taken.|గైడ్ జవాబు సిద్ధం. ఏ చర్య చేయలేదు.|गाइड जवाब तैयार है। कोई कार्रवाई नहीं हुई।
+Using the fixed guide scope. No live AI call made.|స్థిర గైడ్ పరిధిలో ఉంది. లైవ్ AI కాల్ చేయలేదు.|तय गाइड सीमा इस्तेमाल हुई। लाइव AI कॉल नहीं हुई।
+Live guide answer unavailable. Use the fixed guide choices or type your task.|లైవ్ గైడ్ జవాబు లేదు. స్థిర గైడ్ ఎంపికలు లేదా టైపింగ్ వాడండి.|लाइव गाइड जवाब उपलब्ध नहीं। तय गाइड विकल्प या लिखना इस्तेमाल करें।
+Task is too long. Edit the task box before continuing.|పని చాలా పెద్దది. కొనసాగించే ముందు పని బాక్స్ మార్చండి.|काम बहुत लंबा है। आगे बढ़ने से पहले काम का बॉक्स बदलें।
+Detail added. Review and confirm your task again.|వివరం కలిపాం. పని మళ్లీ చూసి నిర్ధారించండి.|जानकारी जुड़ी। काम फिर जाँचकर पुष्टि करें।
+Tap the audio player to listen.|వినడానికి ఆడియో ప్లేయర్ నొక్కండి.|सुनने के लिए ऑडियो प्लेयर दबाएं।
+Spoken reply ready. You can replay it without another API call.|వాయిస్ జవాబు సిద్ధం. కొత్త API కాల్ లేకుండా మళ్లీ వినవచ్చు.|बोला जवाब तैयार है। नई API कॉल के बिना दोबारा सुन सकते हैं।
+Spoken reply ready. Tap play if your browser blocks autoplay.|వాయిస్ జవాబు సిద్ధం. బ్రౌజర్ అడ్డుకుంటే ప్లే నొక్కండి.|बोला जवाब तैयार है। ब्राउज़र रोके तो प्ले दबाएं।
+Preparing spoken reply…|వాయిస్ జవాబు సిద్ధమవుతోంది…|बोला जवाब तैयार हो रहा है…
+
 The guide was turned off. The planning response was not shown; your task is unchanged.|గైడ్ ఆపబడింది. ప్లాన్ జవాబు చూపలేదు; మీ పని మారలేదు.|गाइड बंद हुआ। योजना का जवाब नहीं दिखाया गया; आपका काम नहीं बदला।
 In simple terms: tell KARYA one postponed digital task. Check the two draft choices, approve the one you want, save it and take one small step.|సులభంగా చెప్పాలంటే: వాయిదా పడిన ఒక డిజిటల్ పని చెప్పండి. రెండు డ్రాఫ్టులను చూసి కావాల్సినది ఆమోదించండి, సేవ్ చేసి చిన్న అడుగు వేయండి.|आसान शब्दों में: एक टाला हुआ डिजिटल काम बताएं। दो मसौदे देखें, पसंद वाला मंज़ूर करें, सहेजें और एक छोटा कदम लें।
 Explain simply|సులభంగా చెప్పండి|आसान शब्दों में समझाएं
@@ -354,7 +377,7 @@ Your task is still here; try a shorter request.|మీ పని అలాగే
 const dictionary=new Map(rows.trim().split('\n').map(line=>{const [en,te,hi]=line.split('|');return[en,{te,hi}]}));
 let language='en',script='roman',romanizer=null;
 const memo=new WeakMap(), attributes=new WeakMap();
-const ignore='#preview,.final-document,.option-top,.option-intro:not(.preview-note),#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,[data-original-speech],#introCopy,#aboutKarya,#exampleHeading,.example-carousel,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
+const ignore='[data-guide-model-answer],#preview,.final-document,.option-top,.option-intro:not(.preview-note),#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,[data-original-speech],#introCopy,#aboutKarya,#exampleHeading,.example-carousel,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
 // Translate only application-owned recovery templates around the literal
  // approved action. The quoted user/model content is never transliterated.
 const recoveryTemplates=[
