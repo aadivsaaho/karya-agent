@@ -136,7 +136,12 @@ class Store:
                 raise ValueError("Approve and save a verified result before changing its language")
             receipt=run["receipt"]
             match=re.fullmatch(r"/api/artifact/([0-9a-f]{32})/([0-3])",receipt.get("download",""))
-            if not match or match[1]!=rid:raise ValueError("Invalid verified artifact")
+            event=run["events"][-1]
+            if (not match or match[1]!=rid or event.get("kind")!="verified" or
+                event.get("meta",{}).get("action")!=match[2] or
+                event.get("meta",{}).get("sha256")!=receipt.get("sha256") or
+                event.get("meta",{}).get("size")!=receipt.get("bytes")):
+                raise ValueError("Invalid verified artifact")
             raw=self.artifact(rid,match[2])
             source=raw.decode("utf-8"); source_sha=receipt["sha256"]
             meta=run["events"][0]["meta"]
