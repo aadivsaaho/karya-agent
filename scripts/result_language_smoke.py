@@ -61,6 +61,11 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 assert len(requests)==1
                 expect(page.get_by_role('button',name='Download formatted document',exact=True)).to_be_disabled()
                 expect(page.get_by_role('button',name='Save as PDF',exact=True)).to_be_disabled()
+                page.locator('.original-translation-compare summary').click()
+                expect(page.locator('.original-translation-reference')).to_be_visible()
+                assert page.locator('.original-translation-reference').inner_text()==original
+                expect(page.locator('.original-translation-reference')).to_contain_text('not confirmed')
+                page.locator('.original-translation-compare summary').click()
                 page.locator('.result-language-review input').check()
                 with page.expect_download() as html:
                     page.get_by_role('button',name='Download formatted document',exact=True).click()
