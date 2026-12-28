@@ -80,6 +80,7 @@ function plannerError(body,status){
  if([402,429].includes(status)||[402,429].includes(upstream)||/budget reached|daily api call cap reached|insufficient credits|insufficient_quota|rate limit reached|rate_limit/i.test(msg+' '+(d.provider_code||'')))return 'The live AI limit has been reached. Your task is unchanged. You can try a free sample draft.';
  if(category==='token_cap'||d.finish_reason==='length')return 'Live AI reached its response limit before finishing the drafts. Your task is unchanged. Shorten the request before trying again.';
  if(category==='format_contract'){
+  if(d.presentation_pair_issue==='duplicate_outline_roles')return 'The presentation drafts repeat the same outline and team responsibilities. Your task is unchanged; no duplicate alternatives were saved. You can specify a different approach before another attempt.';
   if(Array.isArray(d.presentation_issues)&&d.presentation_issues.some(row=>Array.isArray(row?.issues)&&row.issues.includes('first_action_language')))return 'A presentation first action was in a different language. Your task is unchanged; no incomplete result was saved. You can specify your preferred language before another attempt.';
   if(Array.isArray(d.presentation_issues)&&d.presentation_issues.length)return 'A presentation draft did not meet the requested details. Your task is unchanged; no incomplete result was saved.';
   return 'A draft did not meet the requested format or include all required parts. Your task is unchanged; no incomplete result was saved.';
