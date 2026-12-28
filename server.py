@@ -74,7 +74,7 @@ class Store:
         return json.loads(row[0])
     def update(self,c,data):
         c.execute("UPDATE runs SET payload=? WHERE id=?",(json.dumps(data,ensure_ascii=False),data["id"]))
-    def execute(self,rid,choice,approve,fail_demo=False):
+    def execute(self,rid,choice,approve,fail_demo=False,context_acknowledged=False):
         if approve is not True: raise ValueError("Explicit approval required")
         with self.lock,self.connect() as c:
             run=self.load(c,rid)
@@ -84,8 +84,13 @@ class Store:
             option=next((o for o in run["options"] if o["id"]==choice),None)
             if not option: raise ValueError("Unknown action")
             if fail_demo and run["mode"]!="demo": raise ValueError("Failure injection is demo-only")
+            needs_context=bool(option.get("prism") and option["prism"]["needs_context"]>=0.6)
+            if needs_context and context_acknowledged is not True:
+                raise ValueError("Important details may be missing. Acknowledge saving an incomplete draft or edit the task.")
             run["attempted"].append(choice)
-            self.event(run,"approved",{"action":choice,"tool":option["tool"]})
+            approved={"action":choice,"tool":option["tool"]}
+            if needs_context:approved["context_acknowledged"]=True
+            self.event(run,"approved",approved)
             payload=option["content"].encode()
             artifact=self.path/f"{rid}-{choice}.md"
             try:
@@ -292,7 +297,7 @@ class Handler(BaseHTTPRequestHandler):
                 else: raise ValueError("Unknown mode")
                 return self.json(200,self.server.store.create(goal,mode,actions,judgments,warning,intent_source,critical_review,vars(workshop_review) if workshop_review else None,output_language,research_sources,research_topic))
             if self.path=="/api/execute":
-                return self.json(200,self.server.store.execute(string(b.get("run"),64),string(b.get("action"),8),b.get("approve"),b.get("fail_demo") is True))
+                return self.json(200,self.server.store.execute(string(b.get("run"),64),string(b.get("action"),8),b.get("approve"),b.get("fail_demo") is True,b.get("context_acknowledged")))
             self.json(404,{"error":"Not found"})
         except sarvam.SarvamError as e: self.json(502,{"error":str(e),"diagnostics":e.diagnostics})
         except (ValueError,TypeError,KeyError,OverflowError) as e: self.json(400,{"error":str(e)[:200]})

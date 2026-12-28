@@ -45,3 +45,6 @@ jobs:
 
       - name: Result language preview and original artifact integrity
         run: PYTHONPATH=. python3 scripts/result_language_smoke.py
+
+      - name: Uncertain draft acknowledgement and scoped approval
+        run: PYTHONPATH=. python3 scripts/context_approval_smoke.py
