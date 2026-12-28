@@ -54,7 +54,7 @@ class MeteredStore:
     def __getattr__(self,k):return getattr(self.store,k)
     def reserve_research(self):self.quota.reserve(self.session,"research")
     def reserve_call(self,*args):
-        models={'/api/voice/transcribe':['saaras'],'/api/voice/speak':['bulbul'],'/api/voice/transliterate':['translit'],'/api/plan':['105b','prism'],'/api/result/translate':['105b']}.get(self.route,[])
+        models={'/api/voice/transcribe':['saaras'],'/api/voice/speak':['bulbul'],'/api/voice/guide':['bulbul'],'/api/voice/transliterate':['translit'],'/api/plan':['105b','prism'],'/api/result/translate':['105b']}.get(self.route,[])
         if self.index>=len(models):raise ValueError('Unexpected provider call blocked')
         self.quota.reserve(self.session,models[self.index]);self.index+=1
 
@@ -112,7 +112,7 @@ class LimitedHandler(DemoHandler):
     def do_POST(self):
         if not self.active():return super().do_POST()
         if not self.allowed(post=True):return self.json(403,{'error':'Invalid demo origin'})
-        if self.path not in {'/api/plan','/api/execute','/api/voice/transcribe','/api/voice/speak','/api/voice/transliterate','/api/result/translate'}:return self.json(403,{'error':'Unsupported endpoint'})
+        if self.path not in {'/api/plan','/api/execute','/api/voice/transcribe','/api/voice/speak','/api/voice/guide','/api/voice/transliterate','/api/result/translate'}:return self.json(403,{'error':'Unsupported endpoint'})
         try:
             b=Handler.body(self,1400000 if self.path=='/api/voice/transcribe' else 18000)
             if self.path=='/api/voice/transcribe':strict_pcm(b)
