@@ -296,11 +296,11 @@ async function speakCurrent(result=false,guide=false){
  speechBusy=true;voiceControls();replyNote('Preparing spoken reply…');
  try{
   const d=await post('/api/voice/speak',{run:target.id,language:lang,consent:true});
-  if((guide&&window.KaryaGuide?.token()!==guideVersion)||run?.id!==target.id||run?.head!==target.head||(result?(resultSpeechLanguage||selectedReplyLanguage()):guide?({en:'en-IN',te:'te-IN',hi:'hi-IN'}[introLang.value]||'en-IN'):selectedReplyLanguage())!==lang){voiceNote('A newer result is displayed; old spoken reply discarded.');return}
+  if((guide&&window.KaryaGuide?.token()!==guideVersion)||run?.id!==target.id||run?.head!==target.head||(result?(resultSpeechLanguage||selectedReplyLanguage()):guide?({en:'en-IN',te:'te-IN',hi:'hi-IN'}[introLang.value]||'en-IN'):selectedReplyLanguage())!==lang){replyNote('A newer result is displayed; old spoken reply discarded.');return}
   clearAudio();const raw=atob(d.audio);const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));audioUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));
-  voiceAudio.src=audioUrl;show(voiceAudio);cachedReply=key;voiceNote('Spoken reply ready. You can replay it without another API call.');
-  voiceAudio.play().catch(()=>voiceNote('Spoken reply ready. Tap play if your browser blocks autoplay.'));
- }catch(e){voiceNote(e.message+' The text result remains available.')}
+  voiceAudio.src=audioUrl;show(voiceAudio);cachedReply=key;replyNote('Spoken reply ready. You can replay it without another API call.');
+  voiceAudio.play().catch(()=>{if(!guide||window.KaryaGuide?.token()===guideVersion)replyNote('Spoken reply ready. Tap play if your browser blocks autoplay.')});
+ }catch(e){if(!guide||window.KaryaGuide?.token()===guideVersion)replyNote(e.message+' The text result remains available.')}
  finally{speechBusy=false;voiceControls()}
 }
 speakReply.onclick=()=>speakCurrent(false);
@@ -529,7 +529,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
   exportButtons.forEach(b=>b.disabled=pending||!!current&&!reviewed||b.dataset.exportBusy==='true');
  }
  function display(lang,variant){
-  selected=lang;current=variant?.kind==='translation_preview'?variant:null;resultSpeechLanguage=current?lang:known;voiceControls();reviewed=false;coachDisplayedTranslation=current?{variant:current,reviewed:false}:null;coachRender();statusIsDefault=!current;delete status.dataset.error;
+  selected=lang;current=variant?.kind==='translation_preview'?variant:null;const previousSpeechLanguage=resultSpeechLanguage;resultSpeechLanguage=current?lang:known;if(previousSpeechLanguage!==resultSpeechLanguage&&voiceAudio.closest('#resultAudioSlot')){cachedReply=null;clearAudio();text($('#resultSpeechStatus'),'')}voiceControls();reviewed=false;coachDisplayedTranslation=current?{variant:current,reviewed:false}:null;coachRender();statusIsDefault=!current;delete status.dataset.error;
   renderDocument(article,current?.content??original.content);
   if(current){const p=node('p','translated-provenance',resultVariantLabels[selected][1]);article.prepend(p);article.dataset.translationLanguage=selected;text(status,'Review the translated details before using or downloading this draft.');}
   else{delete article.dataset.translationLanguage;text(status,defaultStatus());}
