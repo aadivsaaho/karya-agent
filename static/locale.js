@@ -11,7 +11,7 @@ Compare with original saved draft|అసలు సేవ్ చేసిన డ�
 Another step is in progress. Your draft is unchanged.|మరో పని జరుగుతోంది. మీ డ్రాఫ్ట్ మారలేదు.|एक और काम जारी है। आपका मसौदा नहीं बदला।
 
 I checked the translated details and dates.|అనువదించిన వివరాలు, తేదీలు చెక్ చేశాను.|मैंने अनुवादित विवरण और तारीखें जांच ली हैं।
-New languages send this saved draft to Sarvam using shared credits. The original stays saved.|మరో భాష ఎంచుకుంటే సేవ్ చేసిన డ్రాఫ్ట్ మాత్రమే Sarvamకు వెళ్తుంది. షేర్డ్ క్రెడిట్స్ వాడుతుంది. అసలు ఫైలు మారదు.|दूसरी भाषा चुनने पर केवल सहेजा हुआ मसौदा Sarvam को जाएगा। साझा क्रेडिट इस्तेमाल होंगे। मूल फ़ाइल नहीं बदलेगी।
+New languages send this saved draft to Sarvam and use live API quota. The original stays saved.|మరో భాష ఎంచుకుంటే సేవ్ చేసిన డ్రాఫ్ట్ Sarvamకు వెళ్తుంది; లైవ్ API కోటా వాడుతుంది. అసలు డ్రాఫ్ట్ మారదు.|दूसरी भाषा चुनने पर सहेजा हुआ मसौदा Sarvam को जाएगा और लाइव API कोटा इस्तेमाल होगा। मूल मसौदा नहीं बदलेगा।
 Live translation unavailable. Your original saved draft remains available.|లైవ్ అనువాదం అందుబాటులో లేదు. అసలు డ్రాఫ్ట్ ఇంకా అందుబాటులో ఉంది.|लाइव अनुवाद उपलब्ध नहीं है। मूल मसौदा उपलब्ध है।
 Original saved draft.|అసలు సేవ్ చేసిన డ్రాఫ్ట్.|मूल सहेजा हुआ मसौदा।
 Original saved draft|అసలు సేవ్ చేసిన డ్రాఫ్ట్|मूल सहेजा हुआ मसौदा
@@ -74,6 +74,13 @@ Vocabulary hints (optional)|ముఖ్య పదాలు (ఐచ్ఛిక�
 Comma-separated terms, up to 12|గరిష్ఠంగా 12 పదాలు, కామాలతో|12 तक शब्द, कॉमा से अलग
 Voice is optional; text mode remains available.|మాట్లాడడం ఐచ్ఛికం; టైప్ చేయవచ్చు.|बोलना ज़रूरी नहीं; लिख भी सकते हैं।
 Voice reply options|మాటల సమాధాన ఎంపికలు|बोले गए जवाब के विकल्प
+Speak short replies after successful planning and execution (1 API call per reply)|ప్రణాళిక, పని విజయవంతమైన తర్వాత చిన్న సమాధానాలను వినిపించండి (ప్రతి సమాధానానికి 1 API కాల్)|योजना और काम सफल होने पर छोटे जवाब सुनाएं (प्रति जवाब 1 API कॉल)
+Speak current result (1 call)|ప్రస్తుత ఫలితాన్ని వినిపించండి (1 కాల్)|मौजूदा नतीजा सुनाएं (1 कॉल)
+A voice request never approves or executes a route. Review and approve on screen.|మాటల ద్వారా చేసిన అభ్యర్థన పని మార్గాన్ని ఆమోదించదు, అమలు చేయదు. స్క్రీన్‌పై చూసి ఆమోదించండి.|बोलकर किया गया अनुरोध किसी विकल्प को मंज़ूर या लागू नहीं करता। स्क्रीन पर जांचकर मंज़ूरी दें।
+Voice availability and limits depend on this deployment.|ఈ సేవ అమరికను బట్టి వాయిస్ అందుబాటు, పరిమితులు ఉంటాయి.|इस सेवा की व्यवस्था के अनुसार वॉइस की उपलब्धता और सीमाएं होती हैं।
+Live voice is unavailable here. You can still type your task.|ఇక్కడ లైవ్ వాయిస్ అందుబాటులో లేదు. మీరు మీ పనిని టైప్ చేయవచ్చు.|यहां लाइव वॉइस उपलब्ध नहीं है। आप अपना काम लिख सकते हैं।
+Public voice calls and paid script conversion use the shared credit budget, not individual allowances.|పబ్లిక్ వాయిస్ కాల్స్, చెల్లింపు లిపి మార్పులకు ఒకే షేర్డ్ క్రెడిట్ బడ్జెట్ ఉంటుంది; వ్యక్తిగత కోటా కాదు.|सार्वजनिक वॉइस कॉल और सशुल्क लिपि परिवर्तन साझा क्रेडिट बजट इस्तेमाल करते हैं, अलग-अलग व्यक्तिगत कोटा नहीं।
+Voice transcription and replies count toward both local daily API and speech limits. Script conversion uses the daily API limit.|మాటలను టెక్స్ట్‌గా మార్చడం, మాట్లాడే సమాధానాలు రెండూ స్థానిక రోజువారీ API, వాయిస్ పరిమితుల్లో లెక్కవుతాయి. లిపి మార్పు రోజువారీ API పరిమితిలో లెక్కవుతుంది.|वॉइस से टेक्स्ट और बोले गए जवाब दोनों स्थानीय दैनिक API और वॉइस सीमाओं में गिने जाते हैं। लिपि परिवर्तन दैनिक API सीमा में गिना जाता है।
 Your task|మీ పని|आपका काम
 Your task in English letters|ఇంగ్లీషు అక్షరాల్లో మీ పని|अंग्रेज़ी अक्षरों में आपका काम
 ⇄ English letters|⇄ ఇంగ్లీషు అక్షరాలు|⇄ अंग्रेज़ी अक्षर
