@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 def translated(route):
                     req=route.request.post_data_json;requests.append(req)
                     assert req['run']==source['id'] and req['consent'] is True and set(req)=={'run','language','consent'}
-                    if req['language']=='hi-IN':
+                    if req['language']=='hi-IN' and sum(r['language']=='hi-IN' for r in requests)==1:
                         if w==1366:route.fulfill(status=502,json={'error':'Rate limit reached. No automatic retry.','diagnostics':{'category':'http_error','http_status':429}})
                         elif w==320:route.fulfill(status=502,json={'error':'Translation changed a number, link, currency or document structure; original unchanged.','diagnostics':{'category':'translation_validation'}})
                         else:route.fulfill(status=502,json={'error':'Translation did not preserve explicit uncertainty; original unchanged.','diagnostics':{'category':'translation_validation'}})
@@ -42,6 +42,10 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                     page.locator('#execute').click()
                 source=executed.value.json()
                 expect(page.locator('#outcome')).to_be_visible()
+                expect(page.locator('#outcome .section-head .kicker')).to_have_count(0)
+                expect(page.locator('#resultHelp > summary')).to_have_text('Help')
+                page.locator('#resultHelp > summary').click();expect(page.locator('#resultHelp p')).to_be_visible()
+                page.locator('#resultHelp > summary').click();expect(page.locator('#resultHelp p')).to_be_hidden()
                 article=page.locator('#receipt .final-document');original=article.inner_text()
                 expect(page.locator('[data-result-language="auto"]')).to_be_checked()
                 expect(page.locator('.result-language-inline input[type=radio]')).to_have_count(4)
@@ -119,12 +123,15 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 expect(page.locator('[data-result-language="te-IN"]')).to_be_checked()
                 assert article.inner_text()==before
                 expect(page.locator('.result-language-review input')).to_be_checked()
-                page.locator('[data-result-language="en-IN"]').click()
+                page.locator('[data-result-language="hi-IN"]').click()
                 expect(page.locator('.result-language-status')).to_contain_text('Translation unavailable or unverified')
                 expect(page.locator('[data-result-language="te-IN"]')).to_be_checked()
                 assert article.inner_text()==before
                 page.locator('#introLang').select_option('hi');page.locator('#introLang').select_option('en')
                 assert article.inner_text()==before
+                page.locator('[data-result-language="en-IN"]').click()
+                assert article.inner_text()==original and len(requests)==3
+                expect(page.locator('[data-result-language="en-IN"]')).to_be_checked()
                 page.locator('[data-result-language="auto"]').click()
                 assert article.inner_text()==original
                 expect(page.locator('.result-language-review')).to_be_hidden()
@@ -206,6 +213,53 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
             expect(page.locator('[data-result-language="auto"]')).to_be_checked()
             expect(page.get_by_role('button',name='Download formatted document',exact=True)).to_be_enabled()
             assert not requests
-            page.close();browser.close()
+            page.close()
+            # A requested Telugu locale is not proof that the mixed document
+            # is Telugu. Explicit same-target selection must request its own
+            # verified derivative (mocked provider; actual PDF/HTML export).
+            from engine import Action
+            mixed="# College presentation\n**సందర్భం:** 3 మంది విద్యార్థులు, 5 స్లైడ్స్, ₹600.\n- Review slides; unknown venue."
+            native="# కాలేజీ ప్రెజెంటేషన్\n**సందర్భం:** 3 మంది విద్యార్థులు, 5 స్లైడ్స్, ₹600.\n- స్లైడ్స్ సమీక్షించండి; వేదిక తెలియదు."
+            options=[Action("0","Plan","markdown",mixed,.9,.9,2,.1,"Review"),
+                     Action("1","Alternative","markdown",mixed.replace("College","Alternate"),.8,.8,3,.1,"Review")]
+            run=server.store.create("Fictional presentation","prism",options,output_language="te-IN")
+            saved=server.store.execute(run["id"],"0",True);assert saved["source_language"] is None
+            page=browser.new_page(viewport={'width':390,'height':844},accept_downloads=True)
+            requests=[]
+            page.add_init_script("localStorage.setItem('karya-last-run','"+saved["id"]+"')")
+            page.route(base+'/api/status',lambda route:route.fulfill(json={'live_available':True,'translation_available':True,'limited_live':False,'voice_available':False,'transliteration_available':False,'max_options':4}))
+            def same_target(route):
+                req=route.request.post_data_json;requests.append(req)
+                assert req=={'run':saved['id'],'language':'te-IN','consent':True}
+                route.fulfill(json={'kind':'translation_preview','language':'te-IN','content':native,'source_sha256':saved['receipt']['sha256'],'sha256':digest(native),'cached':False})
+            page.route(base+'/api/result/translate',same_target)
+            page.goto(base);expect(page.locator('#outcome')).to_be_visible()
+            article=page.locator('#receipt .final-document')
+            expect(article).to_contain_text('College presentation')
+            page.locator('#introLang').select_option('te');page.locator('#introLang').select_option('en')
+            assert not requests
+            with page.expect_download() as original_pdf:
+                page.get_by_role('button',name='Save as PDF',exact=True).click()
+            original_bytes=Path(original_pdf.value.path()).read_bytes()
+            page.locator('[data-result-language="te-IN"]').click()
+            expect(article).to_have_attribute('data-translation-language','te-IN')
+            expect(article).to_contain_text('కాలేజీ ప్రెజెంటేషన్')
+            expect(article).not_to_contain_text('College presentation')
+            assert len(requests)==1
+            page.locator('.result-language-review input').check()
+            with page.expect_download() as html:
+                page.get_by_role('button',name='Download formatted document',exact=True).click()
+            assert 'కాలేజీ ప్రెజెంటేషన్' in Path(html.value.path()).read_text('utf-8')
+            with page.expect_download() as pdf:
+                page.get_by_role('button',name='Save as PDF',exact=True).click()
+            assert Path(pdf.value.path()).read_bytes()!=original_bytes
+            page.locator('[data-result-language="auto"]').click()
+            expect(article).to_contain_text('College presentation')
+            page.locator('[data-result-language="te-IN"]').click()
+            expect(article).to_contain_text('కాలేజీ ప్రెజెంటేషన్');assert len(requests)==1
+            assert page.request.get(base+saved['receipt']['download']).body()==mixed.encode()
+            print('PASS: mixed requested locale requires explicit same-target derivative; cached PDF/HTML and source SHA intact',flush=True)
+            page.close()
+            browser.close()
     finally:
         server.shutdown();server.server_close()
