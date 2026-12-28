@@ -2,6 +2,8 @@
 (function(){
 'use strict';
 const rows=`
+Same draft text; compare route titles and review the full draft.|డ్రాఫ్ట్ వచనం ఒకటే. మార్గాల శీర్షికలను పోల్చి పూర్తి డ్రాఫ్ట్‌ను సమీక్షించండి.|मसौदे का पाठ एक जैसा है। विकल्पों के शीर्षक मिलाएं और पूरा मसौदा देखें।
+Draft details overlap; compare route titles and full previews.|డ్రాఫ్ట్ వివరాలు కలిసివస్తున్నాయి. మార్గాల శీర్షికలు, పూర్తి నమూనాలను పోల్చండి.|मसौदों की जानकारी मिलती-जुलती है। विकल्पों के शीर्षक और पूरे मसौदे की तुलना करें।
 Important details may be missing. Edit the task if you can resolve them, or keep this as an incomplete draft.|ముఖ్యమైన వివరాలు ఇంకా ఉండకపోవచ్చు. తెలిస్తే పనిని మార్చండి, లేకపోతే అసంపూర్ణ డ్రాఫ్ట్‌గా ఉంచండి.|ज़रूरी जानकारी छूटी हो सकती है। यदि पता है तो काम बदलें, या अधूरा मसौदा रखें।
 I understand this draft may need more information.|ఈ డ్రాఫ్ట్‌కు ఇంకా సమాచారం అవసరమవచ్చని నాకు అర్థమైంది.|मैं समझता हूँ कि इस मसौदे में और जानकारी की ज़रूरत हो सकती है।
 Important details may be missing. Acknowledge saving an incomplete draft or edit the task.|ముఖ్యమైన వివరాలు ఉండకపోవచ్చు. అసంపూర్ణ డ్రాఫ్ట్‌ను సేవ్ చేయడానికి అంగీకరించండి లేదా పనిని మార్చండి.|ज़रूरी जानकारी छूटी हो सकती है। अधूरा मसौदा सहेजने की पुष्टि करें या काम बदलें।
@@ -244,7 +246,7 @@ Your task is still here; try a shorter request.|మీ పని అలాగే
 const dictionary=new Map(rows.trim().split('\n').map(line=>{const [en,te,hi]=line.split('|');return[en,{te,hi}]}));
 let language='en',script='roman',romanizer=null;
 const memo=new WeakMap(), attributes=new WeakMap();
-const ignore='#preview,.final-document,.option-top,.option-intro,#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,#introCopy,#aboutKarya,#exampleHeading,.example-carousel,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
+const ignore='#preview,.final-document,.option-top,.option-intro:not(.preview-note),#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,#introCopy,#aboutKarya,#exampleHeading,.example-carousel,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
 // Translate only application-owned recovery templates around the literal
  // approved action. The quoted user/model content is never transliterated.
 const recoveryTemplates=[
