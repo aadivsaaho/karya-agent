@@ -4,7 +4,7 @@ let run=null,selected=null,busy=false,formChanged=false,voicePending=false,goalR
 const mode=$('#mode'),err=$('#error');let defaultPlanMode=mode.value;
 let view=0,expert=false,translitAvailable=false,scriptLang=null,scriptDirty=false,romanEdited=false,scriptView='native',nativeAvailable=true;document.body.dataset.view='0';document.body.dataset.input='text';setInputSource('text');
 const panels=['#intent','#strategy','#approval','#outcome'];
-function scrollStageTop(){if(view>0)$('main').scrollTo({top:0,behavior:'auto'});else window.scrollTo({top:0,behavior:'auto'})}
+function scrollStageTop(){$('main').scrollTo({top:0,behavior:'auto'});window.scrollTo({top:0,behavior:'auto'})}
 function syncStageViewport(){const vv=window.visualViewport;if(vv&&Math.abs(vv.scale-1)<.01)document.documentElement.style.setProperty('--stage-viewport-height',Math.round(vv.height)+'px');else document.documentElement.style.removeProperty('--stage-viewport-height')}
 window.visualViewport?.addEventListener('resize',syncStageViewport);syncStageViewport();
 function setView(v,scroll=true){const changed=view!==v;view=v;document.body.dataset.view=String(v);if(changed)window.KaryaGuide?.stage(v);if(changed&&!expert&&v>0){const panel=$(panels[v-1]);panel?.classList.remove('page-enter');requestAnimationFrame(()=>panel?.classList.add('page-enter'))}show($('#flowNav'),true);if(scroll&&!expert){scrollStageTop();if(v>0)window.setTimeout(()=>$(panels[v-1])?.querySelector('h2')?.focus({preventScroll:true}),0)}}
