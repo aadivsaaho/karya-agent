@@ -4,7 +4,7 @@ from urllib.request import build_opener, HTTPRedirectHandler
 import sarvam
 from presentation_contract import student_presentation_contract, student_presentation_issues
 
-GOAL="మా కాలేజీ సౌరశక్తి ప్రాజెక్ట్ ప్రెజెంటేషన్ డిసెంబర్ 29 ఉదయం 10 గంటలకు ఉంది. మూడు విద్యార్థులు, ఐదు స్లైడ్లు, ₹500 గరిష్ఠ బడ్జెట్. ప్రెజెంటేషన్ వ్యవధి నిర్ధారించలేదు. స్లైడ్ రూపురేఖలు, బృంద బాధ్యతలు, చివరి తనిఖీ జాబితా ఇవ్వండి."
+GOAL="మా కాలేజీ సౌరశక్తి ప్రాజెక్ట్ ప్రెజెంటేషన్ డిసెంబర్ 29 ఉదయం 10 గంటలకు ఉంది. ముగ్గురు విద్యార్థులు, ఐదు స్లైడ్లు, ₹500 గరిష్ఠ బడ్జెట్. ప్రెజెంటేషన్ వ్యవధి నిర్ధారించలేదు. స్లైడ్ రూపురేఖలు, బృంద బాధ్యతలు, చివరి తనిఖీ జాబితా ఇవ్వండి."
 LANG="te-IN"
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
@@ -24,7 +24,7 @@ def main():
             captured=result.read(128001)
         return io.BytesIO(captured)
     try:
-        actions=sarvam.plan(GOAL,key,open_fn= open_fn,output_language=LANG)
+        actions=sarvam.plan(GOAL,key,open_fn=open_fn,output_language=LANG)
         assert count==1
         print(json.dumps({"status":"accepted","attempted":count,"language":LANG,"goal":GOAL,"outputs":[{"title":a.title,"content":a.content,"caveat":a.caveat,"issues":student_presentation_issues(a.content,spec)} for a in actions]},ensure_ascii=False))
     except sarvam.SarvamError as exc:
