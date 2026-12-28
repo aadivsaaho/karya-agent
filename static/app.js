@@ -43,12 +43,40 @@ const reducedMotion=()=>window.matchMedia('(prefers-reduced-motion: reduce)').ma
 const navigate=n=>{if(!expert&&['intent','strategy','approval','outcome'].includes(n?.id)){scrollStageTop();return}n.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'})};
 function stage(n){setView(n,false);document.querySelectorAll('[data-step]').forEach(el=>{const i=Number(el.dataset.step);if(i===n)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');if(i<n)el.setAttribute('data-done','');else el.removeAttribute('data-done')})}
 function error(msg){const target=expert?err:view===2?$('#chooseError'):view===3?$('#reviewError'):err;for(const el of [err,$('#chooseError'),$('#reviewError')]){text(el,el===target?msg:'');show(el,el===target&&!!msg)}if(!msg)show($('#fallbackDemo'),false);return target}
+// Only allowlisted, user-facing result translation reasons are shown. Never
+// display arbitrary provider text or diagnostics in the result view.
+function resultTranslationError(body,status){
+ const msg=typeof body?.error==='string'?body.error:'',category=body?.diagnostics?.category;
+ const unchanged=' Your previous draft remains unchanged.';
+ if(status===401)return 'Your session expired. Reload KARYA to continue.'+unchanged;
+ if(status===429||/budget reached|daily api call cap reached|insufficient_quota|rate_limit/i.test(msg+' '+(body?.diagnostics?.provider_code||'')))return 'Live translation quota reached.'+unchanged;
+ if(status===403)return 'Live translation is currently unavailable.'+unchanged;
+ if(status===400&&msg.startsWith('The saved document is too long for a bounded translation'))return 'This saved document is too long for one bounded live translation.'+unchanged;
+ if(category==='translation_validation'){
+  const reasons=[
+   ['Translation changed a number, link, currency or document structure','a number, link, currency or document layout changed'],
+   ['Translation changed an unresolved fill-in field','an unresolved detail changed'],
+   ['Translation did not preserve explicit uncertainty','an unconfirmed detail was not preserved'],
+   ['Translation changed the deadline or appointment relation','a deadline or appointment date changed'],
+   ['Translation echoed the source','the response repeated the original language'],
+   ['Translation did not use the requested writing script','the requested language or script was not returned'],
+   ['Translation empty or oversized','the translated text was empty or too long'],
+   ['Translation contained unsupported characters','unsupported characters were returned'],
+   ['Unexpected translation response','the translation response was incomplete'],
+  ];
+  const found=reasons.find(([prefix])=>msg.startsWith(prefix));
+  return 'Translation unavailable or unverified: '+(found?found[1]:'the translated details did not pass verification')+'.'+unchanged;
+ }
+ if(['invalid_schema','invalid_envelope','oversized_response'].includes(category))return 'Translation unavailable or unverified: Sarvam returned an incomplete or unreadable result.'+unchanged;
+ return 'Translation unavailable or unverified.'+unchanged;
+}
 async function post(path,data){
  const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  let body;
  try{body=await res.json()}catch(e){throw new Error("The service returned an unexpected response. Check your connection and try again; live attempts may count.")}
  if(limitedLive)refreshLiveQuota();
  if(!res.ok){
+  if(path==='/api/result/translate'){const e=new Error(resultTranslationError(body,res.status));e.resultTranslationSafe=true;throw e;}
   const d=body.diagnostics||{},details=[];
   if(!expert){const msg=String(body.error||'');let plain=msg;if(d.category==='invalid_schema'||d.category==='invalid_envelope'||d.category==='oversized_response')plain='I could not prepare a reliable result. Your task is still here; try a shorter request.';else if(/budget reached|two attempts|insufficient_quota|rate_limit/i.test(msg+' '+(d.provider_code||'')))plain='The live AI limit has been reached. You can still try a free sample draft.';else if(res.status===401)plain='Your session expired. Reload KARYA and try again.';else if(res.status===502||res.status>=500)plain='KARYA could not complete this step. Your task is unchanged. Try again later.';throw new Error(plain||'Something went wrong. Please try again.') }
   if(Number.isInteger(d.http_status))details.push('HTTP '+d.http_status);
@@ -388,12 +416,13 @@ $('#coachClear').onclick=()=>coachEvent(()=>{
  // Do not allow retrospective timing of an action already marked started.
 });
 
-let resultTranslationAvailable=false,resultTranslationRefresh=null,resultTranslationPending=false;
+let resultTranslationAvailable=false,resultTranslationRefresh=null,resultTranslationPending=false,resultTranslationMaxSource=3600;
 let resultTranslationCache={key:null,variants:new Map()};
 const resultLanguageLabels={'auto':'Same as your task','te-IN':'తెలుగు','hi-IN':'हिन्दी','en-IN':'English'};
 const resultVariantLabels={'te-IN':['సమీక్షించిన అనువాద డ్రాఫ్ట్','AI అనువాదం. అసలు డ్రాఫ్ట్ విడిగా సేవ్ అయింది.'],'hi-IN':['समीक्षित अनुवादित मसौदा','AI अनुवाद। मूल मसौदा अलग से सहेजा गया है।'],'en-IN':['Reviewed translated draft','Machine-translated draft. Original saved separately.']};
 function configureResultTranslation(s){
  resultTranslationAvailable=!!s.translation_available&&(!s.limited_live||s.remaining?.['105b']>0);
+ if(Number.isInteger(s.translation_max_source_chars)&&s.translation_max_source_chars>0)resultTranslationMaxSource=s.translation_max_source_chars;
  if(resultTranslationRefresh)resultTranslationRefresh();
 }
 async function translationDigest(value){
@@ -409,16 +438,19 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
  reviewLine.append(review,document.createTextNode(' I compared dates, amounts and anything marked unknown with the original.'));reviewLine.hidden=true;const reference=node('details','original-translation-compare');reference.hidden=true;reference.append(node('summary','','Compare with original saved draft'));const referenceDoc=node('article','document-preview original-translation-reference');renderDocument(referenceDoc,original.content);reference.append(referenceDoc);
  const note=node('p','tiny result-language-note','New languages send this saved draft to Sarvam and use live API quota. The original stays saved.');
  box.append(choices,note,status,reference,reviewLine);receipt.append(box);
- const runId=source.id,sourceSha=source.receipt.sha256,known=source.events?.[0]?.meta?.output_language;
+ const runId=source.id,sourceSha=source.receipt.sha256,meta=source.events?.[0]?.meta||{};
+ const known=['en-IN','te-IN','hi-IN'].includes(meta.output_language)?meta.output_language:meta.workshop_review?.language;
+ const tooLong=()=>Array.from(original.content).length>resultTranslationMaxSource;
+ const lengthStatus=()=>`This saved draft is longer than the ${resultTranslationMaxSource.toLocaleString('en-US')}-character live translation limit. Your original remains available.`;
  const cacheKey=runId+':'+sourceSha;
  if(resultTranslationCache.key!==cacheKey)resultTranslationCache={key:cacheKey,variants:new Map()};
  const variants=resultTranslationCache.variants;let selected='auto',current=null,pending=false,reviewed=false,statusIsDefault=true;
  const stillHere=()=>run?.id===runId&&article.isConnected;
- const defaultStatus=()=>resultTranslationAvailable?'Original saved draft.':'Live translation unavailable. Your original saved draft remains available.';
+ const defaultStatus=()=>tooLong()?lengthStatus():resultTranslationAvailable?'Original saved draft.':'Live translation unavailable. Your original saved draft remains available.';
  const state=()=>({content:current?.content??original.content,title:current?resultVariantLabels[selected][0]:original.title,filename:current?'karya-translated-'+selected:'karya-draft',translation:current});
  function refresh(){
-  for(const [lang,input] of Object.entries(inputs)){input.checked=lang===selected;input.disabled=pending||(lang!=='auto'&&lang!==known&&!variants.has(lang)&&!resultTranslationAvailable);}
-  note.hidden=!resultTranslationAvailable;reviewLine.hidden=!current;reference.hidden=!current;if(!current)reference.open=false;review.checked=reviewed;review.disabled=pending;
+  for(const [lang,input] of Object.entries(inputs)){input.checked=lang===selected;input.disabled=pending||(lang!=='auto'&&lang!==known&&!variants.has(lang)&&(!resultTranslationAvailable||tooLong()));}
+  note.hidden=!resultTranslationAvailable||tooLong();reviewLine.hidden=!current;reference.hidden=!current;if(!current)reference.open=false;review.checked=reviewed;review.disabled=pending;
   exportButtons.forEach(b=>b.disabled=pending||!!current&&!reviewed||b.dataset.exportBusy==='true');
  }
  function display(lang,variant){
@@ -435,13 +467,14 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
    if(!input.checked||pending||!stillHere())return;if(busy||speechBusy||recorder){statusIsDefault=false;text(status,'Another step is in progress. Your draft is unchanged.');refresh();return}
    if(lang==='auto'||lang===known){display(lang,null);return;}
    if(variants.has(lang)){display(lang,variants.get(lang));return;}
+   if(tooLong()){text(status,lengthStatus());refresh();return;}
    if(!resultTranslationAvailable){text(status,'Live translation unavailable. Your original saved draft remains available.');refresh();return;}
    pending=true;resultTranslationPending=true;statusIsDefault=false;text(status,'Preparing a separate translated draft…');refresh();
    try{
     const d=await post('/api/result/translate',{run:runId,language:lang,consent:true});
     if(!d||d.language!==lang||d.source_sha256!==sourceSha||!['translation_preview','original'].includes(d.kind)||typeof d.content!=='string'||!d.content.trim()||!(/^[a-f0-9]{64}$/).test(d.sha256)||await translationDigest(d.content)!==d.sha256||(d.kind==='original'&&d.sha256!==sourceSha))throw new Error('Could not verify this translated draft. Your original is safe.');
     variants.set(lang,d);if(stillHere())display(lang,d);
-   }catch(e){if(stillHere())text(status,'Translation unavailable or unverified. Your previous draft remains unchanged.');}
+   }catch(e){if(stillHere())text(status,e.resultTranslationSafe===true?e.message:'Translation unavailable or unverified. Your previous draft remains unchanged.');}
    finally{pending=false;resultTranslationPending=false;if(stillHere())refresh();}
   };
  }
