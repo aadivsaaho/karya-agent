@@ -50,4 +50,6 @@ jobs:
         run: PYTHONPATH=. python3 scripts/context_approval_smoke.py
 
       - name: Standalone recorded demo playback, no API credits
-        run: PYTHONPATH=. python3 scripts/demo_playback_smoke.py
+        run: |
+          python3 -m playwright install chrome
+          PYTHONPATH=. python3 scripts/demo_playback_smoke.py
