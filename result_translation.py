@@ -202,8 +202,8 @@ def date_relations_preserved(source,translated,target):
 # classifier and cannot establish that the same individual field remains unknown.
 _UNCERTAINTY={
     "en-IN":r"(?<!not )\b(?:unknown|unverified|unconfirmed)\b|\bnot\s+(?:yet\s+)?(?:confirmed|verified|known)\b|\b(?:confirmation|verification)\s+(?:is\s+)?pending\b",
-    "te-IN":r"తెలియదు|తెలియలేదు|తెలియని|నిర్ధారణ\s*(?:కాలేదు|కావాల్సి ఉంది|పెండింగ్)|ధృవీకరణ\s*(?:కాలేదు|కావాల్సి ఉంది|పెండింగ్)|నిర్ధారించ(?:బడ)?లేదు|ధృవీకరించ(?:బడ)?లేదు|నిర్ధారితం\s*కాదు|ఖరారు\s*కాలేదు|కన్ఫర్మ్\s*కాలేదు",
-    "hi-IN":r"अज्ञात|अपुष्ट|असत्यापित|पता\s*नहीं|मालूम\s*नहीं|पुष्टि\s*(?:अभी\s*)?नहीं|सत्यापित\s*(?:अभी\s*)?नहीं|कन्फर्म\s*(?:अभी\s*)?नहीं|पुष्टि\s*(?:बाकी|लंबित)",
+    "te-IN":r"తెలియదు|తెలియలేదు|తెలియని|నిర్ధారణ\s*(?:ఇంకా\s*)?(?:కాలేదు|లేదు|కావాల్సి ఉంది|పెండింగ్)|ధృవీకరణ\s*(?:ఇంకా\s*)?(?:కాలేదు|లేదు|కావాల్సి ఉంది|పెండింగ్)|నిర్ధారించ(?:బడ)?(?:లేదు|ని)|ధృవీకరించ(?:బడ)?(?:లేదు|ని)|నిర్ధారితం\s*కాదు|ఖరారు\s*(?:కాలేదు|చేయలేదు|చేయని)|కన్ఫర్మ్\s*(?:కాలేదు|చేయలేదు)",
+    "hi-IN":r"अज्ञात|अपुष्ट|असत्यापित|पता\s*नहीं|मालूम\s*नहीं|पुष्टि\s*(?:अभी\s*)?नहीं|सत्यापित\s*(?:अभी\s*)?नहीं|कन्फर्म\s*(?:अभी\s*)?नहीं|तय\s*(?:अभी\s*)?नहीं\s*(?:हुआ|हुई|हुए|है|हैं|हो पाया|हो पाई)|पुष्टि\s*(?:बाकी|लंबित)",
 }
 def explicit_uncertainty(line,language):
     text=unicodedata.normalize("NFC",script_text(line))
@@ -221,6 +221,18 @@ def validate_preview(source,target,content):
     if any(unicodedata.category(c) in ("Cc","Cs") and c not in "\n\t" for c in content):
         raise SarvamError("Translation contained unsupported characters; original unchanged.","translation_validation")
     s=source.splitlines(); t=content.splitlines()
+    # The live model may omit or move empty Markdown separators while
+    # retaining every substantive line. Restore only the source's blank
+    # layout, never merge/split/guess/rewrite a nonblank line. Then run the
+    # same per-line checks below; dropping or adding content still fails.
+    if [bool(line.strip()) for line in s]!=[bool(line.strip()) for line in t]:
+        nonblank=[line for line in t if line.strip()]
+        if len(nonblank)==sum(bool(line.strip()) for line in s):
+            remaining=iter(nonblank)
+            t=[next(remaining) if line.strip() else line for line in s]
+            content="\n".join(t)+("\n" if source.endswith(("\n","\r")) else "")
+            if len(content)>MAX_PREVIEW:
+                raise SarvamError("Translation empty or oversized; original unchanged.","translation_validation")
     if len(s)!=len(t) or any(shape(a)!=shape(b) or not numbers_preserved(a,b)
                              or urls(a)!=urls(b) or currency_tokens(a)!=currency_tokens(b) for a,b in zip(s,t)):
         raise SarvamError("Translation changed a number, link, currency or document structure; original unchanged.","translation_validation")
