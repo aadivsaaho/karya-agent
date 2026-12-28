@@ -5,6 +5,12 @@ from server import make_server
 from unittest.mock import patch
 from pathlib import Path
 
+def reveal_legacy_guide_for_regression(page):
+    # Legacy guide controls are now advanced-only. Reveal their DOM solely
+    # for the preexisting state-machine regression cases in guided layout;
+    # separate tests below drive the real normal-view single-button path.
+    page.locator('#guideShell').evaluate("el=>el.style.setProperty('display','block','important')")
+
 def capture(page,label):
     shot=page.screenshot(type="jpeg",quality=62,animations="disabled")
     print("KARYA_GUIDED_"+label+"_JPEG="+base64.b64encode(shot).decode(),flush=True)
@@ -267,7 +273,7 @@ with tempfile.TemporaryDirectory() as root:
                 page.route(base+'/api/plan',guide_plan)
                 page.route(base+'/api/execute',lambda r:(executions.append(r.request.post_data_json),r.continue_()))
                 with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-guide-fixture','KARYA_MAX_CALLS_PER_DAY':'50','KARYA_MAX_VOICE_CALLS_PER_DAY':'12'}),patch('sarvam.plan',side_effect=lambda g,k,*args,**kwargs:demo_candidates(g)) as planner,patch('sarvam.critique',side_effect=lambda g,actions,k:{a.id:{'goal_fit':.8,'needs_context':.1} for a in actions}) as prism:
-                    page.goto(base);expect(page.locator('#guideBody')).to_be_hidden();assert not calls
+                    page.goto(base);expect(page.locator('#guideShell')).to_be_hidden();reveal_legacy_guide_for_regression(page);expect(page.locator('#guideBody')).to_be_hidden();assert not calls
                     page.locator('#introLang').select_option(lang)
                     if lang!='en':page.locator('[data-intro-script=native]').click()
                     page.locator('#guideToggle').click();expect(page.locator('#guideBody')).to_be_visible();assert not calls
@@ -353,7 +359,8 @@ with tempfile.TemporaryDirectory() as root:
             page=browser.new_page(viewport={'width':320,'height':500});no_key_calls=[]
             page.route(base+'/api/status',lambda r:r.fulfill(json={'live_available':False,'voice_available':False,'translation_available':False,'transliteration_available':False,'max_options':4}))
             page.route(base+'/api/guide/**',lambda r:(no_key_calls.append(r.request.url),r.abort()))
-            page.goto(base);page.locator('#guideToggle').click();expect(page.locator('#guideAnswer')).to_be_visible()
+            page.goto(base);expect(page.locator('#guideShell')).to_be_hidden();page.locator('#aiVoiceToggle').click();expect(page.locator('#voiceCompact')).to_be_visible();assert not no_key_calls
+            reveal_legacy_guide_for_regression(page);page.locator('#guideToggle').click();expect(page.locator('#guideAnswer')).to_be_visible()
             expect(page.locator('#guideMic')).to_be_disabled();expect(page.locator('#guideListen')).to_be_disabled()
             page.locator('#guideWords').fill('What can KARYA do?');page.locator('#guideConfirm').click()
             expect(page.locator('#guideAskAi')).to_be_disabled();assert not no_key_calls
@@ -380,7 +387,7 @@ with tempfile.TemporaryDirectory() as root:
                         def ai_reply(req,key):
                             return {'kind':'clarify','message':clarify_answer,'field':'deadline'} if req['context'] else {'kind':'help','message':help_answer,'field':'none'}
                         with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-dynamic-guide','KARYA_MAX_CALLS_PER_DAY':'50','KARYA_MAX_VOICE_CALLS_PER_DAY':'12'}),patch('guide_ai.ask',side_effect=ai_reply) as dynamic,patch('voice.synthesize',return_value={'audio':guide_audio,'mime':'audio/mpeg','text':'synthetic guide'}) as dynamic_tts:
-                            page.goto(base);page.locator('#introLang').select_option(lang)
+                            page.goto(base);reveal_legacy_guide_for_regression(page);page.locator('#introLang').select_option(lang)
                             if lang!='en':page.locator('[data-intro-script=native]').click()
                             page.locator('#guideToggle').click()
                             page.locator('#guideWords').fill('What is the weather in London?');page.locator('#guideConfirm').click();page.locator('#guideAskAi').click()
@@ -485,7 +492,7 @@ with tempfile.TemporaryDirectory() as root:
                         page.route(hf_base+'/api/plan',lambda r:(plans.append(r.request),r.abort()))
                         page.route(hf_base+'/api/execute',lambda r:(execs.append(r.request),r.abort()))
                         with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-foreground-guide','KARYA_MAX_CALLS_PER_DAY':'50','KARYA_MAX_VOICE_CALLS_PER_DAY':'30'}):
-                            page.goto(hf_base);page.locator('#introLang').select_option(lang);page.locator('#guideToggle').click()
+                            page.goto(hf_base);reveal_legacy_guide_for_regression(page);page.locator('#introLang').select_option(lang);page.locator('#guideToggle').click()
                             assert not uploads and not speech and page.evaluate('hfTracks.length')==0
                             expect(page.locator('#guideHandsFree')).to_be_enabled();page.locator('#guideHandsFree').click()
                             expect(page.locator('#guideHandsFree')).to_have_attribute('aria-pressed','true')
@@ -566,19 +573,30 @@ with tempfile.TemporaryDirectory() as root:
                     page.route(hf_base+'/api/plan',lambda r:(plans.append(r.request.post_data_json),r.continue_()))
                     page.route(hf_base+'/api/execute',lambda r:(execs.append(r.request.post_data_json),r.continue_()))
                     with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-voice-work'}),patch('server.sarvam.plan',side_effect=AssertionError('No live model request')),patch('server.sarvam.critique',side_effect=AssertionError('No Prism request')):
-                        page.goto(hf_base);page.locator('#guideToggle').click();expect(page.locator('#guideWork')).to_be_enabled()
+                        page.goto(hf_base);expect(page.locator('#guideShell')).to_be_hidden();expect(page.locator('#aiVoiceToggle')).to_be_visible();expect(page.locator('#voiceCompact')).to_be_hidden()
+                        for control in ('#guideToggle','#guideMic','#guideWords','#guideHandsFree','#guideWork','#guideSpeakTask','#guideTypeTask'):expect(page.locator(control)).to_be_hidden()
+                        expect(page.locator('#backToWelcome')).to_be_hidden();expect(page.locator('#editTask')).to_be_hidden()
                         page.evaluate("document.querySelector('#mode').value='demo';document.querySelector('#mode').dispatchEvent(new Event('change'))")
-                        assert not plans and not execs and not uploads
+                        assert not plans and not execs and not uploads and page.evaluate('hfTracks.length')==0
                         with page.expect_download(timeout=90000) as download:
-                            page.locator('#guideWork').click()
-                            hf_wait(page,"hfTracks.length>=4",35000)
+                            page.locator('#aiVoiceToggle').click()
+                            expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','true')
+                            hf_wait(page,"hfTracks.length>=3",35000)
+                            expect(page.locator('#voiceCompactWords')).to_have_text(task)
+                            expect(page.locator('#guideShell')).to_be_hidden()
+                            hf_wait(page,"hfTracks.length>=5",35000)
                             expect(page.locator('#goal')).to_have_value(task)
                             assert not execs
-                            hf_wait(page,"hfTracks.length>=8",45000)
+                            voice_box=page.locator('#aiVoiceToggle').bounding_box();back_box=page.locator('#backToWelcome').bounding_box()
+                            assert voice_box['x']+voice_box['width']<=back_box['x']
+                            expect(page.locator('#aiVoiceToggle')).to_be_visible()
+                            hf_wait(page,"hfTracks.length>=9",45000)
                             assert len(plans)==1 and not execs
                             expect(page.locator('#preview')).to_be_visible()
                             expect(page.locator('#outcome')).to_be_visible(timeout=15000)
-                            expect(page.locator('#guideWork')).to_have_attribute('aria-pressed','false',timeout=25000)
+                            expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=25000)
+                        expect(page.locator('#guideShell')).to_be_hidden();expect(page.locator('#aiVoiceToggle')).to_be_visible()
+                        assert page.evaluate('hfTracks.length')==11 # one permission preflight + ten recorded turns
                         assert len(uploads)==10 and len(plans)==1 and len(execs)==1,(len(uploads),len(plans),len(execs))
                         assert plans[0]['goal']==task and plans[0]['intent_source']=='voice' and plans[0]['transcript_reviewed'] is True
                         assert all(v=='verified' for v in plans[0]['critical_review'].values())
@@ -590,7 +608,92 @@ with tempfile.TemporaryDirectory() as root:
                         assert Path(download.value.path()).read_bytes().startswith(b'%PDF-')
                         assert not errors,errors
                         page.locator('#receipt').scroll_into_view_if_needed();capture(page,'VOICE_WORK_RECEIPT')
-                    page.close();print('PASS 390: staged voice work, signed task readback, exact review/choose/save/export confirmations, real local receipt and spoken-request PDF',flush=True)
+                    page.close();print('PASS 390: normal single AI voice button, permission preflight, signed task readback, exact review/choose/save/export, real local receipt and spoken-request PDF',flush=True)
+
+                    # Normal-view single-button permission, actual playback-end
+                    # auto-mic, stop and late response protection at 320/desktop.
+                    for w,h,lang in [(320,500,'en'),(1366,900,'hi')]:
+                        page=browser.new_page(viewport={'width':w,'height':h});errors=[];uploads=[];held=[];welcomes=[];plans=[];execs=[]
+                        page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
+                        hold=[True]
+                        def welcome(r):
+                            payload=r.request.post_data_json;welcomes.append(payload)
+                            assert payload['answer']=='work_welcome' and payload['consent'] is True
+                            assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
+                            if hold:held.append(r)
+                            else:r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})
+                        page.route(hf_base+'/api/voice/guide',welcome)
+                        page.route(hf_base+'/api/voice/transcribe',lambda r:(uploads.append(r.request),r.abort()))
+                        page.route(hf_base+'/api/plan',lambda r:(plans.append(r.request),r.abort()))
+                        page.route(hf_base+'/api/execute',lambda r:(execs.append(r.request),r.abort()))
+                        with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-single-voice'}):
+                            page.goto(hf_base);page.locator('#introLang').select_option(lang)
+                            expect(page.locator('#guideShell')).to_be_hidden();expect(page.locator('#aiVoiceToggle')).to_be_visible()
+                            expect(page.locator('#voiceCompact')).to_be_hidden();assert not uploads and not welcomes
+                            page.locator('#aiVoiceToggle').click();expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','true')
+                            hf_wait(page,'hfTracks.length>=1')
+                            expect(page.locator('#voiceCompact')).to_be_visible()
+                            # Await the deliberately held welcome response, then
+                            # stop and prove it cannot re-open the mic.
+                            deadline=time.monotonic()+5
+                            while not held and time.monotonic()<deadline:page.wait_for_timeout(100)
+                            assert len(held)==1 and page.evaluate('hfTracks.length')==1
+                            page.locator('#aiVoiceToggle').click();expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false')
+                            expect(page.locator('#voiceCompact')).to_be_hidden()
+                            held.pop().fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})
+                            page.wait_for_timeout(1500);assert page.evaluate('hfTracks.length')==1 and not uploads
+                            hold.clear();page.evaluate('window.hfVadSilent=true')
+                            page.locator('#aiVoiceToggle').click()
+                            hf_wait(page,'hfTracks.length>=3',20000) # second permission preflight, then actual mic after ended
+                            assert page.evaluate('hfTracks.some(t=>t.readyState==="live")')
+                            assert page.evaluate('hfWatch.every(x=>x[1]===true)'),page.evaluate('hfWatch')
+                            page.locator('#aiVoiceToggle').click();expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false')
+                            page.wait_for_timeout(1800)
+                            assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and not uploads and not plans and not execs and not errors
+                            expect(page.locator('#guideShell')).to_be_hidden()
+                        page.close();print(f'PASS {w}: single normal AI voice control, permission before welcome, playback-end auto-listen, same-button stop/late response discard',flush=True)
+                    # Denied permission never makes a paid welcome or microphone request.
+                    page=browser.new_page(viewport={'width':390,'height':844});calls=[];errors=[]
+                    page.add_init_script("MediaDevices.prototype.getUserMedia=()=>Promise.reject(new DOMException('denied','NotAllowedError'))")
+                    page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.route(hf_base+'/api/voice/**',lambda r:(calls.append(r.request.url),r.abort()))
+                    with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-single-voice'}):
+                        page.goto(hf_base);expect(page.locator('#aiVoiceToggle')).to_be_visible()
+                        page.locator('#aiVoiceToggle').click()
+                        expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false')
+                        expect(page.locator('#voiceCompactStatus')).to_contain_text('Microphone permission unavailable')
+                        assert not calls and not errors
+                        expect(page.locator('#guideShell')).to_be_hidden()
+                        page.locator('.hero-cta').click();page.locator('#goal').fill('Prepare a simple fictional study agenda.')
+                        expect(page.locator('#typedConfirmed')).to_be_visible()
+                    page.close();print('PASS 390: denied permission preserves normal typed fallback; zero voice calls',flush=True)
+
+                    # Same normal floating session naturally answers a clear
+                    # product example question without an extra tap or command.
+                    for w,h,lang,question in [(320,500,'en','Can you give me some examples?'),(390,844,'te','ఉదాహరణలు చెప్పండి'),(1366,900,'hi','उदाहरण बताएं')]:
+                        page=browser.new_page(viewport={'width':w,'height':h});errors=[];uploads=[];speech=[];actions=[]
+                        page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
+                        def spoken_help(r):
+                            uploads.append(r.request.post_data_json)
+                            code={'en':'en-IN','te':'te-IN','hi':'hi-IN'}[lang]
+                            r.fulfill(json={'transcript':question,'language':code,'reply_language':code,'words':[]})
+                        page.route(hf_base+'/api/voice/transcribe',spoken_help)
+                        page.route(hf_base+'/api/voice/guide',lambda r:(speech.append(r.request.post_data_json),r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})))
+                        page.route(hf_base+'/api/guide/speak',lambda r:(actions.append(r.request.url),r.abort()))
+                        page.route(hf_base+'/api/plan',lambda r:(actions.append(r.request.url),r.abort()))
+                        page.route(hf_base+'/api/execute',lambda r:(actions.append(r.request.url),r.abort()))
+                        with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-natural-help'}):
+                            page.goto(hf_base);page.locator('#introLang').select_option(lang)
+                            expect(page.locator('#guideShell')).to_be_hidden()
+                            page.locator('#aiVoiceToggle').click()
+                            hf_wait(page,'hfTracks.length>=3',20000)
+                            page.evaluate('window.hfVadSilent=true')
+                            assert len(uploads)==1 and [x['answer'] for x in speech]==['work_welcome','examples'] and not actions
+                            expect(page.locator('#voiceCompactAnswer')).to_be_visible()
+                            page.locator('#aiVoiceToggle').click();expect(page.locator('#voiceCompact')).to_be_hidden()
+                            page.wait_for_timeout(1000)
+                            assert len(uploads)==1 and page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and not errors
+                        page.close();print(f'PASS {w}: natural {lang} examples question answered and listening resumes with one visible control, no extra action',flush=True)
 
                     # First-time user can ask a known product question in the
                     # same work journey without creating a task; exact second
@@ -610,7 +713,7 @@ with tempfile.TemporaryDirectory() as root:
                     page.route(hf_base+'/api/plan',lambda r:(plans.append(r.request),r.abort()))
                     page.route(hf_base+'/api/execute',lambda r:(execs.append(r.request),r.abort()))
                     with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-voice-work'}):
-                        page.goto(hf_base);page.locator('#guideToggle').click();expect(page.locator('#guideWork')).to_be_enabled()
+                        page.goto(hf_base);reveal_legacy_guide_for_regression(page);page.locator('#guideToggle').click();expect(page.locator('#guideWork')).to_be_enabled()
                         page.locator('#guideWork').click()
                         hf_wait(page,'hfTracks.length>=3',25000)
                         assert len(uploads)==2 and not plans and not execs
@@ -625,7 +728,7 @@ with tempfile.TemporaryDirectory() as root:
                     # Out-of-scope follow-up must remain a question, not a task.
                     page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];asks=[];plans=[];execs=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
-                    questions=['కార్యను అడగండి ఏ భాషలు మరియు డ్రాఫ్ట్ ఎగుమతి ఉన్నాయి?','ఈ ప్రశ్న అడగండి','Ask KARYA what is the weather in London?','ఈ ప్రశ్న అడగండి']
+                    questions=['కార్యలో ఏ భాషలు మరియు డ్రాఫ్ట్ ఎగుమతి ఉన్నాయి?','ఈ ప్రశ్న అడగండి','Ask KARYA what is the weather in London?','ఈ ప్రశ్న అడగండి']
                     answer='కార్య తెలుగు, హిందీ, ఇంగ్లీష్‌లో డిజిటల్ డ్రాఫ్ట్ తయారు చేస్తుంది. చూసి ఆమోదించిన తర్వాత PDF తీసుకోండి.'
                     latest_readback={}
                     def dynamic_work_stt(r):
@@ -649,7 +752,7 @@ with tempfile.TemporaryDirectory() as root:
                     page.route(hf_base+'/api/plan',lambda r:(plans.append(r.request),r.abort()))
                     page.route(hf_base+'/api/execute',lambda r:(execs.append(r.request),r.abort()))
                     with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-voice-work','KARYA_MAX_CALLS_PER_DAY':'50','KARYA_MAX_VOICE_CALLS_PER_DAY':'12'}),patch('guide_ai.ask',return_value={'kind':'help','message':answer,'field':'none'}) as asked,patch('voice.synthesize',side_effect=lambda text,lang,key:{'audio':hf_audio,'mime':'audio/mpeg','text':text}) as spoken_answer:
-                        page.goto(hf_base);page.locator('#introLang').select_option('te');page.locator('#guideToggle').click();expect(page.locator('#guideWork')).to_be_enabled()
+                        page.goto(hf_base);reveal_legacy_guide_for_regression(page);page.locator('#introLang').select_option('te');page.locator('#guideToggle').click();expect(page.locator('#guideWork')).to_be_enabled()
                         page.locator('#guideWork').click();expect(page.locator('#guideAiAnswer')).to_have_text(answer,timeout=20000)
                         expect(page.locator('#guideAiProof')).to_be_visible()
                         hf_wait(page,'hfTracks.length>=3',20000)
@@ -675,7 +778,7 @@ with tempfile.TemporaryDirectory() as root:
                         page.route(hf_base+'/api/voice/speak',work_read)
                         page.route(hf_base+'/api/execute',lambda r:(execs.append(r.request.post_data_json),r.abort()))
                         with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-voice-work'}),patch('server.sarvam.plan',side_effect=AssertionError('No live model request')),patch('server.sarvam.critique',side_effect=AssertionError('No Prism request')):
-                            page.goto(hf_base);page.locator('#introLang').select_option(lang);page.locator('#guideToggle').click()
+                            page.goto(hf_base);reveal_legacy_guide_for_regression(page);page.locator('#introLang').select_option(lang);page.locator('#guideToggle').click()
                             expect(page.locator('#guideWork')).to_be_enabled()
                             page.locator('#guideTypeTask').click();page.locator('#goal').fill(task)
                             page.evaluate("document.querySelector('#mode').value='demo';document.querySelector('#mode').dispatchEvent(new Event('change'))")
@@ -725,7 +828,7 @@ with tempfile.TemporaryDirectory() as root:
                     def uncertain_critique(goal,actions,key):
                         return {o.id:{'goal_fit':.8,'needs_context':.8 if o.id=='0' else .2} for o in actions}
                     with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-voice-work','KARYA_MAX_CALLS_PER_DAY':'50'}),patch('server.sarvam.plan',side_effect=lambda goal,key:demo_candidates(goal)),patch('server.sarvam.critique',side_effect=uncertain_critique):
-                        page.goto(hf_base);page.locator('#guideToggle').click();expect(page.locator('#guideWork')).to_be_enabled()
+                        page.goto(hf_base);reveal_legacy_guide_for_regression(page);page.locator('#guideToggle').click();expect(page.locator('#guideWork')).to_be_enabled()
                         page.locator('#guideTypeTask').click();page.locator('#goal').fill('Prepare a realistic fictional study agenda for an exam whose date is unknown.')
                         page.evaluate("document.querySelector('#mode').value='prism';document.querySelector('#mode').dispatchEvent(new Event('change'))")
                         page.locator('#typedConfirmed').check()
