@@ -71,6 +71,27 @@ function resultTranslationError(body,status){
  if(['invalid_schema','invalid_envelope','oversized_response'].includes(category))return 'Translation unavailable or unverified: Sarvam returned an incomplete or unreadable result.'+unchanged;
  return 'Translation unavailable or unverified.'+unchanged;
 }
+// Guided planning failures use fixed, localized messages only. Provider
+// diagnostics classify the failure without revealing document text or IDs.
+function plannerError(body,status){
+ const d=body?.diagnostics||{},category=d.category,upstream=d.http_status;
+ const msg=typeof body?.error==='string'?body.error:'';
+ if(status===401)return 'Your session expired. Reload KARYA and try again.';
+ if([402,429].includes(status)||[402,429].includes(upstream)||/budget reached|daily api call cap reached|insufficient credits|insufficient_quota|rate limit reached|rate_limit/i.test(msg+' '+(d.provider_code||'')))return 'The live AI limit has been reached. Your task is unchanged. You can try a free sample draft.';
+ if(category==='token_cap'||d.finish_reason==='length')return 'Live AI reached its response limit before finishing the drafts. Your task is unchanged. Shorten the request before trying again.';
+ if(category==='format_contract'){
+  if(Array.isArray(d.presentation_issues)&&d.presentation_issues.length)return 'A presentation draft did not meet the requested details. Your task is unchanged; no incomplete result was saved.';
+  return 'A draft did not meet the requested format or include all required parts. Your task is unchanged; no incomplete result was saved.';
+ }
+ if(['deadline_contract','feasibility_contract'].includes(category))return 'A draft did not preserve a deadline or unconfirmed detail. Your task is unchanged; no incomplete result was saved.';
+ if(category==='invalid_drafts')return 'Live AI returned placeholder or duplicate drafts. Your task is unchanged; no incomplete result was saved.';
+ if(['invalid_schema','invalid_envelope','oversized_response','invalid_content','invalid_json','unexpected_finish','refusal_or_tool_call','filtered'].includes(category))return 'I could not prepare a reliable result. Your task is still here; try a shorter request.';
+ if(category==='transport_error'||[502,503,504].includes(upstream))return 'Live AI is temporarily unavailable or did not respond in time. Your task is unchanged. Try again later.';
+ if(status===403||[401,403].includes(upstream)||category==='missing_key')return 'Live AI is currently unavailable. Your task is unchanged. You can try a free sample draft.';
+ if(status>=500||category)return 'KARYA could not complete this step. Your task is unchanged. Try again later.';
+ // Local input-validation responses (400) are not provider diagnostics.
+ return null;
+}
 async function post(path,data){
  const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  let body;
@@ -79,7 +100,7 @@ async function post(path,data){
  if(!res.ok){
   if(path==='/api/result/translate'){const e=new Error(resultTranslationError(body,res.status));e.resultTranslationSafe=true;throw e;}
   const d=body.diagnostics||{},details=[];
-  if(!expert){const msg=String(body.error||'');let plain=msg;if(d.category==='invalid_schema'||d.category==='invalid_envelope'||d.category==='oversized_response')plain='I could not prepare a reliable result. Your task is still here; try a shorter request.';else if(/budget reached|two attempts|insufficient_quota|rate_limit/i.test(msg+' '+(d.provider_code||'')))plain='The live AI limit has been reached. You can still try a free sample draft.';else if(res.status===401)plain='Your session expired. Reload KARYA and try again.';else if(res.status===502||res.status>=500)plain='KARYA could not complete this step. Your task is unchanged. Try again later.';throw new Error(plain||'Something went wrong. Please try again.') }
+  if(!expert){const planned=path==='/api/plan'?plannerError(body,res.status):null;if(planned)throw new Error(planned);const msg=String(body.error||'');let plain=msg;if(d.category==='invalid_schema'||d.category==='invalid_envelope'||d.category==='oversized_response')plain='I could not prepare a reliable result. Your task is still here; try a shorter request.';else if(/budget reached|two attempts|insufficient_quota|rate_limit/i.test(msg+' '+(d.provider_code||'')))plain='The live AI limit has been reached. You can still try a free sample draft.';else if(res.status===401)plain='Your session expired. Reload KARYA and try again.';else if(res.status===502||res.status>=500)plain='KARYA could not complete this step. Your task is unchanged. Try again later.';throw new Error(plain||'Something went wrong. Please try again.') }
   if(Number.isInteger(d.http_status))details.push('HTTP '+d.http_status);
   if(typeof d.finish_reason==='string')details.push('finish: '+d.finish_reason);
   if(Number.isInteger(d.completion_tokens))details.push('output tokens: '+d.completion_tokens);

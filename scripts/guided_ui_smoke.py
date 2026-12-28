@@ -148,10 +148,11 @@ with tempfile.TemporaryDirectory() as root:
             page.route(base+"/",hosted_html)
             page.route(base+"/api/status",lambda route:route.fulfill(json={'public_demo':True,'limited_live':True,'live_available':True,'voice_available':False,'transliteration_available':False,'remaining':{'saaras':2,'105b':2,'prism':2,'bulbul':2,'translit':2,'research':2},'max_options':4}))
             plan_modes=[];execute_attempts=[]
+            plan_failure=[502,{'error':'Sarvam planning candidates failed local schema validation. No action executed.','diagnostics':{'category':'invalid_schema','completion_id':'synthetic-internal-id','shape_issues':[{'path':'candidates[0].content','code':'text_too_long'}]}}]
             def plan_fault(route):
                 mode=route.request.post_data_json['mode'];plan_modes.append(mode)
                 if mode=='prism':
-                    route.fulfill(status=502,json={'error':'Sarvam planning candidates failed local schema validation. No action executed.','diagnostics':{'category':'invalid_schema','completion_id':'synthetic-internal-id','shape_issues':[{'path':'candidates[0].content','code':'text_too_long'}]}})
+                    route.fulfill(status=plan_failure[0],json=plan_failure[1])
                 else:route.continue_()
             def execute_fault(route):
                 execute_attempts.append(1)
@@ -173,7 +174,51 @@ with tempfile.TemporaryDirectory() as root:
             page.locator('#goal').fill(goal);page.locator('#researchDetails summary').click();page.locator('#researchQuery').fill('Srinivasa Ramanujan');page.locator('#typedConfirmed').check();page.locator('#plan').click();expect(page.locator('#error')).to_contain_text('Confirm the public topic lookup');assert not plan_modes
             page.locator('#researchQuery').fill('');page.locator('#typedConfirmed').check();page.locator('#plan').click();expect(page.locator('#error')).to_contain_text('could not prepare a reliable result');expect(page.locator('#error')).not_to_contain_text('synthetic-internal-id');expect(page.locator('#goal')).to_have_value(goal);expect(page.locator('#fallbackDemo')).to_be_visible();expect(page.locator('#plan')).to_be_enabled()
             assert plan_modes==['prism']
-            page.locator('#fallbackDemo').click();expect(page.locator('#strategy')).to_be_visible();expect(page.locator('#strategyReason')).to_contain_text('Sample draft (not AI-generated)');assert plan_modes==['prism','demo']
+            # Every failure is an explicit synthetic user click, never an
+            # automatic retry. Provider text/IDs must not appear in guided UI.
+            private_marker='synthetic-private-diagnostic-marker'
+            cases=[
+                (502,{'category':'http_error','http_status':402},'The live AI limit has been reached.'),
+                (502,{'category':'http_error','http_status':429},'The live AI limit has been reached.'),
+                (502,{'category':'transport_error'},'Live AI is temporarily unavailable or did not respond in time.'),
+                (502,{'category':'http_error','http_status':503},'Live AI is temporarily unavailable or did not respond in time.'),
+                (502,{'category':'token_cap','finish_reason':'length'},'Live AI reached its response limit before finishing the drafts.'),
+                (502,{'category':'format_contract'},'A draft did not meet the requested format or include all required parts.'),
+                (502,{'category':'format_contract','presentation_issues':[{'candidate':0,'issues':[private_marker]}]},'A presentation draft did not meet the requested details.'),
+                (502,{'category':'deadline_contract'},'A draft did not preserve a deadline or unconfirmed detail.'),
+                (502,{'category':'feasibility_contract'},'A draft did not preserve a deadline or unconfirmed detail.'),
+                (502,{'category':'invalid_drafts'},'Live AI returned placeholder or duplicate drafts.'),
+                (502,{'category':'missing_key'},'Live AI is currently unavailable.'),
+                (503,{'category':private_marker},'KARYA could not complete this step.'),
+            ]
+            for status,diagnostics,expected in cases:
+                plan_failure[:]=[status,{'error':private_marker,'diagnostics':{**diagnostics,'request_id':private_marker}}]
+                count=len(plan_modes)
+                page.locator('#plan').click()
+                expect(page.locator('#error')).to_contain_text(expected)
+                expect(page.locator('#error')).not_to_contain_text(private_marker)
+                expect(page.locator('#goal')).to_have_value(goal)
+                expect(page.locator('#typedConfirmed')).to_be_checked()
+                expect(page.locator('#plan')).to_be_enabled()
+                expect(page.locator('#fallbackDemo')).to_be_visible()
+                assert len(plan_modes)==count+1 and plan_modes[-1]=='prism'
+            # Telugu users see the same safe presentation-specific message,
+            # not an untranslated provider error. No new call on UI locale change.
+            page.locator('#introLang').select_option('te')
+            count=len(plan_modes)
+            plan_failure[:]=[502,{'error':private_marker,'diagnostics':{'category':'format_contract','presentation_issues':[{'candidate':1,'issues':[private_marker]}]}}]
+            page.locator('#plan').click()
+            english='A presentation draft did not meet the requested details. Your task is unchanged; no incomplete result was saved.'
+            expected=page.evaluate("(message)=>KaryaLocale.translated(message)",english)
+            expect(page.locator('#error')).to_have_text(expected)
+            expect(page.locator('#error')).not_to_contain_text(private_marker)
+            expect(page.locator('#goal')).to_have_value(goal);expect(page.locator('#plan')).to_be_enabled()
+            assert len(plan_modes)==count+1
+            page.locator('#introLang').select_option('en')
+            before_demo=len(plan_modes)
+            page.wait_for_timeout(100)
+            assert len(plan_modes)==before_demo
+            page.locator('#fallbackDemo').click();expect(page.locator('#strategy')).to_be_visible();expect(page.locator('#strategyReason')).to_contain_text('Sample draft (not AI-generated)');assert plan_modes==['prism']*before_demo+['demo']
             page.locator('#cards .is-recommended').click();expect(page.locator('#approval')).to_be_visible();page.locator('#execute').click();expect(page.locator('#reviewError')).to_be_visible();expect(page.locator('#reviewError')).to_contain_text('could not complete this step');expect(page.locator('#preview')).to_be_visible();expect(page.locator('#execute')).to_be_enabled()
             page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible();expect(page.locator('#receipt')).to_contain_text('Your draft is saved');assert len(execute_attempts)==2
             page.context.grant_permissions(['clipboard-read','clipboard-write'])
