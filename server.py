@@ -312,8 +312,9 @@ class Handler(BaseHTTPRequestHandler):
                     if b.get("guide_readback") is True:
                         transcript=result.get("transcript")
                         lang=result.get("reply_language")
-                        if isinstance(transcript,str) and 0<len(transcript)<=voice.MAX_SPEECH and lang in voice.SPOKEN_LANGUAGES:
-                            result={**result,"guide_readback_token":guide_ai.issue_token(transcript,lang,getattr(self.server.store,"session","private"))}
+                        message=voice.work_task_readback(transcript,lang)
+                        if message:
+                            result={**result,"guide_readback_message":message,"guide_readback_token":guide_ai.issue_token(message,lang,getattr(self.server.store,"session","private"))}
                     return self.json(200,result)
                 if self.path=="/api/voice/guide":
                     if set(b)!={"answer","language","consent"}:raise ValueError("Use a supported KARYA guide answer")
@@ -323,6 +324,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(200,voice.speak_guide(answer,lang,key))
                 run=self.server.store.get_run(string(b.get("run"),64))
                 lang=b.get("language","en-IN")
+                if "work_stage" in b:
+                    if set(b)!={"run","language","consent","work_stage","head"}:raise ValueError("Use the current work step")
+                    message,complete=voice.work_run_summary(run,b["head"],b["work_stage"],lang)
+                    self.server.store.reserve_call(cap,voice_cap)
+                    spoken=voice.synthesize(message,lang,key)
+                    return self.json(200,{**spoken,"work_stage":b["work_stage"],"head":run["head"],"context_read":complete})
                 if "review_choice" in b or "head" in b:
                     if set(b)!={"run","language","consent","review_choice","head"}:raise ValueError("Use the current selected draft")
                     reviewed,context_read=voice.selected_review_summary(run,b["review_choice"],b["head"],lang)
