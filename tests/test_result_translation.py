@@ -1,11 +1,12 @@
 """No provider credits: verify receipt-backed result previews through the public WSGI route."""
 import io,json,sqlite3,tempfile,unittest
 from pathlib import Path
-from unittest.mock import patch
-from engine import Action,digest
+from unittest.mock import Mock, patch
+from engine import Action,digest,english_workshop_candidates
 from limited_live import make_wsgi,END
-from result_translation import placeholder_tokens,translate,validate_preview
+from result_translation import MAX_SOURCE,placeholder_tokens,translate,validate_preview
 from sarvam import SarvamError
+from server import Store
 
 SRC="# Trip checklist\n- [ ] Confirm 10:30 AM timing by 29 December\n- [ ] Set ₹2,000 budget\n- [ ] Verify fare; unknown\nhttps://example.org/info"
 # The validator deliberately preserves numeric order, so use a translation that retains that order.
@@ -103,6 +104,65 @@ class TranslationTests(unittest.TestCase):
                 with self.assertRaises(SarvamError):validate_preview(source,target,flipped)
         # Not a blanket negation rule: no explicit uncertainty about this fact.
         self.assertEqual(validate_preview("The venue is not unknown","te-IN","వేదిక తెలుసు"),"వేదిక తెలుసు")
+
+    def test_full_workshop_native_uncertainty_equivalents_and_positive_reversals(self):
+        # Same canonical 331-byte fixed sample used in the observed production
+        # failure. Equivalent native wording here is a synthetic replay, not the
+        # unavailable live response nor proof of the exact production cause.
+        source=english_workshop_candidates()[0].content
+        self.assertEqual(digest(source.encode()),"066e2c7db4e783a6414fa4fb4cae50181e6c7386d25eb06bf9b578ed0765b0b1")
+        te="# కోడింగ్ క్లబ్: ప్రారంభ కార్యశాల ప్రణాళిక\n\nశనివారం | 15 మంది ప్రారంభ విద్యార్థులు | ఉచితం\n\n- 5 నిమిషాలు: పరిచయాలు, లక్ష్యాలు\n- 10 నిమిషాలు: చిన్న కోడ్ డెమో\n- 20 నిమిషాలు: జంటలు లేదా చిన్న బృందాలలో సాధన\n- 10 నిమిషాలు: ప్రశ్నలు, తదుపరి అడుగులు\n\nమొత్తం: 45 నిమిషాలు.\nవేదిక: ఇంకా ఖరారు చేయలేదు.\nతదుపరి అడుగు: వేదిక, అందుబాటులో ఉన్న పరికరాలను నిర్ధారించండి.\n"
+        hi="# कोडिंग क्लब: शुरुआती कार्यशाला का कार्यक्रम\n\nशनिवार | 15 शुरुआती छात्र | निःशुल्क\n\n- 5 मिनट: परिचय और लक्ष्य\n- 10 मिनट: छोटा कोड प्रदर्शन\n- 20 मिनट: जोड़े या छोटे समूहों में अभ्यास\n- 10 मिनट: प्रश्न और अगले कदम\n\nकुल: 45 मिनट।\nस्थान: अभी तय नहीं हुआ है।\nअगला कदम: स्थान और उपलब्ध उपकरणों की पुष्टि करें।\n"
+        for target,valid,bad in (
+            ("te-IN",te,te.replace("ఇంకా ఖరారు చేయలేదు","ఖరారు చేశారు")),
+            ("hi-IN",hi,hi.replace("अभी तय नहीं हुआ है","तय हो गया है")),
+        ):
+            with self.subTest(target=target):
+                self.assertEqual(validate_preview(source,target,valid),valid)
+                self.assertEqual(validate_preview(valid,"en-IN",source),source)
+                with self.assertRaisesRegex(SarvamError,"explicit uncertainty"):
+                    validate_preview(source,target,bad)
+                with self.assertRaisesRegex(SarvamError,"explicit uncertainty"):
+                    validate_preview(valid,"en-IN",source.replace("not confirmed","confirmed"))
+        unverified="Live fares and temple timings are unverified."
+        equivalent="ప్రస్తుత ఛార్జీలు, ఆలయ సమయాలు ధృవీకరించబడని వివరాలు."
+        self.assertEqual(validate_preview(unverified,"te-IN",equivalent),equivalent)
+        with self.assertRaisesRegex(SarvamError,"explicit uncertainty"):
+            validate_preview(unverified,"te-IN","ప్రస్తుత ఛార్జీలు, ఆలయ సమయాలు ధృవీకరించబడిన వివరాలు.")
+        # Exercise the receipt-backed endpoint logic with the entire fixture.
+        with tempfile.TemporaryDirectory() as temp:
+            store=Store(temp);run=store.create("Fictional workshop","demo",english_workshop_candidates())
+            saved=store.execute(run["id"],"0",True);reserve=Mock()
+            with patch("result_translation.translate",return_value=te) as provider:
+                preview=store.result_preview(run["id"],"te-IN","fake-key",reserve)
+                self.assertEqual(preview["content"],te)
+                self.assertEqual(preview["sha256"],digest(te.encode()))
+                self.assertEqual(preview["source_sha256"],saved["receipt"]["sha256"])
+                reserve.assert_called_once();provider.assert_called_once()
+            self.assertEqual(store.artifact(run["id"],"0"),source.encode())
+            self.assertEqual(store.get_run(run["id"])["receipt"],saved["receipt"])
+        # Positive assertions are not mistaken for uncertainty.
+        self.assertEqual(validate_preview("Venue confirmed.","hi-IN","स्थान तय हुआ है।"),"स्थान तय हुआ है।")
+        self.assertEqual(validate_preview("Venue confirmed.","te-IN","వేదిక ఖరారు చేశారు."),"వేదిక ఖరారు చేశారు.")
+
+    def test_source_length_cap_keeps_original_and_same_language_without_reservation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store=Store(temp)
+            content="# Draft\n"+"a"*(MAX_SOURCE+1)
+            actions=[Action("0","Plan","markdown",content,.9,.9,2,.1,"Review"),
+                     Action("1","Alternative","markdown",content.replace("Draft","Alternative"),.8,.8,3,.1,"Review")]
+            run=store.create("A long but valid draft","prism",actions,output_language="en-IN")
+            saved=store.execute(run["id"],"0",True)
+            reserve=Mock()
+            with patch("result_translation.translate") as provider:
+                same=store.result_preview(run["id"],"en-IN","fake-key",reserve)
+                self.assertEqual(same["kind"],"original")
+                self.assertEqual(same["content"],content)
+                with self.assertRaisesRegex(ValueError,"too long"):
+                    store.result_preview(run["id"],"te-IN","fake-key",reserve)
+                reserve.assert_not_called();provider.assert_not_called()
+            self.assertEqual(store.get_run(run["id"])["receipt"],saved["receipt"])
+            self.assertEqual(store.artifact(run["id"],"0"),content.encode())
 
     def test_explicit_relation_is_bound_to_each_named_date_not_a_line_wide_keyword(self):
         # Independent synthetic reproducer: the old line-wide check accepted a
@@ -224,6 +284,7 @@ class TranslationTests(unittest.TestCase):
                 return result[0],result[1],data
             cookie=req("/")[1]["Set-Cookie"].split(";")[0]
             other=req("/")[1]["Set-Cookie"].split(";")[0]
+            self.assertEqual(json.loads(req("/api/status",cookie=cookie)[2])["translation_max_source_chars"],MAX_SOURCE);
             def post(path,body,who=cookie,origin="https://example.pythonanywhere.com"):
                 code,_,data=req(path,body,who,origin);return code,json.loads(data)
             def reserved():
