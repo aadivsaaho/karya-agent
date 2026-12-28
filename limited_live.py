@@ -17,9 +17,9 @@ from voice import decode_recording
 
 END = datetime(2026,12,29,18,30,tzinfo=timezone.utc).timestamp()
 RESERVE = {'saaras':1000,'105b':1000,'prism':1000,'bulbul':1500,'translit':3000,'research':0}
-MAX_PER_SESSION = 2
-MAX_PER_MODEL = 20
-MAX_RESERVED_MILLI = 90_000
+MAX_RESEARCH_PER_SESSION = 2
+MAX_RESEARCH_TOTAL = 20
+MAX_RESERVED_MILLI = 300_000
 KEY_LOCK=threading.RLock()
 
 class Quota:
@@ -33,16 +33,20 @@ class Quota:
         sid=hashlib.sha256(session.encode()).hexdigest()
         with sqlite3.connect(self.path,timeout=5) as c:
             c.execute('BEGIN IMMEDIATE')
-            n=c.execute('SELECT count(*) FROM reservations WHERE session=? AND model=?',(sid,model)).fetchone()[0]
-            all_n=c.execute('SELECT count(*) FROM reservations WHERE model=?',(model,)).fetchone()[0]
+            if model=='research':
+                n=c.execute('SELECT count(*) FROM reservations WHERE session=? AND model=?',(sid,model)).fetchone()[0]
+                all_n=c.execute('SELECT count(*) FROM reservations WHERE model=?',(model,)).fetchone()[0]
+                if n>=MAX_RESEARCH_PER_SESSION or all_n>=MAX_RESEARCH_TOTAL:raise ValueError('Public research lookup limit reached. Use local demo.')
             total=c.execute('SELECT coalesce(sum(cost),0) FROM reservations').fetchone()[0]
-            if n>=MAX_PER_SESSION:raise ValueError('Two attempts for this model reached in this browser session. Use local demo.')
-            if all_n>=MAX_PER_MODEL or total+RESERVE[model]>MAX_RESERVED_MILLI:raise ValueError('Public live test budget reached. Use local demo.')
+            if total+RESERVE[model]>MAX_RESERVED_MILLI:raise ValueError('Public live test budget reached. Use local demo.')
             c.execute('INSERT INTO reservations VALUES(?,?,?)',(sid,model,RESERVE[model]))
     def remaining(self,session):
         sid=hashlib.sha256(session.encode()).hexdigest()
         with sqlite3.connect(self.path,timeout=5) as c:
-            return {m:max(0,min(MAX_PER_SESSION-c.execute('SELECT count(*) FROM reservations WHERE session=? AND model=?',(sid,m)).fetchone()[0], MAX_PER_MODEL-c.execute('SELECT count(*) FROM reservations WHERE model=?',(m,)).fetchone()[0])) for m in RESERVE}
+            total=c.execute('SELECT coalesce(sum(cost),0) FROM reservations').fetchone()[0]
+            remaining=max(0,MAX_RESERVED_MILLI-total)
+            research=max(0,min(MAX_RESEARCH_PER_SESSION-c.execute("SELECT count(*) FROM reservations WHERE session=? AND model='research'",(sid,)).fetchone()[0],MAX_RESEARCH_TOTAL-c.execute("SELECT count(*) FROM reservations WHERE model='research'").fetchone()[0]))
+            return {m:remaining//cost if cost else research for m,cost in RESERVE.items()}
 
 class MeteredStore:
     def __init__(self,store,quota,session,route):self.store,self.quota,self.session,self.route,self.index=store,quota,session,route,0
@@ -81,7 +85,7 @@ class LimitedHandler(DemoHandler):
         extra={'Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self), camera=(), geolocation=()','X-Robots-Tag':'noindex, nofollow','X-Frame-Options':'DENY','Strict-Transport-Security':'max-age=86400'}
         if ctype.startswith('text/html') and b'<main>' in data:
             if self.active():
-                notice='<aside class="public-notice" role="note"><strong> LIMITED LIVE SARVAM EVALUATION</strong><p>Limited live AI: two attempts per model or script-conversion tool in this browser, while the shared budget lasts. Do not enter private data. Voice clips are limited to 30 seconds and sent only after explicit consent. Local demo is free and remains available.</p><p id="limitedQuota" role="status">Checking live test availability…</p>'+EVIDENCE+'</aside>'
+                notice='<aside class="public-notice" role="note"><strong> LIMITED LIVE SARVAM EVALUATION</strong><p>Live AI is available for repeated use while the shared 300-credit reservation budget lasts. The displayed estimates are shared, not a personal allowance. Do not enter private data. Voice clips are limited to 30 seconds and sent only after explicit consent. Local demo is free and remains available.</p><p id="limitedQuota" role="status">Checking live test availability…</p>'+EVIDENCE+'</aside>'
                 data=data.replace(b'<main>',b'<main>'+notice.encode(),1).replace(b'Local demo \xc2\xb7 No key needed',b'Limited live evaluation')
                 data=data.replace(b'<option value="prism">',b'<option value="prism" selected>')
                 data=data.replace(b'<option value="live">',b'<option value="live" disabled>')
