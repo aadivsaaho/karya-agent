@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 from wsgiref.util import setup_testing_defaults
-from limited_live import make_wsgi,Quota,strict_pcm,RESERVE,END
+from limited_live import make_wsgi,Quota,strict_pcm,RESERVE,END,MAX_RESERVED_MILLI
 from engine import demo_candidates
 
 HOST='test.pythonanywhere.com';ORIGIN='https://'+HOST
@@ -33,18 +33,15 @@ class LiveTests(unittest.TestCase):
         with patch('voice.transcribe') as stt:
             self.assertEqual(self.req('/api/voice/transcribe',wav(),self.cookie,origin='https://evil.test')[0],403)
             self.assertEqual(self.req('/api/voice/transcribe',wav(480001),self.cookie)[0],400);stt.assert_not_called()
-    def test_two_each_and_no_key_leak(self):
+    def test_repeated_use_and_no_key_leak(self):
         plan={'goal':'Prepare a useful study agenda','mode':'prism'}
         with patch('voice.transcribe',return_value={'transcript':'test'}) as stt,patch('sarvam.plan',side_effect=lambda g,k:demo_candidates(g)) as planner,patch('sarvam.critique',side_effect=lambda g,actions,k:{a.id:{'goal_fit':0.8,'needs_context':0.2} for a in actions}) as prism,patch('voice.speak',return_value={'audio':'dummy','mime':'audio/mpeg'}) as tts:
-            for _ in range(2):
+            for _ in range(3):
                 self.assertEqual(self.req('/api/voice/transcribe',wav(),self.cookie)[0],200)
                 s,h,b=self.req('/api/plan',plan,self.cookie);self.assertEqual(s,200,b);rid=json.loads(b)['id']
                 self.assertEqual(self.req('/api/execute',{'run':rid,'action':'0','approve':True},self.cookie)[0],200)
                 self.assertEqual(self.req('/api/voice/speak',{'run':rid,'language':'en-IN','consent':True},self.cookie)[0],200)
-            self.assertEqual(self.req('/api/voice/transcribe',wav(),self.cookie)[0],400)
-            self.assertEqual(self.req('/api/plan',plan,self.cookie)[0],400)
-            self.assertEqual(self.req('/api/voice/speak',{'run':rid,'language':'en-IN','consent':True},self.cookie)[0],400)
-            self.assertEqual((stt.call_count,planner.call_count,prism.call_count,tts.call_count),(2,2,2,2))
+            self.assertEqual((stt.call_count,planner.call_count,prism.call_count,tts.call_count),(3,3,3,3))
             other=self.req('/')[1]['Set-Cookie'].split(';')[0];self.assertEqual(self.req('/api/artifact/'+rid+'/0',cookie=other)[0],404)
             self.assertNotIn(b'dummy-not-a-real-key',self.req('/api/status',cookie=self.cookie)[2]);self.assertNotEqual(os.getenv('SARVAM_API_KEY'),'dummy-not-a-real-key')
     def test_transliteration_is_bounded_and_explicit(self):
@@ -53,10 +50,9 @@ class LiveTests(unittest.TestCase):
             self.assertEqual(self.req('/api/voice/transliterate',{**payload,'consent':False},self.cookie)[0],400)
             self.assertEqual(self.req('/api/voice/transliterate',payload,self.cookie,origin='https://evil.test')[0],403)
             convert.assert_not_called()
-            for _ in range(2):self.assertEqual(self.req('/api/voice/transliterate',payload,self.cookie)[0],200)
-            self.assertEqual(self.req('/api/voice/transliterate',payload,self.cookie)[0],400)
-            self.assertEqual(convert.call_count,2)
-            self.assertEqual(json.loads(self.req('/api/status',cookie=self.cookie)[2])['remaining']['translit'],0)
+            for _ in range(3):self.assertEqual(self.req('/api/voice/transliterate',payload,self.cookie)[0],200)
+            self.assertEqual(convert.call_count,3)
+            self.assertEqual(json.loads(self.req('/api/status',cookie=self.cookie)[2])['remaining']['translit'],97)
 
     def test_public_research_sources_are_preserved_in_artifact(self):
         sources=[{'title':'Ramanujan','url':'https://en.wikipedia.org/?curid=47717','summary':'Public background','source':'Wikipedia background','kind':'background'}]
@@ -74,8 +70,30 @@ class LiveTests(unittest.TestCase):
         def attempt(i):
             try:q.reserve(str(i),'saaras');return 1
             except ValueError:return 0
-        with ThreadPoolExecutor(max_workers=8) as p: self.assertEqual(sum(p.map(attempt,range(50))),20)
-        with self.assertRaises(ValueError):Quota(self.root/'global.sqlite').reserve('new','saaras')
+        self.assertEqual(MAX_RESERVED_MILLI,300_000)
+        with patch('limited_live.MAX_RESERVED_MILLI',20_000):
+            with ThreadPoolExecutor(max_workers=8) as p: self.assertEqual(sum(p.map(attempt,range(50))),20)
+            with self.assertRaises(ValueError):Quota(self.root/'global.sqlite').reserve('new','saaras')
+            self.assertEqual(q.remaining('new')['105b'],0)
+    def test_shared_reservation_mixed_costs_and_existing_usage(self):
+        q=Quota(self.root/'mixed.sqlite')
+        with patch('limited_live.MAX_RESERVED_MILLI',90_000):
+            for _ in range(10):q.reserve('old','105b')
+        # The budget increase preserves existing rows and is shared by all browsers.
+        with patch('limited_live.MAX_RESERVED_MILLI',15_500):
+            self.assertEqual(q.remaining('a')['105b'],5)
+            q.reserve('a','translit');q.reserve('a','bulbul');q.reserve('b','saaras')
+            self.assertEqual(q.remaining('a')['105b'],0)
+            self.assertEqual(q.remaining('b')['translit'],0)
+            with self.assertRaises(ValueError):q.reserve('c','105b')
+            self.assertEqual(Quota(self.root/'mixed.sqlite').remaining('c')['105b'],0)
+    def test_zero_cost_research_stays_bounded(self):
+        q=Quota(self.root/'research.sqlite');q.reserve('a','research');q.reserve('a','research')
+        with self.assertRaises(ValueError):q.reserve('a','research')
+        for i in range(18):q.reserve(str(i),'research')
+        with self.assertRaises(ValueError):q.reserve('b','research')
+        self.assertEqual(q.remaining('b')['research'],0)
+        self.assertEqual(q.remaining('b')['105b'],300)
     def test_deadline_disables_calls(self):
         self.app=make_wsgi(ORIGIN,self.root/'quota.sqlite',self.key,self.root/'other',clock=lambda:END+1)
         self.assertEqual(self.req('/api/status')[0],200);self.assertFalse(json.loads(self.req('/api/status')[2])['live_available'])
