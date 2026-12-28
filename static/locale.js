@@ -2,6 +2,7 @@
 (function(){
 'use strict';
 const rows=`
+Guide audio expired or unavailable. The written answer is still here.|గైడ్ ఆడియో గడువు ముగిసింది లేదా అందుబాటులో లేదు. రాసిన జవాబు అందుబాటులో ఉంది.|गाइड ऑडियो की अवधि खत्म हुई या उपलब्ध नहीं है। लिखा जवाब मौजूद है।
 Skip this clarification|ఈ స్పష్టీకరణ వదిలేయండి|यह स्पष्टीकरण छोड़ें
 Clarification skipped. Unknown details remain unknown.|స్పష్టీకరణ వదిలాం. తెలియని వివరాలు తెలియనివిగానే ఉంటాయి.|स्पष्टीकरण छोड़ा। अज्ञात जानकारी अज्ञात ही है।
 Include my reviewed task in this question|ఈ ప్రశ్నలో నేను చూసిన పనిని కలపండి|इस सवाल में मेरा जाँचा काम शामिल करें
