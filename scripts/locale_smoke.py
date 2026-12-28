@@ -30,10 +30,10 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SARVAM
                     expect(page.locator('#backToWelcome')).to_be_visible()
                     box=page.locator('#flowNav').bounding_box()
                     assert box['x']+box['width']>width-32 and box['y']+box['height']>height-32
-                    page.evaluate('window.scrollTo(0,document.documentElement.scrollHeight)')
+                    page.evaluate("document.querySelector('main').scrollTo(0,document.querySelector('main').scrollHeight)")
                     page.wait_for_timeout(100)
                     assert page.locator('#flowNav').bounding_box()==box
-                    page.evaluate('window.scrollTo(0,0)')
+                    page.evaluate("document.querySelector('main').scrollTo(0,0)")
                     expect(page.locator('#backToWelcome')).to_have_text(needle)
                     page.locator('#goal').fill('Preserve this task on return')
                     original_url=page.url
