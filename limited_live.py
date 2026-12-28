@@ -15,6 +15,7 @@ from public_demo import DemoHandler, SessionPool, STATIC_FILES, TOKEN, COOKIE
 from server import Handler, STATIC, log_plan_failure
 from voice import decode_recording
 from result_translation import MAX_SOURCE
+from demo_playback import serve_playback
 
 END = datetime(2026,12,29,18,30,tzinfo=timezone.utc).timestamp()
 RESERVE = {'saaras':1000,'105b':1000,'prism':1000,'bulbul':1500,'translit':3000,'research':0,'guide_ai':1000}
@@ -150,6 +151,8 @@ def make_wsgi(origin,quota_path,key_file=None,root=None,clock=time.time):
     temp=tempfile.TemporaryDirectory(prefix='karya-limited-') if root is None else None
     server=SimpleNamespace(origin=origin,external_host=origin.removeprefix('https://'),cookie_name=COOKIE,sessions=SessionPool(temp.name if temp else root),quota=Quota(quota_path),key_file=key_file,clock=clock)
     def app(e,start):
+        playback=serve_playback(e,start,origin)
+        if playback is not None:return playback
         h=object.__new__(Transport);h.server=server;h.path=e.get('PATH_INFO','/')
         if e.get('QUERY_STRING'):h.path+='?'+e['QUERY_STRING']
         h.command=e.get('REQUEST_METHOD','GET');h.headers=Message()
