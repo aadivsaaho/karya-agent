@@ -143,6 +143,7 @@ Try a free sample draft (not AI)|ఉచిత నమూనా (AI కాదు)|
 02 / FORESIGHT|02 / ఎంపిక|02 / चुनाव
 Choose what you want to create|ఏది తయారు చేయాలో ఎంచుకోండి|क्या बनाना है, चुनें
 Help choosing a draft|ఫలితం ఎంచుకోవడంలో సహాయం|सही मसौदा चुनने में मदद
+Help|సహాయం|मदद
 Select the recommended draft or another version. You can review it before saving, or go back to edit your task.|సూచించిన నమూనా లేదా మరో రూపాన్ని ఎంచుకోండి. సేవ్ చేసే ముందు చూసుకోండి లేదా పని మార్చండి.|सुझाया गया मसौदा या दूसरा रूप चुनें। सहेजने से पहले जाँचें या काम बदलें।
 Retrieved public sources|పొందిన పబ్లిక్ ఆధారాలు|मिले सार्वजनिक स्रोत
 ← Edit your task|← మీ పని మార్చండి|← अपना काम बदलें
