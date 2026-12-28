@@ -342,3 +342,5 @@ body:not([data-view="0"]):not(.expert) .guide-shell:not([data-guide-on=true]){di
 .guide-ai{width:100%;border-top:1px solid #453d30;padding-top:9px;margin-top:5px}.guide-ai label{display:flex;align-items:center;gap:6px;line-height:1.4;margin:6px 0;font-size:13px}.guide-ai p{margin:5px 0}.guide-ai input{accent-color:var(--accent)}#guideAiAnswer{width:100%;white-space:pre-wrap;overflow-wrap:anywhere}#guideAddDetail{width:auto}
 
 .guide-handsfree{border-top:1px solid #453d30;margin-top:8px;padding-top:9px}.guide-handsfree p{margin:5px 0}.guide-handsfree button[aria-pressed=true]{outline:2px solid #d8bd78}.guide-handsfree #guideHandsFreeState:empty{display:none}
+
+.guide-work-prompt{white-space:pre-wrap;overflow-wrap:anywhere;border-left:2px solid #dbbd72;padding:8px;background:#191610}.guide-handsfree #guideWork[aria-pressed=true]{outline:2px solid #d8bd78}
