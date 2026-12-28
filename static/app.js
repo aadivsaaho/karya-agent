@@ -10,7 +10,7 @@ window.visualViewport?.addEventListener('resize',syncStageViewport);syncStageVie
 function setView(v,scroll=true){const changed=view!==v;view=v;document.body.dataset.view=String(v);if(changed&&!expert&&v>0){const panel=$(panels[v-1]);panel?.classList.remove('page-enter');requestAnimationFrame(()=>panel?.classList.add('page-enter'))}show($('#flowNav'),v>0);if(scroll&&!expert){scrollStageTop();if(v>0)window.setTimeout(()=>$(panels[v-1])?.querySelector('h2')?.focus({preventScroll:true}),0)}}
 function setInputSource(source){document.body.dataset.inputSource=source;$('#typeTask').setAttribute('aria-pressed',String(source==='text'));$('#voiceTask').setAttribute('aria-pressed',String(source==='voice'))}
 function openDetail(id){const el=$(id);if(el)el.open=true}
-function expertMode(v){expert=v;document.body.classList.toggle('expert',v);$('#expertView').checked=v;if(v){['.advancedSettings','#reviewDetails','#voiceAdvanced','#failureDetails'].forEach(openDetail);document.querySelectorAll('#strategy details').forEach(el=>el.open=true)}}
+function expertMode(v){expert=v;document.body.classList.toggle('expert',v);$('#expertView').checked=v;if(v){['.advancedSettings','#reviewDetails','#voiceAdvanced','#failureDetails'].forEach(openDetail);document.querySelectorAll('#strategy details').forEach(el=>el.open=true)}if(run&&$('#cards').children.length)renderOptions()}
 $('#expertView').onchange=()=>expertMode($('#expertView').checked);
 function editTask(){if(busy||speechBusy||recorder||resultNavigationBusy())return;resetContextAcknowledgement();show($('#intent'));setView(1);stage(1)}
 function backOne(){if(busy||speechBusy||recorder||resultNavigationBusy())return;if(view===4&&run?.receipt){showSavedReview();return}if(view<=1){setView(0);stage(0);$('.hero-cta').focus({preventScroll:true});return}const prev=view-1;resetContextAcknowledgement();show($(panels[prev-1]));setView(prev);stage(prev)}
@@ -293,22 +293,41 @@ function recommendation(){
  const latest=run.events.at(-1);
  return available.find(o=>latest?.kind==='replanned'&&o.id===latest.meta.recommended)||available[0]||null;
 }
+const presentationDate='(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\s+\\d{1,2}(?:,?\\s+\\d{4})?';
+function guidedRouteTitle(title){
+ const suffix=String(title).match(new RegExp('^(?:College\\s+)?(Presentation\\s+(?:Plan|Draft))\\s*[-–—]\\s*('+presentationDate+')$','i'));
+ if(suffix)return suffix[1]+' – '+suffix[2];
+ const prefix=String(title).match(new RegExp('^('+presentationDate+')\\s+(?:College\\s+)?(Presentation\\s+(?:Plan|Draft))$','i'));
+ if(prefix)return prefix[2]+' – '+prefix[1];
+ const plain=String(title).match(/^College\s+(Presentation\s+(?:Plan|Draft))$/i);
+ return plain?plain[1]:title;
+}
+function presentationPair(titles,i){
+ if(titles.length!==2)return false;
+ const a=titles[i].match(/^Presentation\s+(Plan|Draft)(?:\s+–\s+(.+))?$/i),b=titles[1-i].match(/^Presentation\s+(Plan|Draft)(?:\s+–\s+(.+))?$/i);
+ return !!(a&&b&&a[1].toLowerCase()!==b[1].toLowerCase()&&(a[2]||'').toLowerCase()===(b[2]||'').toLowerCase());
+}
 function previewLineText(line){
  const source=line.trim(),approach=/^#{1,6}\s+approach\s*:/i.test(source)||/^\*{0,2}approach\s*:/i.test(source);
  if(!source||/^#{1,6}\s/.test(source)&&!approach||/^\|/.test(source)||/^\x60{3}/.test(source)||/^[-:_|\s]+$/.test(source))return null;
  const plain=source.replace(/^#{1,6}\s+/,'').replace(/^[-*+]\s+(?:\[[ xX]\]\s+)?/,'').replace(/^\d+[.)]\s+/,'').replace(/\*\*|__|\x60/g,'').trim();
  if(!plain||/^(?:context|goal|task|audience)\s*:/i.test(plain))return null;
  const excerpt=plain.length>180?plain.slice(0,177)+'…':plain;
- return {text:excerpt,key:excerpt.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim(),priority:approach?0:1};
+ const genericTime=/^(?:\d{1,2}(?::\d{2})?\s*(?:AM|PM)|\d{1,2}:\d{2})(?:\s|[:–—-]|$)/i.test(plain)||/^(?:deadline|due(?: date)?|date|time|start time)\s*[:–—-]/i.test(plain);
+ return {text:excerpt,key:excerpt.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim(),priority:approach?0:1,genericTime};
 }
 const normalizedDraft=s=>String(s).normalize('NFKC').replace(/\s+/g,' ').trim();
-function distinguishingPreview(options,i){
- const all=options.map(o=>o.content.split('\n').map(previewLineText).filter(Boolean));
+function distinguishingPreview(options,i,guided=!expert){
  const same=options.some((o,j)=>j!==i&&normalizedDraft(o.content)===normalizedDraft(options[i].content));
  if(same)return {text:'Same draft text; compare route titles and review the full draft.',ui:true};
+ const titles=options.map(o=>guidedRouteTitle(o.title));
+ if(guided&&presentationPair(titles,i))return {text:'',ui:false};
+ const all=options.map(o=>o.content.split('\n').map(previewLineText).filter(r=>r&&(!guided||!r.genericTime)));
  const other=new Set(all.flatMap((rows,j)=>j===i?[]:rows.map(r=>r.key)));
  const unique=all[i].filter(r=>!other.has(r.key)).sort((a,b)=>a.priority-b.priority)[0];
- return unique?{text:unique.text,ui:false}:{text:'Draft details overlap; compare route titles and full previews.',ui:true};
+ if(unique)return {text:unique.text,ui:false};
+ const matchingTitle=titles.some((title,j)=>j!==i&&normalizedDraft(title).toLowerCase()===normalizedDraft(titles[i]).toLowerCase());
+ return !guided||matchingTitle?{text:'Draft details overlap; compare route titles and full previews.',ui:true}:{text:'',ui:false};
 }
 function renderOptions(){show($('#viewSaved'),!!run.receipt);
  const rs=run.research_sources||[];show($('#researchSources'),!!rs.length);$('#sourceList').replaceChildren();for(const item of rs){const li=node('li');const a=node('a','',item.title);a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';li.append(a,node('p','tiny',item.source));$('#sourceList').append(li)}
@@ -318,9 +337,9 @@ function renderOptions(){show($('#viewSaved'),!!run.receipt);
  run.options.forEach((o,i)=>{
   const attempted=run.attempted.includes(o.id),verified=!!run.receipt&&run.events.some(e=>e.kind==='verified'&&e.meta.action===o.id);
   const current=recommended?.id===o.id;
-  const card=node('button','option'+(current?' is-recommended':''));card.type='button';card.setAttribute('aria-pressed',selected===o.id?'true':'false');card.disabled=attempted||!!run.receipt;
+  const card=node('button','option'+(current?' is-recommended':''));card.type='button';card.dataset.routeId=o.id;card.dataset.originalTitle=o.title;card.setAttribute('aria-pressed',selected===o.id?'true':'false');card.disabled=attempted||!!run.receipt;
   const label=expert?(verified?'VERIFIED ROUTE':attempted?'ATTEMPTED ROUTE':run.receipt?'RUN COMPLETE':current?(run.attempted.length?'RECOMMENDED RECOVERY':'RECOMMENDED ROUTE'):'ALTERNATE ROUTE'):(verified?'SAVED DRAFT':attempted?'TRIED DRAFT':run.receipt?'TASK COMPLETE':current?'RECOMMENDED DRAFT':'ANOTHER VERSION');
-  const route=node('div','route-label',String(i+1).padStart(2,'0')+' / '+label);card.append(route);const top=node('div','option-top');top.append(node('span','',o.title),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);const teaser=distinguishingPreview(run.options,i);card.append(node('p','option-intro'+(teaser.ui?' preview-note':''),teaser.text));
+  const route=node('div','route-label',String(i+1).padStart(2,'0')+' / '+label);card.append(route);const top=node('div','option-top');top.append(node('span','',expert?o.title:guidedRouteTitle(o.title)),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);const teaser=distinguishingPreview(run.options,i);if(teaser.text)card.append(node('p','option-intro'+(teaser.ui?' preview-note':''),teaser.text));
   const metrics=node('div','metrics');[['Estimated usefulness',Math.round(o.probability*100)+'%'],['Review/prep',o.minutes+' min'],['Risk score',Math.round(o.risk*100)+'/100']].forEach(([k,v])=>{const m=node('div');m.append(node('strong','',v),node('span','',k));metrics.append(m)});card.append(metrics);
   const bar=node('div','bar');const fill=node('span');fill.style.width=Math.round(o.probability*100)+'%';bar.append(fill);card.append(bar);
   const fallback=!card.disabled&&run.options.find(x=>x.id===o.fallback_id&&!run.attempted.includes(x.id));
