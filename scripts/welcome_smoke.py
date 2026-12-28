@@ -1,4 +1,4 @@
-import tempfile,threading,os,re,json
+import tempfile,threading,os,re,json,base64
 from engine import validate_candidates
 from pathlib import Path
 from unittest.mock import patch
@@ -147,5 +147,58 @@ with tempfile.TemporaryDirectory() as r, patch.dict(os.environ,{'SARVAM_API_KEY'
       assert not errors,errors
       page.close()
       print('PASS route preview and reserved nav strip',w,h,'identical' if identical else 'distinct captured approaches',flush=True)
+   # Founder screenshot 2: presentation plan versus draft, not a personal transcript.
+   presentation_goal='Prepare a six-slide college presentation for four students on Dec 29 at 10:00 AM. Create the presentation plan and draft; no budget.'
+   presentation_rows=[
+    {'title':'College Presentation Plan - Dec 29','content':'# Presentation Plan\n\n## Timing\n10:00 AM: 4 students start presentation\n\n- Assign roles for all four students.\n- Prepare six slides.\n- Rehearse the transitions.','caveat':'Synthetic presentation planning fixture','tool':'markdown','p':.95,'benefit':.8,'minutes':3,'risk':.1},
+    {'title':'Dec 29 Presentation Draft','content':'# Presentation Draft\n\n## Timing\n10:00 AM: Start\n\n- Opening remarks for a six-slide presentation.\n- Introduce the topic.\n- Close with a summary.','caveat':'Synthetic presentation draft fixture','tool':'markdown','p':.7,'benefit':.8,'minutes':3,'risk':.1},
+   ]
+   for w,h in [(320,500),(390,844),(1366,900)]:
+    with patch('server.demo_candidates',return_value=validate_candidates({'candidates':presentation_rows})):
+     page=b.new_page(viewport={'width':w,'height':h},accept_downloads=True);errors=[];plans=[]
+     page.on('pageerror',lambda e:errors.append(str(e)))
+     page.route(base+'/api/plan',lambda r:(plans.append(r.request.post_data_json),r.continue_()))
+     page.goto(base);page.locator('.hero-cta').click();page.locator('#goal').fill(presentation_goal);page.locator('#typedConfirmed').check();page.locator('#plan').click()
+     expect(page.locator('#strategy')).to_be_visible();expect(page.locator('.hero-grid [data-step="2"]')).to_have_attribute('aria-current','step')
+     expect(page.locator('#strategy .section-head .kicker')).to_have_count(0);expect(page.locator('#strategy .section-head .pill')).to_be_hidden()
+     expect(page.locator('#strategy h2')).to_have_text('Choose what you want to create')
+     help_summary=page.locator('#chooseHelp > summary');expect(help_summary).to_have_text('Help');expect(page.locator('#chooseHelp p')).to_be_hidden()
+     help_summary.click();expect(page.locator('#chooseHelp p')).to_be_visible();help_summary.click();expect(page.locator('#chooseHelp p')).to_be_hidden()
+     cards=page.locator('#cards .option');expect(cards).to_have_count(2)
+     first=page.locator('#cards [data-route-id="0"]');second=page.locator('#cards [data-route-id="1"]')
+     expect(first.locator('.option-top > span').first).to_have_text('Presentation Plan – Dec 29')
+     expect(second.locator('.option-top > span').first).to_have_text('Presentation Draft – Dec 29')
+     expect(first).to_have_attribute('data-original-title',presentation_rows[0]['title']);expect(second).to_have_attribute('data-original-title',presentation_rows[1]['title'])
+     expect(first).to_have_class(re.compile('is-recommended'));expect(second).not_to_have_class(re.compile('is-recommended'))
+     expect(first.locator('.route-label')).to_contain_text('RECOMMENDED DRAFT')
+     expect(second.locator('.route-label')).to_contain_text('ANOTHER VERSION')
+     assert page.locator('#cards .route-label').evaluate_all("(els)=>els.every(el=>getComputedStyle(el).position==='absolute'&&el.getBoundingClientRect().width<=1&&el.getBoundingClientRect().height<=1&&el.getAttribute('aria-hidden')!=='true')")
+     expect(page.locator('#cards .option-intro')).to_have_count(0)
+     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+     page.locator('#cards').scroll_into_view_if_needed()
+     print('KARYA_CHOOSE_COMPACT_'+str(w)+'_JPEG='+base64.b64encode(page.screenshot(type='jpeg',quality=65,animations='disabled')).decode(),flush=True)
+     # Selecting either visual title opens the exact original route, not a renamed plan.
+     click_uncovered(page,first);expect(page.locator('#approval')).to_be_visible();expect(page.locator('#actionTitle')).to_have_text(presentation_rows[0]['title'])
+     assert page.evaluate("selected")== '0' and page.evaluate("run.options.find(o=>o.id===selected).content")==presentation_rows[0]['content']
+     expect(page.locator('#preview')).to_contain_text('10:00 AM: 4 students start presentation');expect(page.locator('#preview')).to_contain_text('Assign roles for all four students.')
+     page.locator('#backToWelcome').click();expect(page.locator('#strategy')).to_be_visible();expect(first).to_have_attribute('aria-pressed','true')
+     # The existing technical advanced view keeps full titles, labels and the real teaser, then returns to the clean guided view.
+     page.locator('#expertView').evaluate("(el)=>{el.checked=true;el.dispatchEvent(new Event('change'))}")
+     expect(first.locator('.option-top > span').first).to_have_text(presentation_rows[0]['title'])
+     expect(first.locator('.route-label')).to_be_visible();expect(first.locator('.route-label')).to_contain_text('RECOMMENDED ROUTE')
+     expect(first.locator('.option-intro')).to_contain_text('10:00 AM: 4 students start presentation')
+     page.locator('#expertView').evaluate("(el)=>{el.checked=false;el.dispatchEvent(new Event('change'))}")
+     expect(first.locator('.option-top > span').first).to_have_text('Presentation Plan – Dec 29');expect(page.locator('#cards .option-intro')).to_have_count(0)
+     click_uncovered(page,second);expect(page.locator('#approval')).to_be_visible();expect(page.locator('#actionTitle')).to_have_text(presentation_rows[1]['title'])
+     assert page.evaluate("selected")== '1' and page.evaluate("run.options.find(o=>o.id===selected).content")==presentation_rows[1]['content']
+     expect(page.locator('#preview')).to_contain_text('10:00 AM: Start');expect(page.locator('#preview')).to_contain_text('Opening remarks for a six-slide presentation.')
+     assert len(plans)==1
+     click_uncovered(page,page.locator('#execute'));expect(page.locator('#receipt .final-document')).to_be_visible()
+     src=page.evaluate("run.receipt.download");assert page.request.get(base+src).body()==presentation_rows[1]['content'].encode()
+     # Truly indistinguishable titles remain honestly labeled; no generic clock line invented as a differentiator.
+     assert page.evaluate("""()=>distinguishingPreview([{title:'Same outline',content:'# Outline\\n10:00 AM: Start'},{title:'Same outline',content:'# Outline\\n11:00 AM: Start'}],0).text""")=='Draft details overlap; compare route titles and full previews.'
+     assert page.evaluate("guidedRouteTitle('Budget Plan - Dec 29')")=='Budget Plan - Dec 29'
+     assert not errors,errors;page.close()
+     print('PASS compact Choose',w,h,'exact titles/IDs, no generic time teasers, both review choices, advanced evidence, exact saved bytes',flush=True)
    b.close()
  finally:srv.shutdown();srv.server_close()
