@@ -535,7 +535,7 @@ with tempfile.TemporaryDirectory() as root:
                     # entry points with synthetic speech/audio interception only.
                     # No real model or transcription call, no natural voice claim.
                     task="Prepare a presentation outline and checklist for a fictional three-student renewable energy class on Friday."
-                    sequence=[task,"use these words as my task","confirm task and create my result","confirm reviewed details and create results","choose first draft","confirm option one","approve and save option one","confirm save option one","save as pdf","confirm pdf download"]
+                    sequence=["Give me some examples","What will I get?",task,"use these words as my task","confirm task and create my result","confirm reviewed details and create results","choose first draft","confirm option one","approve and save option one","confirm save option one","save as pdf","confirm pdf download"]
                     page=browser.new_page(viewport={'width':390,'height':844},accept_downloads=True);errors=[];uploads=[];plans=[];execs=[];reads=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                     def work_stt(r):
@@ -581,23 +581,23 @@ with tempfile.TemporaryDirectory() as root:
                         with page.expect_download(timeout=90000) as download:
                             page.locator('#aiVoiceToggle').click()
                             expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','true')
-                            hf_wait(page,"hfTracks.length>=3",35000)
+                            hf_wait(page,"hfTracks.length>=5",45000)
                             expect(page.locator('#voiceCompactWords')).to_have_text(task)
                             expect(page.locator('#guideShell')).to_be_hidden()
-                            hf_wait(page,"hfTracks.length>=5",35000)
+                            hf_wait(page,"hfTracks.length>=7",45000)
                             expect(page.locator('#goal')).to_have_value(task)
                             assert not execs
                             voice_box=page.locator('#aiVoiceToggle').bounding_box();back_box=page.locator('#backToWelcome').bounding_box()
                             assert voice_box['x']+voice_box['width']<=back_box['x']
                             expect(page.locator('#aiVoiceToggle')).to_be_visible()
-                            hf_wait(page,"hfTracks.length>=9",45000)
+                            hf_wait(page,"hfTracks.length>=11",45000)
                             assert len(plans)==1 and not execs
                             expect(page.locator('#preview')).to_be_visible()
                             expect(page.locator('#outcome')).to_be_visible(timeout=15000)
                             expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=25000)
                         expect(page.locator('#guideShell')).to_be_hidden();expect(page.locator('#aiVoiceToggle')).to_be_visible()
-                        assert page.evaluate('hfTracks.length')==11 # one permission preflight + ten recorded turns
-                        assert len(uploads)==10 and len(plans)==1 and len(execs)==1,(len(uploads),len(plans),len(execs))
+                        assert page.evaluate('hfTracks.length')==13 # permission preflight + two help + ten work turns
+                        assert len(uploads)==12 and len(plans)==1 and len(execs)==1,(len(uploads),len(plans),len(execs))
                         assert plans[0]['goal']==task and plans[0]['intent_source']=='voice' and plans[0]['transcript_reviewed'] is True
                         assert all(v=='verified' for v in plans[0]['critical_review'].values())
                         saved=hf_server.store.get_run(execs[0]['run'])
@@ -608,7 +608,7 @@ with tempfile.TemporaryDirectory() as root:
                         assert Path(download.value.path()).read_bytes().startswith(b'%PDF-')
                         assert not errors,errors
                         page.locator('#receipt').scroll_into_view_if_needed();capture(page,'VOICE_WORK_RECEIPT')
-                    page.close();print('PASS 390: normal single AI voice button, permission preflight, signed task readback, exact review/choose/save/export, real local receipt and spoken-request PDF',flush=True)
+                    page.close();print('PASS 390: normal single AI voice button, two natural help questions then task, permission preflight, signed task readback, exact review/choose/save/export, real local receipt and spoken-request PDF',flush=True)
 
                     # Normal-view single-button permission, actual playback-end
                     # auto-mic, stop and late response protection at 320/desktop.
