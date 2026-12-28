@@ -18,7 +18,7 @@ _N=r"(?:\d{1,2}|"+ "|".join(map(re.escape,sorted(_NUMBERS,key=len,reverse=True))
 _SLIDES=r"(?:slides?|స్లైడ్(?:లు|స్)?|स्लाइड(?:्स|ें)?)"
 _MEMBERS=r"(?:students?|team\s+members?|विद्यार्थी|विद्यार्थियों|छात्र(?:ों)?|सदस्य(?:ों)?|విద్యార్థులు|విద్యార్థి|సభ్యులు)"
 _OUTLINE=r"(?:slide[- ]by[- ]slide|(?:slide\s+)?outline|slide\s+plan|అవుట్[‌-]?లైన్|రూపు?రేఖలు|రూపురేఖ|रूपरेखा|स्लाइड\s+योजना)"
-_ROLES=r"(?:team\s+roles?|student\s+roles?|member\s+roles?|role\s+assignments?|team\s+assignments?|team\s+duties|బృంద\s+(?:పాత్రలు|బాధ్యతలు)|విద్యార్థుల\s+బాధ్యతలు|టీమ్\s+రోల్స్|टीम\s+(?:की\s+)?भूमिक(?:ाएँ|ााएं|ाएँ|ाएं|ा)|(?:छात्रों|सदस्यों)\s+की\s+भूमिक(?:ाएँ|ााएं|ाएँ|ाएं|ा)|भूमिका\s+विभाजन)"
+_ROLES=r"(?:team\s+roles?|student\s+roles?|member\s+roles?|role\s+assignments?|team\s+assignments?|team\s+duties|బృంద\s+(?:పాత్రలు|బాధ్యతలు)|(?:విద్యార్థుల|సభ్యుల)\s+బాధ్యతలు|టీమ్\s+రోల్స్|टीम\s+(?:की\s+)?(?:भूमिक(?:ाएँ|ााएं|ाएँ|ाएं|ा)|जिम्मेदारियाँ|ज़िम्मेदारियाँ|जिम्मेदारियां|ज़िम्मेदारियां)|(?:छात्रों|सदस्यों)\s+की\s+भूमिक(?:ाएँ|ााएं|ाएँ|ाएं|ा)|भूमिका\s+विभाजन)"
 _CHECK=r"(?:check[ -]?list|చెక్[‌-]?లిస్ట్|తనిఖీ\s+జాబితా|जाँच\s+सूची|जांच\s+सूची|चेकलिस्ट)"
 _STUDENT=r"(?:\bstudent(?:s)?\b|\bcollege\b|\bcollege\s+project\b|\bBSc\b|\bclass\b|విద్యార్థి|విద్యార్థు|కాలేజీ|కళాశాల|छात्र|विद्यार्थी|कॉलेज)"
 _PRESENTATION=r"(?:presentation|present\b|project|ప్రెజెంటేషన్|ప్రదర్శన|ప్రాజెక్ట్|प्रस्तुति|प्रोजेक्ट)"
@@ -27,7 +27,7 @@ _TIME_UNIT=r"(?:minutes?|mins?|hours?|నిమిషాలు|నిమిష�
 _UNKNOWN=r"(?:unknown|unconfirmed|not\s+(?:known|confirmed|provided|specified)|TBD|తెలియదు|నిర్ధారించలేదు|पता\s+नहीं|अज्ञात|तय\s+नहीं|पुष्टि\s+नहीं)"
 _FIRST=r"(?:first\s+action|మొదటి\s+(?:చర్య|అడుగు)|पहला\s+कदम|पहली\s+कार्रवाई|modati\s+adugu|pehla\s+kadam)"
 _ARTIFACT=r"(?:slide|outline|role|draft|checklist|document|assignment|స్లైడ్|రూపురేఖ|అవుట్|బాధ్యత|ముసాయిదా|చెక్|పత్రం|स्लाइड|रूपरेखा|भूमिका|ड्राफ्ट|दस्तावेज़|सूची)"
-_NEGATE=r"(?:\b(?:no|without|do\s+not|don't|skip|omit)\s+(?:an?\s+|the\s+)?(?:slide\s+)?(?:outline|roles?|checklist)|(?:outline|roles?|checklist)\s+(?:not\s+(?:needed|required)|optional)|అవసరం\s+లేదు|ज़रूरत\s+नहीं|जरूरत\s+नहीं)"
+_NEGATE=r"(?:\b(?:no|without|do\s+not|don't|skip|omit)\s+(?:an?\s+|the\s+)?(?:slide\s+)?(?:outline|roles?|checklist)|(?:outline|roles?|checklist)\s+(?:is\s+|are\s+)?(?:not\s+(?:needed|required)|optional)|అవసరం\s+లేదు|ज़रूरत\s+नहीं|जरूरत\s+नहीं)"
 def _normal(text):
     return unicodedata.normalize("NFKC",text).casefold().replace("**","").replace("__","")
 def _count(token):
