@@ -1,0 +1,33 @@
+name: KARYA exact guide validation with audio-decode preflight
+on:
+  push:
+    branches: [guide-live-once-874787d-dec28-ffmpeg]
+    paths: ['.github/workflows/guide-live-once-874787d-dec28-ffmpeg.yml']
+permissions:
+  contents: read
+concurrency:
+  group: karya-guide-live-once-874787d-dec28
+  cancel-in-progress: false
+jobs:
+  guide:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/guide-live-once-874787d-dec28-ffmpeg' && github.run_attempt == 1 && github.event.head_commit.message == 'Run guide check after no-call ffmpeg preflight failure'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 874787d8f5fe67c434fb8044f69ad403c45e55e1
+          persist-credentials: false
+      - name: Confirm exact reviewed candidate
+        run: test "$(git rev-parse HEAD)" = "874787d8f5fe67c434fb8044f69ad403c45e55e1"
+      - name: Prepare audio decoder before making any provider request
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+      - name: One synthetic Telugu 105B guide answer and one Bulbul readout at most (no retry)
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: PYTHONPATH=. python3 scripts/live_guide_smoke.py --confirm-live --case onboarding --language te-IN --speak
