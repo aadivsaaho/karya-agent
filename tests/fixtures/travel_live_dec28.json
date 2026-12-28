@@ -1,0 +1,16 @@
+{
+  "goal": "Plan a one-day temple trip from Hyderabad to Yadadri for four people. Leave at 7 AM next Sunday, budget ₹2,000 each. Give an itinerary, budget and packing checklist; mark live fares and timings unverified.",
+  "source": "Synthetic 105B validation run 52234768685 job 161530455629; provider output sanitized in logs. Not real travel booking or user data.",
+  "outputs": [
+    {
+      "title": "Yadadri One-Day Trip Plan for 4 from Hyderabad",
+      "content": "# Context\nAudience: 4 travelers departing from Hyderabad. Destination: Yadadri temple. Date: next Sunday. Departure: 7 AM. Budget: ₹2,000 per person (₹8,000 group maximum). One-day trip.\nLive fares and temple timings are unverified.\n\n## Itinerary\n- 7 AM: Depart from Hyderabad.\n- 10 AM: Arrive at Yadadri and begin darshan.\n- 1 PM: Lunch near the temple.\n- 4 PM: Complete darshan and local visit.\n- 6 PM: Depart Yadadri for Hyderabad.\n- 9 PM: Return to Hyderabad the same day.\n\n## Estimated budget\n- Transport: INR 3000.\n- Food: INR 2500.\n- Local transport and misc: INR 2500.\n\n## Packing checklist\n- Water bottles and snacks.\n- Comfortable walking shoes.\n- Modest clothing for temple visit.\n\nFirst action: Review the itinerary against next Sunday's actual schedule.",
+      "caveat": "Verify live bus or train fares and temple opening hours before finalizing."
+    },
+    {
+      "title": "Hyderabad to Yadadri Group Trip Brief",
+      "content": "# Context\nAudience: 4 travelers departing from Hyderabad. Destination: Yadadri temple. Date: next Sunday. Departure: 7 AM. Budget: ₹2,000 per person (₹8,000 group maximum). One-day trip.\nLive fares and temple timings are unverified.\n\n## Itinerary\n- 7 AM: Leave Hyderabad.\n- 10:30 AM: Reach Yadadri and start temple darshan.\n- 12:30 PM: Lunch break near the temple complex.\n- 3:30 PM: Finish darshan and explore surroundings.\n- 5:30 PM: Start return journey to Hyderabad.\n- 8:30 PM: Arrive back in Hyderabad the same day.\n\n## Estimated budget\n- Transport: INR 3000.\n- Food: INR 2500.\n- Local transport and misc: INR 2500.\n\n## Packing checklist\n- Water bottles and snacks.\n- Comfortable walking shoes.\n- Modest clothing for temple visit.\n\nFirst action: Confirm group headcount and share departure time with all four travelers.",
+      "caveat": "Check current road conditions and temple entry rules before travel."
+    }
+  ]
+}
