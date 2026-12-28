@@ -1,0 +1,29 @@
+name: Exact current recording playback only
+on:
+  push:
+    branches: [validate-playback-58321ad]
+    paths: ['.github/workflows/playback-exact-58321ad.yml']
+permissions:
+  contents: read
+jobs:
+  playback:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact source plus test workflow only
+        run: |
+          test "$(git rev-parse HEAD^)" = 58321add12df0e72072003a0baea16c2ae4abce7
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/playback-exact-58321ad.yml
+      - name: Browser dependencies
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
+      - name: Real playback and seek without credits
+        env:
+          SARVAM_API_KEY: ""
+        run: PYTHONPATH=. python3 scripts/demo_playback_smoke.py
