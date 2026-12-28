@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from public_demo import DemoHandler, SessionPool, STATIC_FILES, TOKEN, COOKIE
 from server import Handler, STATIC
 from voice import decode_recording
+from result_translation import MAX_SOURCE
 
 END = datetime(2026,12,29,18,30,tzinfo=timezone.utc).timestamp()
 RESERVE = {'saaras':1000,'105b':1000,'prism':1000,'bulbul':1500,'translit':3000,'research':0}
@@ -99,7 +100,7 @@ class LimitedHandler(DemoHandler):
         if not self.allowed():return self.json(403,{'error':'Invalid demo origin'})
         if path=='/api/status' and self.active():
             remaining=self.server.quota.remaining(self.cookie_key()) if self.cookie_key() else {m:0 for m in RESERVE}
-            return self.json(200,{'public_demo':True,'limited_live':True,'live_available':True,'voice_available':True,'transliteration_available':True,'translation_available':True,'remaining':remaining,'max_options':4})
+            return self.json(200,{'public_demo':True,'limited_live':True,'live_available':True,'voice_available':True,'transliteration_available':True,'translation_available':True,'translation_max_source_chars':MAX_SOURCE,'remaining':remaining,'max_options':4})
         if path=='/' and self.active():
             try:
                 k,new=self.server.sessions.session(self.cookie_key()); headers={}
