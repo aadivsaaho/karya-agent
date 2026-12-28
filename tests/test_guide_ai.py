@@ -54,6 +54,37 @@ class GuideAiTests(unittest.TestCase):
         with self.assertRaises(SarvamError):guide_ai.parse_reply(envelope({"kind":"help","message":"help","field":"none"},"length"),"en-IN",False)
         row=guide_ai.parse_reply(envelope({"kind":"unsupported","message":"untrusted external answer","field":"none"}),"en-IN",False)
         self.assertEqual(row["message"],guide_ai.UNSUPPORTED["en-IN"])
+    def test_onboarding_overview_semantic_contract(self):
+        valid=[
+            ("en-IN","Tell us your task. KARYA prepares drafts. Review and explicitly approve one, then save the local file."),
+            ("te-IN","మీ పని వివరాలు చెప్పండి. కార్య ముసాయిదాలు తయారు చేస్తుంది. చూసుకుని ఆమోదించిన తర్వాత ఫైల్‌ను భద్రపరచండి."),
+            ("te-IN","మీ పని చెప్పండి. KARYA draft choices ఇస్తుంది. Review చేసి approve చేసిన తర్వాత PDF download చేసుకోండి."),
+            ("hi-IN","अपना काम बताएं। कार्य मसौदे तैयार करता है। देखकर मंज़ूरी देने के बाद फ़ाइल सहेजें।"),
+            ("hi-IN","अपना काम बताएं। KARYA drafts देगा। Review करके confirm करें, फिर PDF download करें."),
+        ]
+        for lang,msg in valid:
+            row={"kind":"help","message":msg,"field":"none"}
+            self.assertEqual(guide_ai.parse_reply(envelope(row),lang,False,True),row)
+            self.assertTrue(all(guide_ai.overview_markers(msg,lang).values()))
+        for q in ("What is this?","What can KARYA do? Explain its actual draft and approval flow simply.","idi enti?","ఇది ఎలా వాడాలి?","कार्य क्या करता है?","ye kya hai?"):
+            self.assertTrue(guide_ai.requires_overview(q),q)
+        for q in ("Which languages?","What date is missing?","How do I save PDF?"):
+            self.assertFalse(guide_ai.requires_overview(q),q)
+        for msg in ("KARYA prepares local drafts.", "Tell us your task. We prepare drafts; review and download your file.",
+                    "Tell us your task. Drafts are generated; approve and save the file.",
+                    "Tell us your task. Review and approve a draft.", "KARYA helps you be productive."):
+            with self.assertRaises(SarvamError) as caught:
+                guide_ai.parse_reply(envelope({"kind":"help","message":msg,"field":"none"}),"en-IN",False,True)
+            self.assertIn("guide_overview_chars",caught.exception.diagnostics)
+            self.assertNotIn(msg,str(caught.exception.diagnostics))
+        req,_=guide_ai.validate_request(self.request(question="What is this?"))
+        captured=[]
+        def incomplete(req,timeout):
+            captured.append(json.loads(req.data))
+            return FakeResponse(json.dumps(envelope({"kind":"help","message":"KARYA prepares local drafts.","field":"none"})).encode())
+        with self.assertRaises(SarvamError):guide_ai.ask(req,"fake",incomplete)
+        self.assertEqual(len(captured),1)
+        self.assertIn("ALL FIVE actual stages",captured[0]["messages"][0]["content"])
     def test_signed_audio_token_rejects_tamper_cross_session_wrong_language_expiry(self):
         token=guide_ai.issue_token("Safe guide answer.","en-IN","session-a",now=100)
         self.assertEqual(guide_ai.verify_token(token,"en-IN","session-a",now=101),"Safe guide answer.")
