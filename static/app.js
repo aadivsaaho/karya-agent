@@ -413,9 +413,9 @@ function coachRender(){
  text($('#coachRoute'),'Approved route: '+(option?.title||'Verified local artifact'));
  text($('#coachStep'),KaryaAction.nextStep(option));
  const excerpt=KaryaAction.firstItem(option);show($('#coachExcerpt'),!!excerpt);text($('#coachExcerpt'),excerpt?'First action: '+excerpt:'');
- text($('#coachStart'),coachStarted?'First step marked started':'I have started my first step');
+ text($('#coachStart'),coachStarted?'First step marked started':'Mark when you start');
  $('#coachStart').disabled=coachStarted;
- text($('#coachStatus'),coachStarted?'You marked your first action started. This is your report, not independent proof.':'Mark started only when you actually begin.');
+ text($('#coachStatus'),coachStarted?'You reported starting; not proof of completion.':'');
  if(!coachStorage)text($('#coachStatus'),'Tab storage unavailable. Measurements are only in memory until reload.');
  $('#coachBlocker').value=coachBlocker;
  show($('#coachRecovery'),!!coachBlocker);
