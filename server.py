@@ -200,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path in files:
                 file,ctype=files[path];return self.send(200,(STATIC/file).read_bytes(),ctype)
-            if path=="/api/status":return self.json(200,{"live_available":bool(os.getenv("SARVAM_API_KEY")),"voice_available":bool(os.getenv("SARVAM_API_KEY")),"transliteration_available":bool(os.getenv("SARVAM_API_KEY")),"translation_available":bool(os.getenv("SARVAM_API_KEY")),"max_options":4})
+            if path=="/api/status":return self.json(200,{"live_available":bool(os.getenv("SARVAM_API_KEY")),"voice_available":bool(os.getenv("SARVAM_API_KEY")),"transliteration_available":bool(os.getenv("SARVAM_API_KEY")),"translation_available":bool(os.getenv("SARVAM_API_KEY")),"translation_max_source_chars":result_translation.MAX_SOURCE,"max_options":4})
             if path.startswith("/api/audit/"):
                 return self.send(200,json.dumps(self.server.store.audit(path.rsplit("/",1)[-1]),indent=2).encode(),"application/json",{"Content-Disposition":'attachment; filename="karya-audit.json"'})
             if path.startswith("/api/run/"):
