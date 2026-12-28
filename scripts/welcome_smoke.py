@@ -181,7 +181,19 @@ with tempfile.TemporaryDirectory() as r, patch.dict(os.environ,{'SARVAM_API_KEY'
      click_uncovered(page,first);expect(page.locator('#approval')).to_be_visible();expect(page.locator('#actionTitle')).to_have_text(presentation_rows[0]['title'])
      assert page.evaluate("selected")== '0' and page.evaluate("run.options.find(o=>o.id===selected).content")==presentation_rows[0]['content']
      expect(page.locator('#preview')).to_contain_text('10:00 AM: 4 students start presentation');expect(page.locator('#preview')).to_contain_text('Assign roles for all four students.')
-     page.locator('#backToWelcome').click();expect(page.locator('#strategy')).to_be_visible();expect(first).to_have_attribute('aria-pressed','true')
+     expect(page.locator('#strategy')).to_be_visible();expect(first).to_have_attribute('aria-pressed','true')
+     expect(page.locator('.hero-grid [data-step="2"]')).to_have_attribute('aria-current','step');expect(page.locator('.hero-grid [data-step]')).to_have_count(3)
+     expect(page.locator('#reviewHelp > summary')).to_have_text('Help');page.locator('#reviewHelp > summary').click();expect(page.locator('#reviewHelp p')).to_be_visible();page.locator('#reviewHelp > summary').click();expect(page.locator('#reviewHelp p')).to_be_hidden()
+     original_preview=page.locator('#preview').inner_text()
+     for lang in ('te','hi','en'):
+      page.locator('#introLang').select_option(lang)
+      if lang!='en':page.locator('[data-intro-script=native]').click()
+      expect(page.locator('#reviewHeading')).to_have_text(page.evaluate("KaryaLocale.translated('Review selected draft')"))
+      expect(page.locator('#preview')).to_have_text(original_preview)
+      expect(first).to_have_attribute('aria-pressed','true')
+      if lang=='te':
+       page.locator('#reviewHeading').scroll_into_view_if_needed();print('KARYA_COMBINED_TE_'+str(w)+'_JPEG='+base64.b64encode(page.screenshot(type='jpeg',quality=65,animations='disabled')).decode(),flush=True)
+     page.locator('#backToOptions').click();expect(page.locator('#approval')).to_be_visible();expect(first).to_have_attribute('aria-pressed','true')
      # The existing technical advanced view keeps full titles, labels and the real teaser, then returns to the clean guided view.
      page.locator('#expertView').evaluate("(el)=>{el.checked=true;el.dispatchEvent(new Event('change'))}")
      expect(first.locator('.option-top > span').first).to_have_text(presentation_rows[0]['title'])
@@ -193,6 +205,9 @@ with tempfile.TemporaryDirectory() as r, patch.dict(os.environ,{'SARVAM_API_KEY'
      assert page.evaluate("selected")== '1' and page.evaluate("run.options.find(o=>o.id===selected).content")==presentation_rows[1]['content']
      expect(page.locator('#preview')).to_contain_text('10:00 AM: Start');expect(page.locator('#preview')).to_contain_text('Opening remarks for a six-slide presentation.')
      assert len(plans)==1
+     assert page.evaluate('run.receipt') is None
+     expect(first).to_have_attribute('aria-pressed','false');expect(second).to_have_attribute('aria-pressed','true')
+     page.locator('#reviewHeading').scroll_into_view_if_needed();print('KARYA_COMBINED_EN_'+str(w)+'_JPEG='+base64.b64encode(page.screenshot(type='jpeg',quality=65,animations='disabled')).decode(),flush=True)
      click_uncovered(page,page.locator('#execute'));expect(page.locator('#receipt .final-document')).to_be_visible()
      src=page.evaluate("run.receipt.download");assert page.request.get(base+src).body()==presentation_rows[1]['content'].encode()
      # Truly indistinguishable titles remain honestly labeled; no generic clock line invented as a differentiator.
