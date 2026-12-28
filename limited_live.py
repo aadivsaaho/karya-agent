@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 from public_demo import DemoHandler, SessionPool, STATIC_FILES, TOKEN, COOKIE
-from server import Handler, STATIC
+from server import Handler, STATIC, log_plan_failure
 from voice import decode_recording
 from result_translation import MAX_SOURCE
 
@@ -132,7 +132,9 @@ class LimitedHandler(DemoHandler):
         except (ValueError,TypeError,KeyError,struct.error):return self.json(400,{'error':'Invalid or oversized request. Use a short reviewed goal or 30-second recording.'})
         except LookupError:return self.json(401,{'error':'Session expired. Reload the page.'})
         except OverflowError:return self.json(429,{'error':'Session limit reached. Use local demo.'})
-        except (OSError,sqlite3.Error):return self.json(503,{'error':'Live test temporarily unavailable.'})
+        except (OSError,sqlite3.Error):
+            if self.path=='/api/plan':log_plan_failure(503,{'category':'service_unavailable'})
+            return self.json(503,{'error':'Live test temporarily unavailable.'})
 
 class Transport(LimitedHandler):
     def send_response(self,code,message=None):self.result_code=code;self.result_headers=[]
