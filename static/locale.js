@@ -191,6 +191,13 @@ Save as Print PDF|ప్రింట్ PDFగా సేవ్ చేయండ�
 PDF could not be saved — try Print PDF|PDF సేవ్ కాలేదు — ప్రింట్ PDF ప్రయత్నించండి|PDF नहीं सहेजी जा सकी — प्रिंट PDF आज़माएं
 Save as PDF|PDFగా సేవ్ చేయండి|PDF में सहेजें
 NEXT STEP|తదుపరి అడుగు|अगला कदम
+Next step|తదుపరి అడుగు|अगला कदम
+Mark when you start|మొదలుపెట్టినప్పుడు గుర్తించండి|शुरू करने पर दर्ज करें
+Try one action from your approved file for two minutes.|ఆమోదించిన ఫైలులోని ఒక్క పనిని రెండు నిమిషాలు ప్రయత్నించండి.|मंज़ूर फ़ाइल का एक काम दो मिनट करके देखें।
+Select if blocked|అడ్డంకి ఉంటే ఎంచుకోండి|रुकावट हो तो चुनें
+Suggestions only. Nothing is sent or scheduled; a changed task needs review.|ఇవి సూచనలు మాత్రమే. ఏదీ పంపలేదు, షెడ్యూల్ చేయలేదు; పని మారితే మళ్లీ సమీక్షించండి.|केवल सुझाव। कुछ भेजा या तय नहीं हुआ; काम बदले तो फिर जाँचें।
+Progress (optional)|పురోగతి (ఐచ్ఛికం)|प्रगति (वैकल्पिक)
+You reported starting; not proof of completion.|మీరు మొదలుపెట్టినట్లు గుర్తించారు; పూర్తి అయినట్లు కాదు.|आपने शुरू करने की सूचना दी; यह काम पूरा होने का प्रमाण नहीं है।
 Start now.|ఇప్పుడే మొదలుపెట్టండి.|अभी शुरू करें।
 I have started my first step|మొదటి అడుగు మొదలుపెట్టాను|मैंने पहला कदम शुरू किया
 First step marked started|మొదటి అడుగు మొదలైంది|पहला कदम शुरू हुआ
