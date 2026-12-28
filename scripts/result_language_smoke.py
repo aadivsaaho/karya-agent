@@ -43,6 +43,7 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 article=page.locator('#receipt .final-document');original=article.inner_text()
                 expect(page.locator('[data-result-language="auto"]')).to_be_checked()
                 expect(page.locator('.result-language-inline input[type=radio]')).to_have_count(4)
+                expect(page.locator('.result-language-note')).to_have_text('New languages send this saved draft to Sarvam and use live API quota. The original stays saved.')
                 expect(page.locator('#receipt .success button')).to_have_count(4)
                 expect(page.locator('#receipt .technical-receipt')).to_be_attached()
                 if w==1366:
