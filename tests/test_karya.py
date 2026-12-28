@@ -698,6 +698,27 @@ class HTTPTests(unittest.TestCase):
             self.assertNotIn(b"# Coding club: beginner workshop agenda",checklist)
             self.assertEqual(digest(checklist),done["receipt"]["sha256"])
             self.assertTrue(verify_chain(done["events"],done["head"]))
+    def test_planner_failure_log_is_safe_and_no_automatic_retry(self):
+        import io
+        from contextlib import redirect_stderr
+        from server import log_plan_failure
+        secret="synthetic private text marker"
+        log=io.StringIO()
+        with redirect_stderr(log),patch.dict("os.environ",{"SARVAM_API_KEY":"fake-only"}),patch("server.sarvam.plan",side_effect=SarvamError(secret,"http_error",{"http_status":429,"request_id":secret,"completion_id":secret})) as provider:
+            with self.assertRaises(HTTPError) as err:
+                self.post("/api/plan",{"goal":secret,"mode":"live"})
+            self.assertEqual(err.exception.code,502)
+            self.assertEqual(json.loads(err.exception.read())["diagnostics"]["category"],"http_error")
+            provider.assert_called_once()
+            log_plan_failure(secret,{"category":secret,"http_status":secret})
+        self.assertEqual(log.getvalue().splitlines(),[
+            "KARYA_PLAN_FAILURE step=plan status=502 category=http_error upstream_http=429",
+            "KARYA_PLAN_FAILURE step=plan status=- category=unknown upstream_http=-",
+        ])
+        self.assertNotIn(secret,log.getvalue())
+        with self.s.store.connect() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM runs").fetchone()[0],0)
+
     def test_live_placeholder_never_becomes_approved_run(self):
         from unittest.mock import patch
         observed=[{"title":"...","tool":"markdown","content":"...","p":.01,"benefit":0,"minutes":1,"risk":0,"caveat":"..."}]*2
