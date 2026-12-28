@@ -1,0 +1,60 @@
+name: KARYA exact travel quality one-off (one call)
+on:
+  push:
+    branches: [travel-exact-oneoff-dec28]
+    paths: ['.github/workflows/travel-exact-oneoff-dec28.yml']
+permissions:
+  contents: read
+concurrency:
+  group: karya-travel-exact-oneoff-dec28
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/travel-exact-oneoff-dec28' && github.event.head_commit.message == 'Run one approved synthetic welcome travel validation Dec28' && github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Confirm exact green candidate and workflow-only change
+        run: |
+          test "$(git rev-parse HEAD^)" = 'a9d44a748b9aa7bca080a6c38ee2cfbf2137efcb'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/travel-exact-oneoff-dec28.yml'
+      - name: Check exact fictional travel task; maximum one 105B request
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: |
+          PYTHONPATH=. python3 - <<'PY'
+          import io,json,os
+          from urllib.request import urlopen
+          from sarvam import _WELCOME_GOALS,plan,travel_example_issues
+          captures=[]
+          def once(req, timeout):
+              if captures: raise RuntimeError("Unexpected retry")
+              captures.append(None)
+              with urlopen(req,timeout=timeout) as response:
+                  data=response.read(128001)
+              captures[0]=data
+              return io.BytesIO(data)
+          goal=_WELCOME_GOALS[0][2]
+          try:
+              options=plan(goal,os.environ['SARVAM_API_KEY'],open_fn=once,output_language='en-IN')
+              assert len(options)==2 and all(not travel_example_issues(a.content) for a in options)
+              print('TRAVEL_VALIDATION_PASS',len(captures))
+              for a in options:
+                  print(json.dumps({'title':a.title,'content':a.content,'caveat':a.caveat},ensure_ascii=False))
+          except Exception as exc:
+              print('TRAVEL_VALIDATION_FAILED',type(exc).__name__,str(exc)[:300])
+              if captures and captures[0]:
+                  try:
+                      raw=json.loads(captures[0])['choices'][0]['message']['content']
+                      data=json.loads(raw)
+                      for a in data.get('candidates',[])[:2]:
+                          safe={k:a.get(k) for k in ('title','content','caveat')}
+                          print('SYNTHETIC_RESULT',json.dumps(safe,ensure_ascii=False)[:8000])
+                          if isinstance(a.get('content'),str):print('ISSUES',travel_example_issues(a['content']))
+                  except Exception:print('No parseable synthetic output')
+              raise
+          PY
