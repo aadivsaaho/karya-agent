@@ -2,6 +2,10 @@
 (function(){
 'use strict';
 const rows=`
+Important details may be missing. Edit the task if you can resolve them, or keep this as an incomplete draft.|ముఖ్యమైన వివరాలు ఇంకా ఉండకపోవచ్చు. తెలిస్తే పనిని మార్చండి, లేకపోతే అసంపూర్ణ డ్రాఫ్ట్‌గా ఉంచండి.|ज़रूरी जानकारी छूटी हो सकती है। यदि पता है तो काम बदलें, या अधूरा मसौदा रखें।
+I understand this draft may need more information.|ఈ డ్రాఫ్ట్‌కు ఇంకా సమాచారం అవసరమవచ్చని నాకు అర్థమైంది.|मैं समझता हूँ कि इस मसौदे में और जानकारी की ज़रूरत हो सकती है।
+Important details may be missing. Acknowledge saving an incomplete draft or edit the task.|ముఖ్యమైన వివరాలు ఉండకపోవచ్చు. అసంపూర్ణ డ్రాఫ్ట్‌ను సేవ్ చేయడానికి అంగీకరించండి లేదా పనిని మార్చండి.|ज़रूरी जानकारी छूटी हो सकती है। अधूरा मसौदा सहेजने की पुष्टि करें या काम बदलें।
+Saved as a draft with possible missing information. Verify the remaining details before relying on it.|సమాచారం ఇంకా అవసరమయ్యే డ్రాఫ్ట్‌గా సేవ్ అయింది. ఉపయోగించే ముందు మిగిలిన వివరాలను నిర్ధారించండి.|संभवतः अधूरी जानकारी वाला मसौदा सहेजा गया। उपयोग से पहले बाकी जानकारी जांच लें।
 I compared dates, amounts and anything marked unknown with the original.|అసలు డ్రాఫ్ట్‌తో తేదీలు, మొత్తాలు, తెలియని వివరాలను పోల్చాను.|मैंने मूल मसौदे से तारीखें, रकम और अज्ञात जानकारी मिलाई है।
 Compare with original saved draft|అసలు సేవ్ చేసిన డ్రాఫ్ట్‌తో పోల్చండి|मूल सहेजे मसौदे से तुलना करें
 Another step is in progress. Your draft is unchanged.|మరో పని జరుగుతోంది. మీ డ్రాఫ్ట్ మారలేదు.|एक और काम जारी है। आपका मसौदा नहीं बदला।
