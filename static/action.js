@@ -82,7 +82,7 @@ function nextStep(option){
  const raw=rawFirstItem(option);
  if(requiresUnconfirmedContact(option,raw))return 'Find one real supplier contact first. Then use the approved quote checklist; stop after two minutes if needed.';
  const item=firstItem(option);
- if(item)return 'Start with this one action from your approved file. Take two minutes; you can stop after that.';
+ if(item)return 'Try one action from your approved file for two minutes.';
  if(!option)return 'Open the verified artifact and review its first item for two minutes.';
  switch(option.tool){
   case 'checklist':return 'Open the verified checklist and act on its first applicable item for two minutes.';
