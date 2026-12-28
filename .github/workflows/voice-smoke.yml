@@ -19,3 +19,143 @@ jobs:
         env:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
         run: PYTHONPATH=. python3 scripts/voice_live_smoke.py
+
+  work_welcome_english:
+    # Manual-only, isolated exact-source branch; no push/PR or reruns.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/validate-work-welcome-manual-40f7594' && github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact reviewed source and decoding prerequisites (no calls)
+        run: |
+          test "$(git rev-parse HEAD^)" = "40f75941f5971fb23b6ede1832b0824b739b0d95"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/voice-smoke.yml"
+          test "$(git hash-object voice.py)" = "1552fa83e70d9f1db43ce93406dceb1f9917a763"
+          test "$(git hash-object server.py)" = "a8153721d0506bb1d6568682593af64a7cb5ec8c"
+          test "$(git hash-object limited_live.py)" = "16e38770cfcdedbf8713b5569710481416512b9a"
+          command -v ffprobe >/dev/null && command -v ffmpeg >/dev/null || sudo apt-get install -y ffmpeg
+          test ! -e test-proof-work-welcome
+          python3 - <<'PY'
+          import ast,textwrap
+          from pathlib import Path
+          lines=Path(".github/workflows/voice-smoke.yml").read_text("utf-8").splitlines()
+          starts=[i for i,line in enumerate(lines) if line.strip().endswith("python3 - <<\x27PY\x27")]
+          assert len(starts)==3
+          for start in starts:
+              end=next(i for i in range(start+1,len(lines)) if lines[i].strip()=="PY")
+              ast.parse(textwrap.dedent("\n".join(lines[start+1:end])))
+          PY
+      - name: Actual fixed English welcome from Bulbul v3 (one attempt, no retries)
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: |
+          PYTHONPATH=. python3 - <<'PY'
+          import base64,hashlib,io,json,os,sqlite3,tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+          from urllib.request import urlopen
+          import voice
+          from limited_live import make_wsgi,END,RESERVE
+          expected="Hi, welcome to KARYA. I help you start digital work you've been putting off, from presentations and interview prep to plans and checklists. Tell me your task, deadline and important details. We review and save only after your approval. What would you like to do today?"
+          assert voice.guide_text("work_welcome","en-IN")==expected
+          assert expected in Path("static/app.js").read_text("utf-8")
+          assert voice.TTS_MODEL=="bulbul:v3" and voice.SPEAKER=="shubh"
+          key=os.environ.get("SARVAM_API_KEY","")
+          attempts=0
+          if not key:
+              print("WELCOME_PROBE_FAIL category=missing_key provider_attempts=0")
+              raise SystemExit(1)
+          def one_transport(req,timeout):
+              global attempts
+              body=json.loads(req.data)
+              assert req.full_url==voice.TTS and req.get_method()=="POST"
+              assert body=={"text":expected,"language_code":"en-IN","model":"bulbul:v3","speaker":"shubh","output_audio_codec":"mp3","speech_sample_rate":24000,"pace":1.0}
+              assert attempts==0,"Second provider request blocked"
+              attempts+=1
+              return urlopen(req,timeout=timeout)
+          real_speak=voice.speak_guide
+          def speak(answer,language,secret):
+              assert answer=="work_welcome" and language=="en-IN" and secret==key
+              return real_speak(answer,language,secret,open_fn=one_transport)
+          def forbidden(*args,**kwargs):raise AssertionError("Unexpected non-Bulbul provider route")
+          with tempfile.TemporaryDirectory() as directory:
+              temp=Path(directory);keyfile=temp/"key"
+              keyfile.write_text(key,encoding="utf-8");keyfile.chmod(0o600)
+              quota=temp/"quota.sqlite"
+              origin="https://example.pythonanywhere.com"
+              app=make_wsgi(origin,quota,keyfile,temp/"sessions",clock=lambda:END-1)
+              def request(path,body=None,cookie=""):
+                  raw=json.dumps(body or {}).encode()
+                  env={"PATH_INFO":path,"REQUEST_METHOD":"POST" if body is not None else "GET",
+                       "HTTP_HOST":"example.pythonanywhere.com","HTTP_ORIGIN":origin,"HTTP_COOKIE":cookie,
+                       "CONTENT_TYPE":"application/json","CONTENT_LENGTH":str(len(raw)),"wsgi.input":io.BytesIO(raw)}
+                  result=[]
+                  data=b"".join(app(env,lambda status,headers:result.extend([int(status.split()[0]),dict(headers)])))
+                  return result[0],result[1],data
+              def reservations():
+                  with sqlite3.connect(quota) as db:return db.execute("SELECT model,cost FROM reservations").fetchall()
+              code,headers,_=request("/")
+              assert code==200
+              cookie=headers["Set-Cookie"].split(";",1)[0]
+              with patch("voice.speak_guide",side_effect=speak),patch("voice.transcribe",side_effect=forbidden),patch("voice.transliterate",side_effect=forbidden),patch("sarvam.plan",side_effect=forbidden),patch("sarvam.critique",side_effect=forbidden),patch("guide_ai.ask",side_effect=forbidden),patch("result_translation.translate",side_effect=forbidden):
+                  invalid,_,_=request("/api/voice/guide",{"answer":"work_welcome","language":"en-IN","consent":False},cookie)
+                  assert invalid==400 and attempts==0 and reservations()==[]
+                  status,_,raw=request("/api/voice/guide",{"answer":"work_welcome","language":"en-IN","consent":True},cookie)
+              charged=reservations()
+              if status!=200:
+                  try:diag=json.loads(raw).get("diagnostics",{})
+                  except (ValueError,TypeError,AttributeError):diag={}
+                  cat=diag.get("category")
+                  safe={"provider_error","http_error","transport_error","missing_key","invalid_envelope","oversized_response"}
+                  upstream=diag.get("http_status")
+                  print("WELCOME_PROBE_FAIL "+json.dumps({"http_status":status,"category":cat if isinstance(cat,str) and cat in safe else "unknown","upstream_http":upstream if type(upstream) is int and 400<=upstream<=599 else None,"provider_attempts":attempts,"reservation_count":len(charged)}))
+                  raise SystemExit(1)
+              answer=json.loads(raw)
+              assert answer["text"]==expected and answer["mime"]=="audio/mpeg"
+              assert attempts==1 and charged==[("bulbul",RESERVE["bulbul"])]
+              mp3=base64.b64decode(answer["audio"],validate=True)
+              assert 10<=len(mp3)<=750000
+              assert mp3.startswith(b"ID3") or mp3[0]==255 and mp3[1]&0xe0==0xe0
+              proof=Path("test-proof-work-welcome");proof.mkdir(exist_ok=False)
+              (proof/"work_welcome_en.mp3").write_bytes(mp3)
+              manifest={"source_commit":"40f75941f5971fb23b6ede1832b0824b739b0d95","voice_blob":"1552fa83e70d9f1db43ce93406dceb1f9917a763","route":"/api/voice/guide","answer":"work_welcome","language":"en-IN","text":expected,"model":"bulbul:v3","speaker":"shubh","provider_attempts":attempts,"bulbul_reservations":len(charged),"source":"Synthetic fixed product welcome; no personal data, natural microphone, or hands-free test.","audio_bytes":len(mp3),"audio_sha256":hashlib.sha256(mp3).hexdigest()}
+              (proof/"work_welcome_evidence.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n","utf-8")
+              print("WELCOME_PROVIDER_PASS provider_attempts=1 bulbul_reservations=1 audio_sha256="+manifest["audio_sha256"]+" bytes="+str(len(mp3)))
+          PY
+      - name: Verify actual MP3 decoding and duration with no access to API secret
+        run: |
+          python3 - <<'PY'
+          import array,hashlib,json,math,subprocess,sys
+          from pathlib import Path
+          audio=Path("test-proof-work-welcome/work_welcome_en.mp3")
+          path=Path("test-proof-work-welcome/work_welcome_evidence.json")
+          manifest=json.loads(path.read_text("utf-8"))
+          data=audio.read_bytes()
+          assert hashlib.sha256(data).hexdigest()==manifest["audio_sha256"]
+          probe=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_entries","stream=codec_name,sample_rate,channels:format=duration","-of","json",str(audio)]))
+          streams=probe["streams"];assert len(streams)==1 and streams[0]["codec_name"]=="mp3"
+          duration=float(probe["format"]["duration"])
+          assert 5<=duration<=50
+          pcm=subprocess.check_output(["ffmpeg","-v","error","-i",str(audio),"-ac","1","-ar","24000","-f","s16le","-"])
+          samples=array.array("h");samples.frombytes(pcm)
+          if sys.byteorder=="big":samples.byteswap()
+          decoded_seconds=len(samples)/24000
+          rms=math.sqrt(sum(x*x for x in samples)/len(samples))
+          assert 5<=decoded_seconds<=50 and abs(decoded_seconds-duration)<1 and rms>50
+          manifest.update({"codec":streams[0]["codec_name"],"sample_rate":int(streams[0]["sample_rate"]),"channels":int(streams[0]["channels"]),"duration_seconds":round(duration,3),"decoded_duration_seconds":round(decoded_seconds,3),"pcm_rms":round(rms,2),"verification":"Exact fixed text sent to Bulbul, valid non-silent MP3 decoded. No independent semantic audio transcription or microphone test."})
+          path.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n","utf-8")
+          print("WELCOME_AUDIO_PASS duration_seconds="+str(manifest["duration_seconds"])+" decoded_seconds="+str(manifest["decoded_duration_seconds"])+" audio_sha256="+manifest["audio_sha256"])
+          PY
+      - name: Upload only synthetic product welcome and evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: karya-work-welcome-en-verified
+          path: |
+            test-proof-work-welcome/work_welcome_en.mp3
+            test-proof-work-welcome/work_welcome_evidence.json
+          if-no-files-found: error
+          retention-days: 3
