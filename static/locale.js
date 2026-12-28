@@ -2,6 +2,15 @@
 (function(){
 'use strict';
 const rows=`
+I checked the translated details and dates.|అనువదించిన వివరాలు, తేదీలు చెక్ చేశాను.|मैंने अनुवादित विवरण और तारीखें जांच ली हैं।
+Choosing another language sends only this saved draft to Sarvam and uses the shared live budget. Your original saved file stays unchanged.|మరో భాష ఎంచుకుంటే సేవ్ చేసిన డ్రాఫ్ట్ మాత్రమే Sarvamకు వెళ్తుంది. షేర్డ్ క్రెడిట్స్ వాడుతుంది. అసలు ఫైలు మారదు.|दूसरी भाषा चुनने पर केवल सहेजा हुआ मसौदा Sarvam को जाएगा। साझा क्रेडिट इस्तेमाल होंगे। मूल फ़ाइल नहीं बदलेगी।
+Live translation unavailable. Your original saved draft remains available.|లైవ్ అనువాదం అందుబాటులో లేదు. అసలు డ్రాఫ్ట్ ఇంకా అందుబాటులో ఉంది.|लाइव अनुवाद उपलब्ध नहीं है। मूल मसौदा उपलब्ध है।
+Original saved draft.|అసలు సేవ్ చేసిన డ్రాఫ్ట్.|मूल सहेजा हुआ मसौदा।
+Original saved draft|అసలు సేవ్ చేసిన డ్రాఫ్ట్|मूल सहेजा हुआ मसौदा
+Preparing a separate translated draft…|విడిగా అనువాద డ్రాఫ్ట్ సిద్ధం చేస్తున్నాం…|अलग अनुवादित मसौदा तैयार हो रहा है…
+Review the translated details before using or downloading this draft.|ఈ డ్రాఫ్ట్ వాడే ముందు అనువదించిన వివరాలను చెక్ చేయండి.|मसौदा इस्तेमाल या डाउनलोड करने से पहले अनुवादित विवरण जांच लें।
+Translation unavailable or unverified. Your previous draft remains unchanged.|అనువాదం అందుబాటులో లేదు లేదా నిర్ధారించబడలేదు. మీ ముందు డ్రాఫ్ట్ మారలేదు.|अनुवाद उपलब्ध नहीं है या सत्यापित नहीं हुआ। पिछला मसौदा अपरिवर्तित है।
+
 Language|భాష|भाषा
 Your progress|మీ పురోగతి|आपकी प्रगति
 Execution stages|పని దశలు|काम के चरण
