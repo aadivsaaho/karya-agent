@@ -56,6 +56,30 @@ def student_presentation_contract(goal):
     duration_unknown=bool(re.search(_DURATION+r".{0,35}"+_UNKNOWN+r"|"+_UNKNOWN+r".{0,35}"+_DURATION,s,re.I))
     # Do not infer a duration from the scheduled starting time.
     return {"slides":n,"members":m,"duration_unprovided":duration_unknown or not duration_given}
+# An auto-language hint is permitted only for a clearly English instruction,
+# never merely because the task uses Latin letters. Roman Telugu/Hindi,
+# explicit language/script requests and mixed-language tasks remain auto.
+_LANGUAGE_OR_SCRIPT_REQUEST=re.compile(r"\b(?:telugu|hindi|roman|tenglish|hinglish|bilingual|multilingual|transliterat\w*|native\s+script|mixed\s+language|code[- ]mix\w*)\b|తెలుగు|హిందీ|हिन्दी|हिंदी|देवनागरी",re.I)
+_OUTPUT_LANGUAGE_DIRECTIVE=re.compile(r"\b(?:answer|respond|write|output|translate)\s+(?:only\s+)?in\s+(?!english\b)\w+",re.I)
+_ROMAN_CUE=re.compile(r"\b(?:nenu|naaku|naku|maa|maaku|maku|kavali|kaavali|cheyandi|cheyyandi|cheyyi|cheyali|ivvandi|ivvu|undi|mujhe|mera|meri|mere|hamara|hame|humko|chahiye|chahie|banao|banaye|karo|kijiye|karna|dena|hai|hain)\b",re.I)
+def presentation_language_hint(goal,selected):
+    if selected in ("en-IN","te-IN","hi-IN"):return selected
+    if selected!="auto":return selected
+    normalized=_normal(goal)
+    if re.search(r"[\u0900-\u097f\u0c00-\u0c7f]",normalized) or _LANGUAGE_OR_SCRIPT_REQUEST.search(normalized) or _OUTPUT_LANGUAGE_DIRECTIVE.search(normalized) or _ROMAN_CUE.search(normalized):
+        return "auto"
+    # Two independent English instruction clauses (not English loanwords
+    # alone): a presentation request, then a concrete deliverable request.
+    if (re.match(r"^(?:please\s+)?(?:prepare|create|draft|make|plan|design)\s+(?:an?|the|my|our)\s+[^.!?\n]{0,180}\bpresentation\b",normalized)
+        and re.search(r"(?:^|[.!?;\n])\s*(?:please\s+)?(?:give|include|provide|add|prepare|create)\s+(?:me\s+)?(?:an?|the|my|our)\s+(?:slide\s+)?outline\b",normalized)):
+        return "en-IN"
+    return "auto"
+
+def presentation_allow_mixed_language(goal):
+    # Do not force a script-consistency decision over an explicit mixed/native/
+    # Roman language preference written in the task itself.
+    return bool(_LANGUAGE_OR_SCRIPT_REQUEST.search(goal) or _OUTPUT_LANGUAGE_DIRECTIVE.search(goal))
+
 def student_presentation_prompt(spec,language):
     labels={
         "te-IN":("స్లైడ్ రూపురేఖలు","బృంద బాధ్యతలు","చివరి తనిఖీ జాబితా"),
@@ -65,16 +89,16 @@ def student_presentation_prompt(spec,language):
     headings=labels.get(language)
     first_labels={"en-IN":"First action:","te-IN":"మొదటి చర్య:","hi-IN":"पहला कदम:"}
     if headings:
-        heading_guidance="Use these Markdown section headings exactly: "+", ".join("## "+x for x in headings)+". End with "+first_labels[language]+" followed by the actual action. "
+        heading_guidance="Use these Markdown section headings exactly: "+", ".join("## "+x for x in headings)+". End with "+first_labels[language]+" followed by the actual action in the same requested language and script. Do not mix another language into this label or action sentence. "
     else:
         # Auto means the user's chosen/task language, never a forced translation.
         # Give exact labels for each possible output script so native-format
         # consistency does not depend on guessing the source language.
-        heading_guidance=("Keep the user's requested language. For native Telugu artifacts use "+
-                          ", ".join("## "+x for x in labels["te-IN"])+", then "+first_labels["te-IN"]+
-                          "; for native Hindi artifacts use "+", ".join("## "+x for x in labels["hi-IN"])+
-                          ", then "+first_labels["hi-IN"]+"; for English or Roman-script artifacts use "+
-                          ", ".join("## "+x for x in labels["en-IN"])+", then "+first_labels["en-IN"]+". ")
+        heading_guidance=("Keep the user's requested language and writing style. Use ONE matching set of labels within each complete artifact; never copy a label or first-action sentence from another language. For English or Roman-script artifacts use "+
+                          ", ".join("## "+x for x in labels["en-IN"])+", then "+first_labels["en-IN"]+
+                          "; for native Telugu artifacts use "+", ".join("## "+x for x in labels["te-IN"])+
+                          ", then "+first_labels["te-IN"]+"; for native Hindi artifacts use "+
+                          ", ".join("## "+x for x in labels["hi-IN"])+", then "+first_labels["hi-IN"]+". ")
     scope=f"Each independent candidate must include precisely {spec['slides']} numbered slide rows (1 through {spec['slides']}), each with a concrete distinct topic and intended content; precisely {spec['members']} numbered or individually labelled student role rows (one per person, with a concrete distinct responsibility); and at least three actual actionable final checklist items. "
     timing=("Presentation duration is unprovided/unknown: state that it is unconfirmed in context; do not invent an end time, presentation duration, or clock-based agenda. A confirmed start time is a deadline/start only. " if spec["duration_unprovided"] else "")
     return "\nEXPLICIT STUDENT PRESENTATION CONTRACT: "+heading_guidance+scope+timing+"Keep the exact task/topic as reviewed; if wording is unclear, mark the unclear detail rather than guessing a subject or correcting speech silently. Keep each artifact independently useful. Finish with one immediate first action the user can perform now using this artifact, e.g. open the slide outline and write slide 1, not a generic group instruction such as everyone should practice. Do not just repeat counts as tasks."
@@ -121,7 +145,61 @@ def _indexed_rows(rows,tag,allow_letters=False):
             else:continue
             result.append((index,_key(match.group(2))))
     return result
-def student_presentation_issues(content,spec):
+def _first_action_parts(s,sections):
+    inline=re.search(r"(?m)^[ \t]*(?:#{1,6}[ \t]+)?("+_FIRST+r")[ \t]*:[ \t]*(?:\n[ \t]*)*(\S[^\n]*)",s,re.I)
+    if inline and not inline.group(2).startswith('#'):return inline.group(1),inline.group(2),s[:inline.start()]+s[inline.end():]
+    heading=re.search(r"(?m)^[ \t]*#{1,6}[ \t]+("+_FIRST+r")[ \t]*:?[ \t]*$",s,re.I)
+    action_rows=_section(sections,r"^"+_FIRST+r"\s*:?\s*$")
+    action=next((re.sub(r"^\s*(?:[-*+]\s+(?:\[[ xX]\]\s*)?)?","",line).strip() for line in action_rows if line.strip()),"")
+    if heading and action:
+        following=re.search(r"(?m)^[ \t]*#{1,6}[ \t]+",s[heading.end():])
+        end=heading.end()+following.start() if following else len(s)
+        return heading.group(1),action,s[:heading.start()]+s[end:]
+    return "", "", s
+
+def _script_counts(value):
+    value=re.sub(r"https?://[^\s]+","",value)
+    counts={"latin":0,"te-IN":0,"hi-IN":0,"other":0}
+    for c in value:
+        if not c.isalpha():continue
+        if "\u0c00"<=c<="\u0c7f":counts["te-IN"]+=1
+        elif "\u0900"<=c<="\u097f":counts["hi-IN"]+=1
+        elif "LATIN" in unicodedata.name(c,""):counts["latin"]+=1
+        else:counts["other"]+=1
+    return counts
+
+def _dominant_script(value):
+    counts=_script_counts(value);total=sum(counts.values())
+    for script in ("latin","te-IN","hi-IN"):
+        if counts[script]>=4 and counts[script]*3>=total*2:return script
+    return None
+
+def _first_action_language_matches(label,action,body,language,allow_mixed):
+    # Explicit locale or conservative English auto hint: the label and
+    # substantive action must match, while Latin proper names, technical terms
+    # and numerals may be carried inside otherwise native text (and vice versa).
+    expected={"en-IN":"latin","te-IN":"te-IN","hi-IN":"hi-IN"}.get(language)
+    first_label={"en-IN":r"first\s+action","te-IN":r"మొదటి\s+(?:చర్య|అడుగు)","hi-IN":r"पहला\s+कदम|पहली\s+कार्रवाई"}
+    if expected:
+        count=_script_counts(action);total=sum(count.values())
+        if not re.fullmatch(first_label[language],label,re.I) or count[expected]<3:return False
+        if expected=="latin":return count[expected]*2>=total
+        # In native text, an English technical phrase or name can be longer
+        # than its native verb. Reject an entirely foreign action or a
+        # competing native script, not ordinary English loanwords.
+        other_native="hi-IN" if expected=="te-IN" else "te-IN"
+        return count[expected]>=count[other_native]
+    if language!="auto" or allow_mixed:return True
+    # Auto Roman/native code-mix is not inferred as English. Only reject an
+    # unequivocal contradiction where BOTH label and dominant action script
+    # differ from the dominant artifact script.
+    base=_dominant_script(body);actual=_dominant_script(action);tag=_dominant_script(label)
+    if base and actual and tag and actual==tag and base!=actual:
+        counts=_script_counts(body)
+        if base!="latin" or counts["te-IN"]==counts["hi-IN"]==counts["other"]==0:return False
+    return True
+
+def student_presentation_issues(content,spec,language=None,allow_mixed=False):
     s=_normal(content)
     sections=_sections(s)
     issue=[]
@@ -136,15 +214,11 @@ def student_presentation_issues(content,spec):
         match=re.match(r"^\s*(?:[-*]\s+(?:\[[ xX]\]\s*)?|\d+[.)]\s+)(.+)$",line)
         if match and _meaningful(match.group(1)):check.append(_key(match.group(1)))
     if len(set(check))<3:issue.append("checklist_items")
-    action=re.search(r"(?m)^\s*(?:#{1,6}\s+)?"+_FIRST+r"\s*:\s*(\S[^\n]*)",s,re.I)
-    action_text=action.group(1) if action else ""
-    if not action_text:
-        # A standalone Markdown heading followed by a concrete action is
-        # semantically equivalent to the label-colon form.
-        action_rows=_section(sections,r"^"+_FIRST+r"\s*:?\s*$")
-        action_text=next((re.sub(r"^\s*(?:[-*+]\s+(?:\[[ xX]\]\s*)?)?","",line).strip() for line in action_rows if line.strip()),"")
+    label,action_text,body=_first_action_parts(s,sections)
     if not _meaningful(action_text) or not re.search(_ARTIFACT,action_text,re.I):
         issue.append("first_action")
+    elif language is not None and not _first_action_language_matches(label,action_text,body,language,allow_mixed):
+        issue.append("first_action_language")
     if spec["duration_unprovided"]:
         # Only assert explicit unsupported presentation-duration claims, or
         # presentation agenda with clock-based entries. Practice/prep duration
