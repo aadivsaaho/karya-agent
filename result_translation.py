@@ -92,9 +92,21 @@ def deadline_relation(line,language):
         match=re.search(pattern,line,re.I)
         return match[1].lower() if match else None
     if language=="te-IN":
-        if re.search(r"లోపు|కల్లా|వరకు|ముందు",line):return "by"
+        if re.search(r"లోపు|కల్లా|వరకు|నాటికి|ముందు",line):return "by"
     if language=="hi-IN":
         if re.search(r"तक|से पहले|से पूर्व",line):return "by"
+    return None
+
+def explicit_native_date_relation(line):
+    """One named date immediately followed by a native deadline/on-date marker."""
+    normalized=unicodedata.normalize("NFC",digit_normalize(line))
+    dates=list(_DATE_PATTERN.finditer(normalized))
+    if len(dates)!=1:return None
+    tail=normalized[dates[0].end():].lstrip(" \t\u200c\u200d")
+    if re.match(r"(?:లోపు|కల్లా|వరకు|నాటికి|కంటే ముందు|ముందు|तक|से पहले|से पूर्व)(?:$|[\W])",tail):
+        return "by"
+    if re.match(r"(?:నాడు|రోజున|को)(?:$|[\W])",tail):
+        return "on"
     return None
 
 def validate_preview(source,target,content):
@@ -116,6 +128,9 @@ def validate_preview(source,target,content):
             raise SarvamError("Translation did not preserve an explicit by-date; original unchanged.","translation_validation")
         if target!="en-IN" and relation=="on" and deadline_relation(b,target)=="by":
             raise SarvamError("Translation turned an on-date into a deadline; original unchanged.","translation_validation")
+        reverse=explicit_native_date_relation(a)
+        if target=="en-IN" and reverse and deadline_relation(b,"en-IN")!=reverse:
+            raise SarvamError("Translation did not preserve an explicit native date relationship; original unchanged.","translation_validation")
     # The guard checks a material amount of expected script, not semantic accuracy.
     letters=sum(c.isalpha() for c in content)
     if letters and script_letter_count(content,target)<max(1,letters//4):
