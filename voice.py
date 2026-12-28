@@ -121,15 +121,40 @@ def summary(run,lang):
         "te-IN":"ఈ ప్రయత్నంలో ధృవీకరించిన ఫైల్ రాలేదు. మరో మార్గాన్ని సమీక్షించి అనుమతించిన తర్వాతే మళ్లీ ప్రయత్నిద్దాం.",
         "hi-IN":"इस कोशिश में सत्यापित फ़ाइल नहीं बनी। दूसरा रास्ता देखकर मंज़ूरी दें, फिर कोशिश करेंगे।"}
     else:
-        title=run["options"][0]["title"]
-        phrases={"en-IN":f"I found {count} possible routes. My recommendation is {title}. Review the draft and approve it before I create the file.",
-        "te-IN":f"నేను {count} మార్గాలు కనుగొన్నాను. నా సూచన: {title}. ముసాయిదాను చూసి అనుమతిస్తేనే ఫైల్ తయారు చేస్తాను.",
-        "hi-IN":f"मुझे {count} रास्ते मिले। मेरी सलाह है: {title}। ड्राफ्ट देखकर मंज़ूरी दें, तभी मैं फ़ाइल बनाऊँगा।"}
+        titles=[str(o.get("title",""))[:85] for o in run["options"][:2]]
+        names={"en-IN":["Option 1","Option 2"],"te-IN":["మొదటి ఎంపిక","రెండో ఎంపిక"],"hi-IN":["पहला विकल्प","दूसरा विकल्प"]}[lang]
+        routes=". ".join(f"{n}: {t}" for n,t in zip(names,titles))
+        phrases={"en-IN":f"I found {count} possible routes. {routes}. Read the choices and approve the draft on screen before saving.",
+        "te-IN":f"నేను {count} మార్గాలు కనుగొన్నాను. {routes}. డ్రాఫ్ట్ చూసి స్క్రీన్‌పై ఆమోదించిన తర్వాతే ఫైల్ సేవ్ అవుతుంది.",
+        "hi-IN":f"मुझे {count} रास्ते मिले। {routes}। मसौदा देखकर स्क्रीन पर मंज़ूरी दें, तभी फ़ाइल सहेजी जाएगी।"}
     return string(phrases[lang],MAX_SPEECH)
 
+GUIDE_ANSWERS={
+    "welcome":{"en-IN":"KARYA helps you start postponed digital work. Tell us your task, deadline and requirements. Review two drafts, approve one, and save your file.","te-IN":"కార్య వాయిదా పడిన డిజిటల్ పనిని మొదలుపెట్టడంలో సహాయపడుతుంది. పని, గడువు, అవసరాలు చెప్పండి. డ్రాఫ్టులను చూసి ఒకటి ఆమోదించి ఫైల్ సేవ్ చేయండి.","hi-IN":"कार्य टाले हुए डिजिटल काम को शुरू करने में मदद करता है। काम, समयसीमा और ज़रूरतें बताएं। मसौदे जाँचकर एक मंज़ूर करें और फ़ाइल सहेजें।"},
+    "details":{"en-IN":"Tell us what you need, the date and time, who it is for, your limits and the finished output you want. Say when a detail is unknown.","te-IN":"ఏం కావాలి, తేదీ, సమయం, ఎవరి కోసం, పరిమితులు, చివరి ఫలితం చెప్పండి. తెలియని వివరాన్ని తెలియదని చెప్పండి.","hi-IN":"क्या चाहिए, तारीख और समय, किसके लिए, सीमाएँ और अंतिम परिणाम बताएं। कोई जानकारी अज्ञात हो तो बताएं।"},
+    "languages":{"en-IN":"Speak or type in Telugu, Hindi or English. Check your transcript before planning. Choose a result language separately if needed.","te-IN":"తెలుగు, హిందీ లేదా ఇంగ్లీషులో చెప్పండి లేదా టైప్ చేయండి. ప్లాన్ ముందు మాటలను చూసుకోండి. అవసరమైతే ఫలిత భాషను విడిగా ఎంచుకోండి.","hi-IN":"तेलुगु, हिंदी या अंग्रेज़ी में बोलें या लिखें। योजना से पहले लिखे शब्द जाँचें। ज़रूरत हो तो परिणाम की भाषा अलग चुनें।"},
+    "approve":{"en-IN":"You choose and review a draft. Only your explicit approval saves a local file. You can download the document or PDF; nothing is sent or scheduled automatically.","te-IN":"డ్రాఫ్ట్ ఎంచుకుని చూసుకోండి. మీ స్పష్టమైన ఆమోదంతోనే స్థానిక ఫైల్ సేవ్ అవుతుంది. డాక్యుమెంట్ లేదా PDF డౌన్‌లోడ్ చేసుకోవచ్చు; ఏదీ ఆటోమేటిక్‌గా పంపదు లేదా షెడ్యూల్ చేయదు.","hi-IN":"मसौदा चुनकर जाँचें। केवल आपकी स्पष्ट मंज़ूरी से स्थानीय फ़ाइल सहेजी जाती है। दस्तावेज़ या PDF डाउनलोड करें; कुछ अपने आप भेजा या तय नहीं होता।"},
+    "credits":{"en-IN":"Live speech and AI use the shared credit budget only when requested. Replaying a prepared voice guide answer uses no new call. The fixed workshop sample is free, not AI-generated.","te-IN":"లైవ్ మాటలు, AI మీరు కోరినప్పుడే షేర్డ్ క్రెడిట్లు వాడతాయి. సిద్ధమైన గైడ్ జవాబు మళ్లీ వినడానికి కొత్త కాల్ లేదు. స్థిర వర్క్‌షాప్ ఉదాహరణ ఉచితం, AI తయారు చేసింది కాదు.","hi-IN":"लाइव आवाज़ और AI अनुरोध पर साझा क्रेडिट इस्तेमाल करते हैं। तैयार गाइड जवाब दोबारा सुनने पर नई कॉल नहीं होती। तय वर्कशॉप उदाहरण मुफ़्त है, AI ने नहीं बनाया।"},
+    "tell":{"en-IN":"Tell me the digital task you keep postponing. What is it about, when is it due, and what finished result do you need? Speak or type, then review the details.","te-IN":"మీరు వాయిదా వేస్తున్న డిజిటల్ పని ఏది? విషయం, గడువు, కావాల్సిన ఫలితం చెప్పండి లేదా టైప్ చేయండి. తర్వాత వివరాలు సమీక్షించండి.","hi-IN":"आप कौन सा डिजिटल काम टाल रहे हैं? विषय, समयसीमा और चाहिए वाला परिणाम बोलें या लिखें। फिर विवरण जाँचें।"},
+    "choose":{"en-IN":"Drafts are ready to compare. Listen to the route summary, read the choices, or say choose first or choose second. Review the selected draft before approval.","te-IN":"డ్రాఫ్టులు పోల్చడానికి సిద్ధంగా ఉన్నాయి. సారాంశం వినండి, ఎంపికలు చదవండి, లేదా మొదటి లేదా రెండో డ్రాఫ్ట్ ఎంచుకోండి అని చెప్పండి. ఆమోదానికి ముందు చూసుకోండి.","hi-IN":"मसौदे तुलना के लिए तैयार हैं। सारांश सुनें, विकल्प पढ़ें, या पहला या दूसरा मसौदा चुनें। मंज़ूरी से पहले जाँचें।"},
+    "review":{"en-IN":"Read the selected draft and check the dates, names and details. If ready, tap Approve and save result. Saying yes does not save anything.","te-IN":"ఎంచుకున్న డ్రాఫ్ట్‌లో తేదీలు, పేర్లు, వివరాలు చూసుకోండి. సిద్ధమైతే ఆమోదించి సేవ్ చేయండి బటన్ నొక్కండి. అవును అని చెప్పడం వల్ల సేవ్ కాదు.","hi-IN":"चुने मसौदे की तारीखें, नाम और विवरण जाँचें। तैयार हों तो मंज़ूर करके सहेजें बटन दबाएं। हाँ कहने से कुछ नहीं सहेजता।"},
+    "result":{"en-IN":"Your approved local file is ready. Choose PDF, formatted document, print PDF or copy text. Review any translated draft before exporting. Take the first action from your approved file.","te-IN":"మీరు ఆమోదించిన ఫైల్ సిద్ధంగా ఉంది. PDF, డాక్యుమెంట్, ప్రింట్ PDF లేదా టెక్స్ట్ కాపీ ఎంచుకోండి. అనువాదాన్ని ఎగుమతి ముందు చూసుకోండి. మొదటి చర్య మొదలుపెట్టండి.","hi-IN":"मंज़ूर फ़ाइल तैयार है। PDF, दस्तावेज़, प्रिंट PDF या टेक्स्ट कॉपी चुनें। अनुवाद निर्यात से पहले जाँचें। पहला कदम शुरू करें।"},
+    "simple":{"en-IN":"In simple terms: tell KARYA one postponed digital task. Check the two draft choices, approve the one you want, save it and take one small step.","te-IN":"సులభంగా చెప్పాలంటే: వాయిదా పడిన ఒక డిజిటల్ పని చెప్పండి. రెండు డ్రాఫ్టులను చూసి కావాల్సినది ఆమోదించండి, సేవ్ చేసి చిన్న అడుగు వేయండి.","hi-IN":"आसान शब्दों में: एक टाला हुआ डिजिटल काम बताएं। दो मसौदे देखें, पसंद वाला मंज़ूर करें, सहेजें और एक छोटा कदम लें।"},
+}
+
+def guide_text(answer,lang):
+    if not isinstance(answer,str) or answer not in GUIDE_ANSWERS or not isinstance(lang,str) or lang not in SPOKEN_LANGUAGES:raise ValueError("Choose a supported KARYA guide answer and language")
+    return string(GUIDE_ANSWERS[answer][lang],MAX_SPEECH)
+
+def speak_guide(answer,lang,key,open_fn=urlopen):
+    return synthesize(guide_text(answer,lang),lang,key,open_fn)
+
 def speak(run,lang,key,open_fn=urlopen):
+    return synthesize(summary(run,lang),lang,key,open_fn)
+
+def synthesize(text,lang,key,open_fn=urlopen):
     if not key:raise SarvamError("Missing SARVAM_API_KEY")
-    text=summary(run,lang)
+    text=string(text,MAX_SPEECH)
     payload={"text":text,"language_code":lang,"model":TTS_MODEL,"speaker":SPEAKER,
              "output_audio_codec":"mp3","speech_sample_rate":24000,"pace":1.0}
     request=Request(TTS,data=json.dumps(payload,ensure_ascii=False).encode(),headers={"api-subscription-key":key,"Content-Type":"application/json"},method="POST")
