@@ -29,10 +29,10 @@ Check actual temple hours and fares before booking."""
 OTHER = TRAVEL.replace("Approach: Public transit","Approach: Hired/shared vehicle").replace("INR 4000","INR 3500").replace("10 AM estimate","11 AM estimate").replace("Water bottle","Refillable water bottle")
 CONTRACT={"markdown":True,"table":False,"travel_example_en":True}
 
-def response(a,b):
+def response(a,b,titles=("Option A","Option B")):
     def candidate(title,content):
         return {"title":title,"tool":"markdown","content":content,"p":.8,"benefit":.7,"minutes":5,"risk":.2,"caveat":"Verify live facts"}
-    return {"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":[candidate("Option A",a),candidate("Option B",b)]})}}]}
+    return {"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"candidates":[candidate(titles[0],a),candidate(titles[1],b)]})}}]}
 
 class WelcomeQuality(unittest.TestCase):
     def test_exact_cards_and_edited_request_scope(self):
@@ -166,3 +166,30 @@ class WelcomeQuality(unittest.TestCase):
                 plan(_WELCOME_GOALS[0][idx],"dummy",output_language="en-IN")
                 prompt=req.call_args.args[2]
                 for marker in markers:self.assertIn(marker,prompt)
+
+    def test_targeted_live_round_accepts_title_duration_and_approach_headings(self):
+        fixture=json.loads((Path(__file__).parent/"fixtures/welcome_targeted_live_dec28.json").read_text())
+        a,b=fixture["outputs"]["2"]
+        for row in (a,b):
+            self.assertEqual(travel_example_issues(row["content"],row["title"]),[])
+            self.assertIn("duration",travel_example_issues(row["content"]))
+        titles=(a["title"],b["title"])
+        parsed=parse_with_format_contract(response(a["content"],b["content"],titles),CONTRACT)
+        self.assertEqual([item.content for item in parsed],[a["content"],b["content"]])
+        self.assertTrue(travel_example_pair_distinct(parsed))
+        for bad in (
+            b["content"].replace("6:30 PM (tentative): Arrive back in Hyderabad.","6:30 PM: Arrive back in Hyderabad the next day."),
+            b["content"].replace("6:30 PM (tentative): Arrive back in Hyderabad.","6:30 AM: Arrive back in Hyderabad."),
+            b["content"].replace("6:30 PM (tentative): Arrive back in Hyderabad.","6:30 PM: Begin return journey to Hyderabad."),
+        ):
+            self.assertIn("itinerary",travel_example_issues(bad,b["title"]))
+            with self.assertRaises(SarvamError):
+                parse_with_format_contract(response(a["content"],bad,titles),CONTRACT)
+        # The actual interview and procurement responses from the same targeted run
+        # must still pass their scoped format/contract checks.
+        for kind in (1,3):
+            rows=fixture["outputs"][str(kind)]
+            with patch("sarvam.structured_request") as req:
+                plan(_WELCOME_GOALS[0][kind],"dummy",output_language="en-IN")
+                parser=req.call_args.args[4]
+                self.assertEqual(len(parser(response(rows[0]["content"],rows[1]["content"],tuple(r["title"] for r in rows)))),2)
