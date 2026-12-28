@@ -1,0 +1,24 @@
+name: Workshop translation one-call exact-candidate probe
+on:
+  push:
+    branches: [validate-workshop-translation-once-9f82592]
+    paths: ['.github/workflows/workshop-translation-once-9f82592.yml']
+permissions:
+  contents: read
+concurrency:
+  group: karya-workshop-probe-9f82592
+  cancel-in-progress: false
+jobs:
+  one-call:
+    if: github.ref == 'refs/heads/validate-workshop-translation-once-9f82592' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Execute one authorized fictional Workshop translation
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          KARYA_APPROVE_WORKSHOP_TRANSLATION_PROBE: "YES"
+        run: PYTHONPATH=. python3 scripts/live_workshop_translation_probe.py
