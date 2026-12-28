@@ -691,6 +691,8 @@ with tempfile.TemporaryDirectory() as root:
                         saved=hf_server.store.get_run(execs[0]['run'])
                         assert saved['valid_chain'] and saved['events'][1]['meta']['context_acknowledged'] is True
                         expect(page.locator('#receipt .warning')).to_be_visible()
+                        page.wait_for_timeout(1800)
+                        assert len(uploads)==3 and len(execs)==1 and page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
                         assert not errors,errors
                     page.close();print('PASS 390: exact spoken missing-context acknowledgment, real server receipt warning, ordinary approval rejected',flush=True)
 
