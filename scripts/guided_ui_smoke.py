@@ -630,6 +630,14 @@ with tempfile.TemporaryDirectory() as root:
                             page.goto(hf_base);page.locator('#introLang').select_option(lang)
                             expect(page.locator('#guideShell')).to_be_hidden();expect(page.locator('#aiVoiceToggle')).to_be_visible()
                             expect(page.locator('#voiceCompact')).to_be_hidden();assert not uploads and not welcomes
+                            # Home is scrollable inside its reserved rail; CTA can
+                            # never be obscured by the one fixed-control equivalent.
+                            page.locator('.hero-cta').scroll_into_view_if_needed()
+                            rail=page.locator('#flowNav').bounding_box();main=page.locator('main').bounding_box();cta=page.locator('.hero-cta').bounding_box()
+                            assert main['y']+main['height']<=rail['y']+.5
+                            assert cta['y']+cta['height']<=rail['y']+.5
+                            assert cta['y']>=main['y']-.5
+                            page.locator('main').evaluate('el=>el.scrollTo(0,0)')
                             page.locator('#aiVoiceToggle').click();expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','true')
                             hf_wait(page,'hfTracks.length>=1')
                             expect(page.locator('#voiceCompact')).to_be_visible()
