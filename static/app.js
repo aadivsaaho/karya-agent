@@ -131,7 +131,7 @@ function refreshReview(){
 }
 function resetCriticalReview(){reviewFields.forEach(el=>{el.value=''});$('#voiceConfirmed').checked=false;refreshReview()}
 reviewFields.forEach(el=>el.addEventListener('change',()=>{$('#voiceConfirmed').checked=false;refreshReview()}));
-function clearVoiceReview(){voicePending=false;resetTypedReview();scriptLang=null;scriptDirty=false;romanEdited=false;show($('#romanBox'),false);$('#romanGoal').value='';scriptView='native';nativeAvailable=true;refreshScriptView();resetCriticalReview();show($('#voiceReview'),false);show($('#voiceTiming'),false);text($('#voiceWords'),'')}
+function clearVoiceReview(){$('#originalHeardTranscript')?.remove();voicePending=false;resetTypedReview();scriptLang=null;scriptDirty=false;romanEdited=false;show($('#romanBox'),false);$('#romanGoal').value='';scriptView='native';nativeAvailable=true;refreshScriptView();resetCriticalReview();show($('#voiceReview'),false);show($('#voiceTiming'),false);text($('#voiceWords'),'')}
 const workshopUse=$('#workshopUse'), workshopFields=$('#workshopFields');
 const workshopInputs=['#workshopDay','#workshopCount','#workshopMinutes','#workshopLang','#workshopFree','#workshopUnknown'];
 function resetWorkshopConfirmation(){ $('#workshopConfirmed').checked=false; }
@@ -167,6 +167,25 @@ function reviewMatchesPlan(){
 function updateVoiceNumbers(){
  const numbers=[...new Set($('#goal').value.match(/\p{Nd}+(?:[.,:/-]\p{Nd}+)*/gu)||[])].slice(0,20);
  text($('#voiceNumbers'),numbers.length?'Recognized numbers: '+numbers.join(' · ')+' — check for omissions.':'No digit values found. Check whether you spoke any amounts, dates or quantities.');
+}
+// Narrow script-only substitutions for common Telugu loanwords. Never
+// guess an unheard word, expand an acronym, or translate an unknown name.
+function teluguNativeLoanwords(value){
+ const words=Object.freeze({college:'కాలేజీ',December:'డిసెంబర్',december:'డిసెంబర్',presentation:'ప్రెజెంటేషన్',student:'స్టూడెంట్',students:'స్టూడెంట్స్',slide:'స్లైడ్',slides:'స్లైడ్స్',budget:'బడ్జెట్',outline:'అవుట్‌లైన్',online:'ఆన్‌లైన్',team:'టీమ్',role:'రోల్',roles:'రోల్స్',final:'ఫైనల్',checklist:'చెక్‌లిస్ట్'});
+ const pattern=/(?:https?:\/\/|www\.)[^\s]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\x60[^\x60]*\x60|(?<![A-Za-z0-9_./\\])(?<![A-Za-z0-9_]-)(?:college|December|december|presentation|students?|slides?|budget|outline|online|team|roles?|final|checklist)(?![A-Za-z0-9_/\\]|\.[A-Za-z0-9_]|-[A-Za-z0-9_])/g;
+ // Restrict to actual native Telugu code-mix. Entirely Roman speech still
+ // uses the existing explicit script conversion/review flow.
+ if(!/[\u0C00-\u0C7F]/.test(value))return value;
+ const converted=value.replace(pattern,word=>Object.hasOwn(words,word)?words[word]:word);
+ return converted.length<=2000?converted:value;
+}
+function retainOriginalHeard(raw,displayed){
+ if(raw===displayed)return;
+ const details=document.createElement('details');details.id='originalHeardTranscript';details.className='task-help';
+ const label=document.createElement('summary');text(label,'Original speech transcript (unchanged)');
+ const note=document.createElement('p');note.className='tiny';text(note,'Common English words were shown in Telugu letters. Check the meaning before confirming.');
+ const original=document.createElement('p');original.className='tiny';original.style.whiteSpace='pre-wrap';original.dataset.originalSpeech='true';text(original,raw);
+ details.append(label,note,original);$('#reviewDetails').append(details);
 }
 function displayVoiceReview(d){
  voicePending=true;refreshTypedReview();$('#plan').disabled=busy;resetCriticalReview();show($('#voiceReview'));updateVoiceNumbers();
@@ -231,10 +250,11 @@ transcribeVoice.onclick=async()=>{
   const d=await post('/api/voice/transcribe',{audio:asBase64(await blob.arrayBuffer()),mime:blob.type,language:recordingLanguage,keyterms:hints,consent:true});
   replyLanguage=d.reply_language;recorded=null;
   if(revision!==goalRevision){voiceNote('Your goal changed during transcription. Choose whether to use the new transcript.');const accepted=window.confirm('Replace your edited goal with this transcript?\n\n'+d.transcript);if(!accepted)return}
-  clearVoiceReview();$('#goal').value=d.transcript;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);
+  clearVoiceReview();const heardLang=d.language||recordingLanguage,raw=d.transcript,displayed=heardLang==='te-IN'?teluguNativeLoanwords(raw):raw;
+  $('#goal').value=displayed;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);retainOriginalHeard(raw,displayed);
   voiceNote(recordingCapped?'Text ready. Recording reached its limit; check the ending.':'Text ready. Check or edit what you said.');
   document.body.dataset.input='text';$('#goal').focus();navigate($('#goalEditor'));
-  if(translitAvailable&&['te-IN','hi-IN'].includes(d.language||recordingLanguage)){scriptLang=d.language||recordingLanguage;const sourcePattern=scriptLang==='te-IN'?/[\u0C00-\u0C7F]/:/[\u0900-\u097F]/;nativeAvailable=sourcePattern.test(d.transcript);scriptView=nativeAvailable?'native':'roman';if(!nativeAvailable)$('#romanGoal').value=d.transcript;show($('#romanBox'));refreshScriptView();text($('#syncNote'),nativeAvailable?'':'The speech service returned English letters. Check the words or switch to the original script.');}
+  if(['te-IN','hi-IN'].includes(heardLang)&&(translitAvailable||(heardLang==='te-IN'&&/[\u0C00-\u0C7F]/.test(raw)))){scriptLang=heardLang;const sourcePattern=scriptLang==='te-IN'?/[\u0C00-\u0C7F]/:/[\u0900-\u097F]/;nativeAvailable=sourcePattern.test(raw);scriptView=nativeAvailable?'native':'roman';if(!nativeAvailable)$('#romanGoal').value=raw;else if(displayed!==raw){const roman=romanizeNative(raw,scriptLang);if(roman.length<=1000)$('#romanGoal').value=roman}show($('#romanBox'));refreshScriptView();text($('#syncNote'),nativeAvailable?'':'The speech service returned English letters. Check the words or switch to the original script.');}
  }catch(e){voiceNote(e.message+' You can still type or edit your goal.')}
  finally{speechBusy=false;voiceControls();refreshScriptView()}
 };
@@ -524,7 +544,7 @@ function romanizeNative(value,lang){
 function refreshScriptView(){refreshCharacterCounts();const visible=!!scriptLang;show($('#scriptControl'),visible&&!expert);$('#goalEditor').dataset.script=scriptView;$('#goalEditor').dataset.scriptState=scriptDirty?'needs-sync':$('#romanGoal').value?'ready':'unconverted';show($('#useEditedRoman'),visible&&scriptDirty&&romanEdited&&!!$('#romanGoal').value.trim());$('#useEditedRoman').disabled=speechBusy||busy;text($('#discardRoman'),scriptDirty&&romanEdited?'Discard English-letter edits':'Use original script only');if(!visible)return;const target=scriptView==='native'?'English letters':scriptLang==='te-IN'?'Telugu script':'Hindi script';const needsConversion=scriptDirty||(scriptView==='native'&&!$('#romanGoal').value)||(scriptView==='roman'&&!nativeAvailable);text($('#scriptSwitch'),needsConversion?(scriptDirty?'Update & switch: ':'Show: ')+target+(scriptView==='roman'?' (Sarvam)':''):'⇄ '+target);$('#scriptSwitch').disabled=speechBusy||busy}
 $('#scriptSwitch').onclick=async()=>{if(!scriptLang||busy||speechBusy)return;const toNative=scriptView==='roman';if(scriptDirty||(!toNative&&!$('#romanGoal').value)||(toNative&&!nativeAvailable)){await syncScript(toNative);if(scriptDirty||(!toNative&&!$('#romanGoal').value)||(toNative&&!nativeAvailable))return}scriptView=toNative?'native':'roman';refreshScriptView();(toNative?$('#goal'):$('#romanGoal')).focus()};
 $('#romanGoal').oninput=()=>{refreshCharacterCounts();if(!nativeAvailable){$('#goal').value=$('#romanGoal').value;goalRevision++;formChanged=true;resetWorkshopConfirmation();updateVoiceNumbers();scriptDirty=false;romanEdited=false}else{scriptDirty=true;romanEdited=true}resetCriticalReview();refreshScriptView();text($('#syncNote'),scriptDirty?'Use your edited English letters or update the other writing style before confirming.':'Check your edited words before confirming.')};
-async function syncScript(toNative){if(!scriptLang||!translitAvailable||speechBusy||busy||resultNavigationBusy())return;const src=toNative?$('#romanGoal'):$('#goal'),dst=toNative?$('#goal'):$('#romanGoal');const value=src.value.trim(),oldDst=dst.value;if(!value||value.length>1000){text($('#syncNote'),'Use up to 1,000 characters for script sync.');return}speechBusy=true;voiceControls();refreshScriptView();text($('#syncNote'),'Updating writing style…');try{const d=toNative?await post('/api/voice/transliterate',{text:value,source:'en-IN',target:scriptLang,consent:true}):{text:romanizeNative(value,scriptLang)};if(!toNative&&/[\u0900-\u097f\u0c00-\u0c7f]/.test(d.text)){text($('#syncNote'),'Some letters need review. Your original text is unchanged.');return}if(src.value.trim()!==value||dst.value!==oldDst){scriptDirty=true;text($('#syncNote'),'A transcript changed during sync; review and sync again.');return}dst.value=d.text;if(toNative){nativeAvailable=true;goalRevision++;formChanged=true;resetWorkshopConfirmation();updateVoiceNumbers()}scriptDirty=false;romanEdited=false;resetCriticalReview();text($('#syncNote'),'Writing style updated. Review your text and confirm important details.')}catch(e){text($('#syncNote'),e.message+' '+(romanEdited?'Your English-letter edits are kept. Use them directly or discard them and correct the original.':'Your task is unchanged. Review your current writing style before confirming.'));if(!toNative&&!$('#romanGoal').value)scriptDirty=false}finally{speechBusy=false;voiceControls();refreshScriptView()}}
+async function syncScript(toNative){if(!scriptLang||(toNative&&!translitAvailable)||speechBusy||busy||resultNavigationBusy())return;const src=toNative?$('#romanGoal'):$('#goal'),dst=toNative?$('#goal'):$('#romanGoal');const value=src.value.trim(),oldDst=dst.value;if(!value||value.length>1000){text($('#syncNote'),'Use up to 1,000 characters for script sync.');return}speechBusy=true;voiceControls();refreshScriptView();text($('#syncNote'),'Updating writing style…');try{const d=toNative?await post('/api/voice/transliterate',{text:value,source:'en-IN',target:scriptLang,consent:true}):{text:romanizeNative(value,scriptLang)};if(!toNative&&/[\u0900-\u097f\u0c00-\u0c7f]/.test(d.text)){text($('#syncNote'),'Some letters need review. Your original text is unchanged.');return}if(src.value.trim()!==value||dst.value!==oldDst){scriptDirty=true;text($('#syncNote'),'A transcript changed during sync; review and sync again.');return}dst.value=d.text;if(toNative){nativeAvailable=true;goalRevision++;formChanged=true;resetWorkshopConfirmation();updateVoiceNumbers()}scriptDirty=false;romanEdited=false;resetCriticalReview();text($('#syncNote'),'Writing style updated. Review your text and confirm important details.')}catch(e){text($('#syncNote'),e.message+' '+(romanEdited?'Your English-letter edits are kept. Use them directly or discard them and correct the original.':'Your task is unchanged. Review your current writing style before confirming.'));if(!toNative&&!$('#romanGoal').value)scriptDirty=false}finally{speechBusy=false;voiceControls();refreshScriptView()}}
 $('#syncNative').onclick=()=>syncScript(true);$('#syncRoman').onclick=()=>syncScript(false);
 
 // Explicitly adopt the visible edited Roman text instead of requiring a metered conversion.
