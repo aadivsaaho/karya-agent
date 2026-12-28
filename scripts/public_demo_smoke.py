@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as root:
                 expect(page.locator("#mode option[value=live]")).to_have_attribute("disabled","")
                 expect(page.locator("#mode option[value=prism]")).to_have_attribute("disabled","")
                 page.locator("#sampleTe").click()
-                page.locator("#plan").click()
+                page.locator("#typedConfirmed").check();page.locator("#plan").click()
                 expect(page.locator("#modeBadge")).to_have_text("LOCAL DEMO")
                 page.locator("#cards .is-recommended").click()
                 expect(page.locator("#approval")).to_be_visible()

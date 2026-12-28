@@ -48,6 +48,10 @@ with tempfile.TemporaryDirectory() as root, patch.dict(os.environ,{'SARVAM_API_K
                     assert all(el.input_value()=='' for el in page.locator('[data-review]').all())
                     page.locator('#plan').click();assert not plans
                     page.locator('#mode').evaluate("(el)=>{el.value='live';el.dispatchEvent(new Event('change'))}")
+                    expect(page.locator('#intent .expert-output')).to_be_hidden()
+                    # The guided journey now selects result language after generation. Exercise the retained expert canonical selector independently of the corrected Roman input.
+                    page.locator('#expertView').evaluate("(el)=>{el.checked=true;el.dispatchEvent(new Event('change'))}")
+                    expect(page.locator('#intent .expert-output')).to_be_visible()
                     page.locator(f'[data-output-lang="{output}"]').click()
                     page.locator('#quickReview').click();expect(page.locator('#voiceConfirmed')).to_be_checked()
                     page.locator('#plan').click()
