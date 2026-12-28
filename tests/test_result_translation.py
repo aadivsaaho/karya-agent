@@ -79,6 +79,8 @@ class TranslationTests(unittest.TestCase):
         for target in ("en-IN","hi-IN"):
             with self.assertRaises(SarvamError):validate_preview(native,target,native)
             with self.assertRaises(SarvamError):validate_preview(native,target,native.replace("ప్రయాణం","ప్రయాణము"))
+        with self.assertRaises(SarvamError):
+            validate_preview("# ప్రయాణం","en-IN","# PDF")
         english="# Trip\n- [ ] Check details\nKARYA PDF URL INR AM\nhttps://example.org/english-translation-words-should-not-count"
         hindi="# यात्रा\n- [ ] विवरण जाँचें\nKARYA PDF URL INR AM\nhttps://example.org/english-translation-words-should-not-count"
         self.assertEqual(validate_preview(native,"en-IN",english),english)
