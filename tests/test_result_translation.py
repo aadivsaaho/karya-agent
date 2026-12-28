@@ -104,6 +104,51 @@ class TranslationTests(unittest.TestCase):
         # Not a blanket negation rule: no explicit uncertainty about this fact.
         self.assertEqual(validate_preview("The venue is not unknown","te-IN","వేదిక తెలుసు"),"వేదిక తెలుసు")
 
+    def test_explicit_relation_is_bound_to_each_named_date_not_a_line_wide_keyword(self):
+        # Independent synthetic reproducer: the old line-wide check accepted a
+        # deadline swapped with a meeting date, even though all digits were intact.
+        en="Submit the report by 9 February and attend the meeting on 10 February."
+        te="9 ఫిబ్రవరి లోపు నివేదిక సమర్పించండి మరియు 10 ఫిబ్రవరి నాడు సమావేశానికి హాజరు కండి."
+        hi="9 फ़रवरी तक रिपोर्ट जमा करें और 10 फ़रवरी को बैठक में शामिल हों।"
+        te_swapped="9 ఫిబ్రవరి నాడు నివేదిక సమర్పించండి మరియు 10 ఫిబ్రవరి లోపు సమావేశానికి హాజరు కండి."
+        hi_swapped="9 फ़रवरी को रिपोर्ट जमा करें और 10 फ़रवरी तक बैठक में शामिल हों।"
+        for source,target,valid,bad in (
+            (en,"te-IN",te,te_swapped),(en,"hi-IN",hi,hi_swapped),
+            (te,"hi-IN",hi,hi_swapped),(hi,"te-IN",te,te_swapped),
+            (te,"en-IN",en,en.replace("by 9","on 9").replace("on 10","by 10")),
+            (hi,"en-IN",en,en.replace("by 9","on 9").replace("on 10","by 10")),
+        ):
+            with self.subTest(source=source,target=target):
+                self.assertEqual(validate_preview(source,target,valid),valid)
+                with self.assertRaises(SarvamError):validate_preview(source,target,bad)
+        # Reverse order of relation types, not dates. Valid translations were
+        # previously rejected because the first English 'on' saw a later 'by'.
+        first_on="Attend the meeting on 9 February; submit the report by 10 February."
+        first_on_te="9 ఫిబ్రవరి నాడు సమావేశానికి హాజరు కండి; 10 ఫిబ్రవరి లోపు నివేదిక సమర్పించండి."
+        first_on_hi="9 फ़रवरी को बैठक में शामिल हों; 10 फ़रवरी तक रिपोर्ट जमा करें।"
+        self.assertEqual(validate_preview(first_on,"te-IN",first_on_te),first_on_te)
+        self.assertEqual(validate_preview(first_on,"hi-IN",first_on_hi),first_on_hi)
+        # Unrelated temporal vocabulary cannot satisfy a deadline marker.
+        with self.assertRaises(SarvamError):
+            validate_preview("Submit by 9 February; check the venue.",
+                             "te-IN","9 ఫిబ్రవరి నాడు సమర్పించండి; ముందుగా వేదికను తనిఖీ చేయండి.")
+        # Keep legitimate date position changes and date plus time grammar.
+        timed="Confirm 10:30 AM by 9 February."
+        self.assertEqual(validate_preview(timed,"te-IN",
+            "9 ఫిబ్రవరి లోపు 10:30 AM సమయాన్ని నిర్ధారించండి."),
+            "9 ఫిబ్రవరి లోపు 10:30 AM సమయాన్ని నిర్ధారించండి.")
+        direct="Confirm by 9 February at 10:30 AM."
+        self.assertEqual(validate_preview(direct,"te-IN",
+            "9 ఫిబ్రవరి 10:30 AM లోపు నిర్ధారించండి."),
+            "9 ఫిబ్రవరి 10:30 AM లోపు నిర్ధారించండి.")
+        self.assertEqual(validate_preview("Send by February 9.","hi-IN","9 फ़रवरी तक भेजें।"),"9 फ़रवरी तक भेजें।")
+        # Unlabelled dates and date placeholders remain valid, while the
+        # existing calendar and placeholder guards are unchanged.
+        neutral="February 9 is the first event."
+        self.assertEqual(validate_preview(neutral,"hi-IN","9 फ़रवरी पहला कार्यक्रम है।"),"9 फ़रवरी पहला कार्यक्रम है।")
+        self.assertEqual(validate_preview("Send by [Date].","te-IN","[Date] లోపు పంపండి."),"[Date] లోపు పంపండి.")
+        with self.assertRaises(SarvamError):validate_preview(en,"te-IN",te.replace("ఫిబ్రవరి","మార్చి",1))
+
     def test_unresolved_fill_in_fields_are_not_translated_or_invented(self):
         # Baseline accepted fabricated Ravi/Ramesh in place of user fields.
         source="# Letter\nDear [Your Name], please confirm the meeting.\nSign: [Signature]"
