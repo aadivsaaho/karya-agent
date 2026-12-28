@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 from engine import Action, append_event, verify_chain, digest, rank, demo_candidates, string, apply_critique
-import sarvam, voice, research, result_translation
+import sarvam, voice, research, result_translation, guide_ai
 from dataclasses import replace
 
 ROOT=Path(__file__).resolve().parent
@@ -263,6 +263,28 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():return self.json(403,{"error":"Invalid local origin"})
         try:
             b=self.body(1400000 if self.path=="/api/voice/transcribe" else 18000)
+            if self.path=="/api/guide/ask":
+                request,lang=guide_ai.validate_request(b)
+                if request is None:return self.json(200,{"kind":"unsupported","message":guide_ai.UNSUPPORTED[lang],"field":"none","token":None,"model_used":False})
+                key=os.getenv("SARVAM_API_KEY")
+                if not key:raise sarvam.SarvamError("Missing key. Use the fixed guide.","missing_key")
+                store=self.server.store
+                cap=max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10"))))
+                store.reserve_call(cap)
+                reply=guide_ai.ask(request,key)
+                token=guide_ai.issue_token(reply["message"],lang,getattr(store,"session","private")) if reply["kind"]!="unsupported" else None
+                return self.json(200,{**reply,"token":token,"model_used":True})
+            if self.path=="/api/guide/speak":
+                if set(b)!={"token","language","consent"} or b.get("consent") is not True:raise ValueError("Explicit guide speech consent required")
+                store=self.server.store
+                lang=b.get("language")
+                message=guide_ai.verify_token(b.get("token"),lang,getattr(store,"session","private"))
+                key=os.getenv("SARVAM_API_KEY")
+                if not key:raise sarvam.SarvamError("Missing key. The written answer is still available.","missing_key")
+                cap=max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10"))))
+                voice_cap=max(1,min(12,int(os.getenv("KARYA_MAX_VOICE_CALLS_PER_DAY","6"))))
+                store.reserve_call(cap,voice_cap)
+                return self.json(200,voice.synthesize(message,lang,key))
             if self.path=="/api/result/translate":
                 if set(b)!={"run","language","consent"} or b.get("consent") is not True:
                     raise ValueError("Explicit result translation consent required")
