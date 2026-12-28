@@ -322,8 +322,17 @@ with tempfile.TemporaryDirectory() as root:
                     expect(page.locator('#guideListenCurrent')).to_be_enabled();page.locator('#guideListenCurrent').click();expect(page.locator('#guideSpeechAudioSlot #voiceAudio')).to_be_visible()
                     say(choose_cmd);expect(page.locator('#guideApply')).to_be_visible();page.locator('#guideApply').click();expect(page.locator('#approval')).to_be_visible()
                     expect(page.locator('#cards .option').nth(1)).to_have_attribute('aria-pressed','true')
-                    page.locator('#guideWords').fill('yes');page.locator('#guideConfirm').click();expect(page.locator('#guideApply')).to_be_hidden();assert not executions
-                    say(approve_cmd);expect(page.locator('#guideApply')).to_be_visible();page.locator('#guideApply').click();assert not executions
+                    for ambiguous in ('yes',"don't save",page.locator('#guideAnswer').inner_text()):
+                        say(ambiguous);expect(page.locator('#guideApply')).to_be_hidden();assert not executions
+                    say(approve_cmd);expect(page.locator('#guideApply')).to_be_visible()
+                    if w==320:
+                        page.locator('#editTask').click();expect(page.locator('#intent')).to_be_visible()
+                        expect(page.locator('#guideApply')).to_be_hidden();assert not executions
+                        page.locator('#plan').click();expect(page.locator('#strategy')).to_be_visible()
+                        assert len(plans)==expected_plans
+                        page.locator('#cards .option').nth(1).click();expect(page.locator('#approval')).to_be_visible()
+                        say(approve_cmd);expect(page.locator('#guideApply')).to_be_visible()
+                    page.locator('#guideApply').click();assert not executions
                     page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible();assert len(executions)==1 and executions[0]['approve'] is True
                     expect(page.locator('#resultSpeech')).to_be_visible();expect(page.locator('#receipt .success button')).to_have_count(4)
                     page.locator('#resultSpeak').click();expect(page.locator('#resultAudioSlot #voiceAudio')).to_be_visible();n=calls.count('speak')
