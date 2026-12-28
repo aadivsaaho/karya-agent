@@ -388,7 +388,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
  const runId=source.id,sourceSha=source.receipt.sha256,known=source.events?.[0]?.meta?.output_language;
  const cacheKey=runId+':'+sourceSha;
  if(resultTranslationCache.key!==cacheKey)resultTranslationCache={key:cacheKey,variants:new Map()};
- const variants=resultTranslationCache.variants;let selected='auto',current=null,pending=false,reviewed=false;
+ const variants=resultTranslationCache.variants;let selected='auto',current=null,pending=false,reviewed=false,statusIsDefault=true;
  const stillHere=()=>run?.id===runId&&article.isConnected;
  const defaultStatus=()=>resultTranslationAvailable?'Original saved draft.':'Live translation unavailable. Your original saved draft remains available.';
  const state=()=>({content:current?.content??original.content,title:current?resultVariantLabels[selected][0]:original.title,filename:current?'karya-translated-'+selected:'karya-draft',translation:current});
@@ -398,7 +398,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
   exportButtons.forEach(b=>b.disabled=pending||!!current&&!reviewed||b.dataset.exportBusy==='true');
  }
  function display(lang,variant){
-  selected=lang;current=variant?.kind==='translation_preview'?variant:null;reviewed=false;
+  selected=lang;current=variant?.kind==='translation_preview'?variant:null;reviewed=false;statusIsDefault=!current;
   renderDocument(article,current?.content??original.content);
   if(current){const p=node('p','translated-provenance',resultVariantLabels[selected][1]);article.prepend(p);article.dataset.translationLanguage=selected;text(status,'Review the translated details before using or downloading this draft.');}
   else{delete article.dataset.translationLanguage;text(status,defaultStatus());}
@@ -412,7 +412,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
    if(lang==='auto'||lang===known){display(lang,null);return;}
    if(variants.has(lang)){display(lang,variants.get(lang));return;}
    if(!resultTranslationAvailable){text(status,'Live translation unavailable. Your original saved draft remains available.');refresh();return;}
-   pending=true;resultTranslationPending=true;text(status,'Preparing a separate translated draft…');refresh();
+   pending=true;resultTranslationPending=true;statusIsDefault=false;text(status,'Preparing a separate translated draft…');refresh();
    try{
     const d=await post('/api/result/translate',{run:runId,language:lang,consent:true});
     if(!d||d.language!==lang||d.source_sha256!==sourceSha||!['translation_preview','original'].includes(d.kind)||typeof d.content!=='string'||!d.content.trim()||!(/^[a-f0-9]{64}$/).test(d.sha256)||await translationDigest(d.content)!==d.sha256||(d.kind==='original'&&d.sha256!==sourceSha))throw new Error('Could not verify this translated draft. Your original is safe.');
@@ -422,7 +422,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
   };
  }
  review.onchange=()=>{reviewed=review.checked;refresh();};
- resultTranslationRefresh=()=>{if(stillHere()){refresh();if(!current&&!pending)text(status,defaultStatus());}};
+ resultTranslationRefresh=()=>{if(stillHere()){refresh();if(statusIsDefault&&!pending)text(status,defaultStatus());}};
  text(status,defaultStatus());refresh();return {state,refresh};
 }
 
