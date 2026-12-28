@@ -284,3 +284,13 @@ body:not(.expert) #backToTask,body:not(.expert) #backToOptions{display:none!impo
  .intro-script-choices button{font-size:10px;min-height:34px;padding:3px 2px}
  .expert header{height:auto;min-height:84px;padding-block:4px}
 }
+
+/* The stage navigation occupies its own bottom row, never overlays scrolling content. */
+@media screen{
+ body:not([data-view="0"]){display:flex;flex-direction:column;height:var(--stage-viewport-height,100dvh);min-height:0;overflow:hidden}
+ body:not([data-view="0"])>header{flex:none}
+ body:not([data-view="0"])>main{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;margin-block:0;padding-bottom:12px;overscroll-behavior-y:contain;scroll-padding-block:10px}
+ body:not([data-view="0"])>main>*{flex-shrink:0}
+ body:not([data-view="0"])>#flowNav{position:static;flex:none;width:min(100%,1160px);margin:0 auto;justify-content:flex-end;gap:6px;padding:6px max(12px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));border-top:1px solid #342f24;background:#080807}
+ body:not([data-view="0"])>#flowNav button{flex:none;box-shadow:none}
+}
