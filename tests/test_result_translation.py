@@ -8,7 +8,6 @@ from result_translation import translate,validate_preview
 from sarvam import SarvamError
 
 SRC="# Trip checklist\n- [ ] Confirm 10:30 AM timing by 29 December\n- [ ] Set ₹2,000 budget\n- [ ] Verify fare; unknown\nhttps://example.org/info"
-TE="# ప్రయాణ జాబితా\n- [ ] డిసెంబర్ 29 లోపు 10:30 AM సమయం నిర్ధారించండి\n- [ ] ₹2,000 బడ్జెట్ పెట్టండి\n- [ ] ప్రయాణ ఛార్జీ నిర్ధారించండి; తెలియదు\nhttps://example.org/info"
 # The validator deliberately preserves numeric order, so use a translation that retains that order.
 TE="# ప్రయాణ జాబితా\n- [ ] 10:30 AM సమయాన్ని 29 డిసెంబర్ లోపు నిర్ధారించండి\n- [ ] ₹2,000 బడ్జెట్ పెట్టండి\n- [ ] ప్రయాణ ఛార్జీ నిర్ధారించండి; తెలియదు\nhttps://example.org/info"
 
@@ -23,7 +22,7 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(translate(SRC,"te-IN","fake-key",fake),TE)
         for altered in (TE.replace("2,000","3,000"),TE.replace("29","30"),TE.replace("10:30","10:00"),
                         TE.replace("- [ ] ","",1),TE.replace("example.org","example.com"),
-                        TE.replace("₹",""),TE+"\nExtra",SRC):
+                        TE.replace("₹",""),TE.replace("లోపు","నాడు"),TE+"\nExtra",SRC):
             with self.subTest(altered=altered):
                 with self.assertRaises(SarvamError):validate_preview(SRC,"te-IN",altered)
         table="# Budget\n| Item | Amount |\n| --- | --- |\n| Travel | ₹2,000 |"
@@ -80,5 +79,13 @@ class TranslationTests(unittest.TestCase):
                 run=json.loads(req("/api/run/"+rid,cookie=cookie)[2])
                 self.assertEqual(run["receipt"],original);self.assertEqual(run["head"],original_head)
                 self.assertEqual(req(original["download"],cookie=cookie)[2],SRC.encode())
+                # A rejected model output consumes one reservation; it is not returned or cached.
+                with patch("result_translation.translate",return_value=TE):
+                    self.assertEqual(post("/api/result/translate",{**payload,"language":"hi-IN"})[0],502)
+                self.assertEqual(reserved(),before+2)
+                with sqlite3.connect(root/"quota.sqlite") as con:
+                    self.assertEqual(con.execute("SELECT count(*) FROM reservations WHERE model='105b'").fetchone()[0],before+2)
+                run=json.loads(req("/api/run/"+rid,cookie=cookie)[2])
+                self.assertEqual(run["receipt"],original);self.assertEqual(run["head"],original_head)
                 key.unlink()
                 self.assertEqual(post("/api/result/translate",payload)[0],403) # inactive trial refuses endpoint
