@@ -1,0 +1,32 @@
+name: Private single-button browser capture (no credits)
+on:
+  push:
+    branches: [founder-private-single-voice-capture-dec29]
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact single-button runtime
+        run: |
+          git merge-base --is-ancestor 40f75941f5971fb23b6ede1832b0824b739b0d95 HEAD
+          git diff --name-only 40f75941f5971fb23b6ede1832b0824b739b0d95 HEAD
+          git diff --exit-code 40f75941f5971fb23b6ede1832b0824b739b0d95 HEAD -- static server.py voice.py sarvam.py guide_ai.py engine.py presentation_contract.py
+      - name: Browser renderer
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.51.0
+          python3 -m playwright install chromium
+          timeout 30 sudo apt-get install -y fonts-noto-core || true
+      - name: Record actual UI controlled replay and local sample
+        run: PYTHONPATH=. python3 scripts/private_single_voice_capture.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: private-single-voice-capture
+          path: capture-single/
+          retention-days: 3
