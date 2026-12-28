@@ -7,7 +7,7 @@ Compare with original saved draft|అసలు సేవ్ చేసిన డ�
 Another step is in progress. Your draft is unchanged.|మరో పని జరుగుతోంది. మీ డ్రాఫ్ట్ మారలేదు.|एक और काम जारी है। आपका मसौदा नहीं बदला।
 
 I checked the translated details and dates.|అనువదించిన వివరాలు, తేదీలు చెక్ చేశాను.|मैंने अनुवादित विवरण और तारीखें जांच ली हैं।
-Choosing another language sends only this saved draft to Sarvam and uses the shared live budget. Your original saved file stays unchanged.|మరో భాష ఎంచుకుంటే సేవ్ చేసిన డ్రాఫ్ట్ మాత్రమే Sarvamకు వెళ్తుంది. షేర్డ్ క్రెడిట్స్ వాడుతుంది. అసలు ఫైలు మారదు.|दूसरी भाषा चुनने पर केवल सहेजा हुआ मसौदा Sarvam को जाएगा। साझा क्रेडिट इस्तेमाल होंगे। मूल फ़ाइल नहीं बदलेगी।
+New languages send this saved draft to Sarvam using shared credits. The original stays saved.|మరో భాష ఎంచుకుంటే సేవ్ చేసిన డ్రాఫ్ట్ మాత్రమే Sarvamకు వెళ్తుంది. షేర్డ్ క్రెడిట్స్ వాడుతుంది. అసలు ఫైలు మారదు.|दूसरी भाषा चुनने पर केवल सहेजा हुआ मसौदा Sarvam को जाएगा। साझा क्रेडिट इस्तेमाल होंगे। मूल फ़ाइल नहीं बदलेगी।
 Live translation unavailable. Your original saved draft remains available.|లైవ్ అనువాదం అందుబాటులో లేదు. అసలు డ్రాఫ్ట్ ఇంకా అందుబాటులో ఉంది.|लाइव अनुवाद उपलब्ध नहीं है। मूल मसौदा उपलब्ध है।
 Original saved draft.|అసలు సేవ్ చేసిన డ్రాఫ్ట్.|मूल सहेजा हुआ मसौदा।
 Original saved draft|అసలు సేవ్ చేసిన డ్రాఫ్ట్|मूल सहेजा हुआ मसौदा
