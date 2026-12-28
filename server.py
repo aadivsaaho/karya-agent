@@ -1,12 +1,12 @@
 """Local KARYA server; no third-party framework needed."""
 from __future__ import annotations
-import argparse, json, os, secrets, sqlite3, threading, time
+import argparse, json, os, re, secrets, sqlite3, threading, time
 from datetime import datetime,timezone
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 from engine import Action, append_event, verify_chain, digest, rank, demo_candidates, string, apply_critique
-import sarvam, voice, research
+import sarvam, voice, research, result_translation
 from dataclasses import replace
 
 ROOT=Path(__file__).resolve().parent
@@ -28,7 +28,7 @@ class Store:
         self.db=self.path/"state.sqlite3"
         self.lock=threading.RLock()
         with self.connect() as c:
-            c.executescript("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS outcomes(tool TEXT PRIMARY KEY,success INTEGER NOT NULL,failure INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS calls(day TEXT PRIMARY KEY,count INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS voice_calls(day TEXT PRIMARY KEY,count INTEGER NOT NULL);")
+            c.executescript("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS outcomes(tool TEXT PRIMARY KEY,success INTEGER NOT NULL,failure INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS calls(day TEXT PRIMARY KEY,count INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS voice_calls(day TEXT PRIMARY KEY,count INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS result_previews(run TEXT NOT NULL, source_sha TEXT NOT NULL, language TEXT NOT NULL, content TEXT NOT NULL, PRIMARY KEY(run,source_sha,language));")
     def connect(self):
         return sqlite3.connect(self.db,timeout=5)
     def memory(self):
@@ -126,6 +126,46 @@ class Store:
         if digest(raw)!=run["receipt"]["sha256"]: raise ValueError("Artifact integrity check failed")
         return raw
 
+    def result_preview(self,rid,language,key,reserve):
+        """Translate only the receipt-backed current artifact, preserving its bytes and audit."""
+        if not isinstance(rid,str) or not re.fullmatch(r"[0-9a-f]{32}",rid) or language not in result_translation.LANGUAGES:
+            raise ValueError("Unknown result or unsupported language")
+        with self.lock,self.connect() as c:
+            run=self.load(c,rid)
+            if not verify_chain(run["events"]) or not run.get("receipt"):
+                raise ValueError("Approve and save a verified result before changing its language")
+            receipt=run["receipt"]
+            match=re.fullmatch(r"/api/artifact/([0-9a-f]{32})/([0-3])",receipt.get("download",""))
+            event=run["events"][-1]
+            if (not match or match[1]!=rid or event.get("kind")!="verified" or
+                event.get("meta",{}).get("action")!=match[2] or
+                event.get("meta",{}).get("sha256")!=receipt.get("sha256") or
+                event.get("meta",{}).get("size")!=receipt.get("bytes")):
+                raise ValueError("Invalid verified artifact")
+            raw=self.artifact(rid,match[2])
+            source=raw.decode("utf-8"); source_sha=receipt["sha256"]
+            meta=run["events"][0]["meta"]
+            source_language=meta.get("output_language") or (meta.get("workshop_review") or {}).get("language")
+            if source_language not in result_translation.LANGUAGES:source_language=None
+            if language==source_language:
+                return {"kind":"original","content":source,"language":language,"source_language":source_language,
+                        "source_sha256":source_sha,"sha256":source_sha,"cached":True}
+            if len(source)>result_translation.MAX_SOURCE:
+                raise ValueError("The saved document is too long for a bounded translation; keep the original.")
+            if not key:raise ValueError("Live translation unavailable. Your verified original is unchanged.")
+            row=c.execute("SELECT content FROM result_previews WHERE run=? AND source_sha=? AND language=?",
+                          (rid,source_sha,language)).fetchone()
+            cached=row is not None
+            if cached:
+                content=result_translation.validate_preview(source,language,row[0])
+            else:
+                reserve()
+                content=result_translation.translate(source,language,key)
+                content=result_translation.validate_preview(source,language,content)
+                c.execute("INSERT INTO result_previews VALUES(?,?,?,?)",(rid,source_sha,language,content))
+            return {"kind":"translation_preview","content":content,"language":language,"source_language":source_language,
+                    "source_sha256":source_sha,"sha256":digest(content.encode()),"cached":cached}
+
 class Handler(BaseHTTPRequestHandler):
     server_version="KARYA/0.1"
     def log_message(self,*args): pass # never log user text
@@ -155,7 +195,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path in files:
                 file,ctype=files[path];return self.send(200,(STATIC/file).read_bytes(),ctype)
-            if path=="/api/status":return self.json(200,{"live_available":bool(os.getenv("SARVAM_API_KEY")),"voice_available":bool(os.getenv("SARVAM_API_KEY")),"transliteration_available":bool(os.getenv("SARVAM_API_KEY")),"max_options":4})
+            if path=="/api/status":return self.json(200,{"live_available":bool(os.getenv("SARVAM_API_KEY")),"voice_available":bool(os.getenv("SARVAM_API_KEY")),"transliteration_available":bool(os.getenv("SARVAM_API_KEY")),"translation_available":bool(os.getenv("SARVAM_API_KEY")),"max_options":4})
             if path.startswith("/api/audit/"):
                 return self.send(200,json.dumps(self.server.store.audit(path.rsplit("/",1)[-1]),indent=2).encode(),"application/json",{"Content-Disposition":'attachment; filename="karya-audit.json"'})
             if path.startswith("/api/run/"):
@@ -169,6 +209,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():return self.json(403,{"error":"Invalid local origin"})
         try:
             b=self.body(1400000 if self.path=="/api/voice/transcribe" else 18000)
+            if self.path=="/api/result/translate":
+                if set(b)!={"run","language","consent"} or b.get("consent") is not True:
+                    raise ValueError("Explicit result translation consent required")
+                key=os.getenv("SARVAM_API_KEY")
+                cap=max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10"))))
+                store=self.server.store
+                return self.json(200,store.result_preview(b.get("run"),b.get("language"),key,lambda:store.reserve_call(cap)))
             if self.path=="/api/voice/transliterate":
                 key=os.getenv("SARVAM_API_KEY")
                 if not key:raise sarvam.SarvamError("Missing key. No script conversion made.")
