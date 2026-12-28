@@ -6,7 +6,7 @@ from server import make_server
 from unittest.mock import patch
 
 GOAL='Create a 45-minute free workshop agenda for my college coding club on Saturday for 15 beginners. The venue is not confirmed.'
-TE="# కోడింగ్ క్లబ్: ప్రారంభ కార్యశాల ప్రణాళిక\n\nశనివారం | 15 మంది ప్రారంభ విద్యార్థులు | ఉచితం\n\n- 5 నిమిషాలు: పరిచయాలు, లక్ష్యాలు\n- 10 నిమిషాలు: చిన్న కోడ్ డెమో\n- 20 నిమిషాలు: జంటలు లేదా చిన్న బృందాలలో సాధన\n- 10 నిమిషాలు: ప్రశ్నలు, తదుపరి అడుగులు\n\nమొత్తం: 45 నిమిషాలు.\nవేదిక: ఇంకా ఖరారు చేయలేదు.\nతదుపరి అడుగు: వేదిక, అందుబాటులో ఉన్న పరికరాలను నిర్ధారించండి.\n"
+TE="# కోడింగ్ క్లబ్: బిగినర్ వర్క్‌షాప్ ఎజెండా\n\nశనివారం | 15 మంది బిగినర్స్ | ఉచితం\n\n- 5 నిమిషాలు: పరిచయాలు మరియు లక్ష్యాలు\n- 10 నిమిషాలు: చిన్న కోడ్ డెమోన్‌స్ట్రేషన్\n- 20 నిమిషాలు: జంటలుగా లేదా చిన్న గ్రూపులుగా ప్రాక్టీస్\n- 10 నిమిషాలు: ప్రశ్నలు మరియు తదుపరి దశలు\n\nమొత్తం: 45 నిమిషాలు.\nవేదిక: ఇంకా నిర్ధారించబడలేదు.\nతదుపరి దశ: వేదిక మరియు అందుబాటులో ఉన్న పరికరాలను నిర్ధారించడం." # exact normalized one-call fixture from run 52259743643
 def digest(s):return hashlib.sha256(s.encode('utf-8')).hexdigest()
 
 with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KEY':''}):
@@ -62,9 +62,9 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                     page.locator('#expertView').evaluate("el=>{el.checked=false;el.dispatchEvent(new Event('change'))}")
                     route,payload=pending_translations.pop();route.fulfill(json=payload)
                 else:page.locator('[data-result-language="te-IN"]').click()
-                expect(article).to_contain_text('కార్యశాల ప్రణాళిక')
+                expect(article).to_contain_text('బిగినర్ వర్క్‌షాప్ ఎజెండా')
                 expect(article).to_have_attribute('data-translation-language','te-IN')
-                for part in ['శనివారం','15 మంది','5 నిమిషాలు','10 నిమిషాలు','20 నిమిషాలు','45 నిమిషాలు','వేదిక: ఇంకా ఖరారు చేయలేదు.','తదుపరి అడుగు:']:
+                for part in ['శనివారం','15 మంది','5 నిమిషాలు','10 నిమిషాలు','20 నిమిషాలు','45 నిమిషాలు','వేదిక: ఇంకా నిర్ధారించబడలేదు.','తదుపరి దశ:']:
                     expect(article).to_contain_text(part)
                 expect(article).not_to_contain_text('Venue: not confirmed.')
                 expect(page.locator('[data-result-language="te-IN"]')).to_be_checked()
@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 with page.expect_download() as html:
                     page.get_by_role('button',name='Download formatted document',exact=True).click()
                 html_body=Path(html.value.path()).read_text('utf-8')
-                assert html.value.suggested_filename=='karya-translated-te-IN.html' and 'KARYA' in html_body and 'కార్యశాల ప్రణాళిక' in html_body and source['receipt']['sha256'] in html_body and digest(TE) in html_body
+                assert html.value.suggested_filename=='karya-translated-te-IN.html' and 'KARYA' in html_body and 'బిగినర్ వర్క్‌షాప్ ఎజెండా' in html_body and source['receipt']['sha256'] in html_body and digest(TE) in html_body
                 with page.expect_download() as pdf:
                     page.get_by_role('button',name='Save as PDF',exact=True).click()
                 translated_pdf_bytes=Path(pdf.value.path()).read_bytes()
@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 expect(page.locator('.result-language-review')).to_be_hidden()
                 expect(page.get_by_role('button',name='Download formatted document',exact=True)).to_be_enabled()
                 page.locator('[data-result-language="te-IN"]').click()
-                expect(article).to_contain_text('కార్యశాల ప్రణాళిక');assert len(requests)==3
+                expect(article).to_contain_text('బిగినర్ వర్క్‌షాప్ ఎజెండా');assert len(requests)==3
                 expect(page.locator('.result-language-review input')).not_to_be_checked()
                 # The actual canonical artifact is unchanged despite translated view.
                 real=page.request.get(base+source['receipt']['download']).body()
