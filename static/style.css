@@ -329,3 +329,12 @@ body:not(.expert) #receipt .result-language-inline legend{font-size:14px;font-we
 #actionCoach #coachStatus:empty{display:none}
 #actionCoach #coachBlocker{margin-block:10px 5px;min-height:44px}
 #actionCoach>details{margin-top:10px;padding-top:10px}
+
+/* Optional bounded voice guide and truthful stage evidence. */
+.guide-shell{order:1;margin:8px 0 12px;padding:10px;border:1px solid #453d30;border-radius:12px;background:#11110f;min-width:0}
+body:not([data-view="0"]):not(.expert) .guide-shell:not([data-guide-on=true]){display:none}
+.guide-shell #guideToggle{min-height:42px;margin:0}
+#guideBody{padding:9px 0 0}#guideBody h2{font-size:18px;margin:4px 0 8px}#guideBody p{margin:7px 0;line-height:1.45}
+.guide-faq,.guide-turn,.guide-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}.guide-turn textarea,.guide-turn label,.guide-turn p{width:100%;margin:0}.guide-turn textarea{min-height:60px}.guide-answer{border-left:2px solid #dbbd72;padding:10px;background:#191610}.guide-shell button{min-height:42px}.guide-shell audio,.result-speech audio{width:100%;max-width:380px;margin:8px 0}.guide-shell #guideStatus:empty,.result-speech #resultSpeechStatus:empty{display:none}.guide-actions .primary{width:auto}.guide-shell #guideApply{width:auto}.model-evidence{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.model-proof{display:inline-block;font-size:11px;font-weight:650;padding:4px 8px;border:1px solid #655439;border-radius:999px;color:#e4cd91;line-height:1.4;margin:3px 0}.result-speech{border:1px solid #453d30;border-radius:12px;padding:10px;margin:12px 0}.result-speech p{margin:5px 0}.result-speech button{min-height:44px}.option .model-opinion{font-size:11px;line-height:1.4;color:#c8bda8;display:block!important}
+@media(max-width:520px){.guide-shell{padding:9px}.guide-faq button,.guide-turn button{font-size:12px}.guide-actions .primary{width:100%}}
+@media print{.guide-shell,.result-speech,.model-evidence,.model-proof{display:none!important}}
