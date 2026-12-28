@@ -144,7 +144,7 @@ def check_voice_controls(page):
         assert stt.call_args.args[0]["keyterms"]==["AI","agenda"]
         expect(page.locator("#voiceReview")).to_be_visible()
         expect(page.locator("#voiceNumbers")).to_contain_text("8")
-        expect(page.locator("#voiceReviewInfo")).to_contain_text("not transcription accuracy")
+        expect(page.locator("#voiceDetectionScore")).to_contain_text("not transcription accuracy")
         page.locator("#plan").click()
         expect(page.locator("#error")).to_contain_text("Confirm")
         expect(page.locator("#cards .option")).to_have_count(0)
