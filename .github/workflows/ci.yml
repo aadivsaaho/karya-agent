@@ -42,3 +42,6 @@ jobs:
 
       - name: Corrected Roman voice transcript after unavailable conversion
         run: PYTHONPATH=. python3 scripts/voice_correction_smoke.py
+
+      - name: Result language preview and original artifact integrity
+        run: PYTHONPATH=. python3 scripts/result_language_smoke.py
