@@ -87,3 +87,111 @@ jobs:
           args=(--confirm-live --case "$GUIDE_CASE" --language "$GUIDE_LANGUAGE")
           if [ "$GUIDE_SPEAK" = "true" ]; then args+=(--speak); fi
           PYTHONPATH=. python3 scripts/live_guide_smoke.py "${args[@]}"
+
+  presentation_distinct_pair:
+    # Explicit manual-only opt-in by branch, never on push/PR or rerun.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/validate-presentation-distinct-pair-manual-1eef5e5' && github.run_attempt == 1 && inputs.guide_smoke != true
+    runs-on: ubuntu-22.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact reviewed runtime and no-credit regression
+        run: |
+          test "$(git rev-parse HEAD^)" = "1eef5e56d99b9160767d015950198e91c8056d43"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/live-smoke.yml"
+          PYTHONPATH=. python3 -m unittest discover -s tests -p test_presentation_language.py -v
+          PYTHONPATH=. python3 -m unittest discover -s tests -p test_student_presentation_contract.py -v
+      - name: One actual 105B English-auto distinct-pair planning attempt (no Prism/TTS/retry)
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: |
+          PYTHONPATH=. python3 - <<'PY'
+          import hashlib,json,os,re,unicodedata
+          from urllib.request import urlopen
+          from presentation_contract import (student_presentation_contract,student_presentation_issues,
+                                             presentation_language_hint,_first_action_parts,_sections,_normal,
+                                             student_presentation_pair_distinct)
+          from sarvam import plan,SarvamError,ENDPOINT
+          goal="Prepare a solar energy presentation on January 12. Three students, five slides, zero budget, duration unknown. Give a slide outline, team roles and a final checklist."
+          # Unspecified currency: count only an explicit zero amount associated
+          # with the budget, never a prefix of a positive decimal or a range.
+          zero_amount=r"(?:[₹$€£]\s*|(?:inr|usd|eur|gbp)\s*)?0(?:\.0+)?(?!\d|[.,]\d)"
+          no_addition=r"(?!\s*(?:[+–—-]|\b(?:to|or|and|plus)\b)\s*(?:[₹$€£]\s*|(?:inr|usd|eur|gbp)\s*)?\d)"
+          budget_pattern=r"\bbudget\s*(?:is\s*)?[:=–—-]?\s*(?:"+zero_amount+r"|zero\b|free\b|nil\b)"+no_addition+r"|(?<![\d.,+\-])(?:"+zero_amount+r"|zero\b)\s+budget\b"
+          duration_pattern=r"\bduration\s*(?:is\s*)?[:=–—-]?\s*\(?\s*(?:unknown|unconfirmed|not\s+(?:yet\s+)?(?:known|specified|provided|confirmed|set)|to\s+be\s+(?:confirmed|determined)|tbd)\b|\b(?:unknown|unconfirmed)\s+(?:presentation\s+)?duration\b"
+          assert all(re.search(budget_pattern,v,re.I) for v in ("Budget: $0","Budget — ₹0.00","Budget: €0.00.","Budget: GBP 0","Budget is zero","Zero budget","$0 budget","Budget: USD 0.0"))
+          assert not any(re.search(budget_pattern,v,re.I) for v in ("Budget: $10","Budget: ₹0.25","Budget: £0.01","Budget: 100","Budget: €0–€50","Budget: $0 and $5","Budget: $5; unrelated cost $0","Budget: 0,500","Budget: 00"))
+          assert all(re.search(duration_pattern,v,re.I) for v in ("Duration: unknown","Duration — unknown","Duration (not yet specified)","Duration: to be determined","Unknown duration","Presentation duration is not provided"))
+          assert not any(re.search(duration_pattern,v,re.I) for v in ("Duration: 15 minutes","Duration confirmed","Unknown budget, duration: 5 minutes"))
+          key=os.environ.get("SARVAM_API_KEY","")
+          attempts=0
+          if not key:
+              print("PRESENTATION_PROBE_FAIL category=missing_key provider_attempts=0")
+              raise SystemExit(1)
+          def once(req,timeout):
+              global attempts
+              body=json.loads(req.data)
+              assert req.full_url==ENDPOINT and req.get_method()=="POST"
+              assert body["model"]=="sarvam-105b" and body["messages"][1]["content"]==goal
+              prompt=body["messages"][0]["content"]
+              assert "clearly written in English" in prompt and "End with First action:" in prompt
+              assert "మొదటి చర్య:" not in prompt and "पहला कदम:" not in prompt
+              assert "substantively distinct in their slide-outline or team-responsibility rows" in prompt
+              assert "do not fabricate differences" in prompt
+              assert attempts==0,"Second provider request blocked"
+              attempts+=1
+              return urlopen(req,timeout=timeout)
+          spec=student_presentation_contract(goal)
+          assert spec=={"slides":5,"members":3,"duration_unprovided":True}
+          assert presentation_language_hint(goal,"auto")=="en-IN"
+          try:
+              options=plan(goal,key,open_fn=once,output_language="auto")
+          except SarvamError as exc:
+              d=exc.diagnostics
+              category=d.get("category")
+              allowed={"provider_error","http_error","transport_error","missing_key","oversized_response",
+                       "invalid_schema","invalid_envelope","invalid_content","invalid_json","invalid_drafts",
+                       "token_cap","filtered","unexpected_finish","refusal_or_tool_call","format_contract",
+                       "deadline_contract","feasibility_contract"}
+              safe={"category":category if isinstance(category,str) and category in allowed else "unknown","provider_attempts":attempts}
+              if type(d.get("http_status")) is int and 400<=d["http_status"]<=599:safe["http_status"]=d["http_status"]
+              known={"slide_outline","team_roles","checklist_items","first_action","first_action_language","unconfirmed_duration"}
+              if isinstance(d.get("presentation_issues"),list):
+                  safe["presentation_issues"]=[{"candidate":r.get("candidate"),"issues":[v for v in r.get("issues",[]) if isinstance(v,str) and v in known]} for r in d["presentation_issues"] if isinstance(r,dict) and r.get("candidate") in (0,1)]
+              if d.get("presentation_pair_issue")=="duplicate_outline_roles":safe["presentation_pair_issue"]="duplicate_outline_roles"
+              print("PRESENTATION_PROBE_FAIL "+json.dumps(safe))
+              raise SystemExit(1)
+          checks={
+              "date":r"\b(?:january|jan\.?)\s+12(?:th)?\b|\b12(?:th)?\s+(?:january|jan\.?)\b",
+              "participants":r"\b(?:three|3)\s+(?:students|team\s+members)\b",
+              "slides":r"\b(?:five|5)\s+slides\b",
+              "budget_zero":budget_pattern,
+              "duration_unknown":duration_pattern,
+          }
+          def english_action(text):
+              # Manual evidence check is deliberately narrower than the
+              # runtime script guard; it does not claim semantic language ID.
+              return bool(re.search(r"\b(?:open|write|draft|create|review|check|list|start|prepare|begin|choose|outline|define|gather|note|identify|organize|organise|design|research|collect|set|add|type|read|arrange|select|make|copy|record|confirm)\b",text,re.I))
+          failures=[]
+          assert len(options)==2 and attempts==1
+          if not student_presentation_pair_distinct([option.content for option in options]):
+              print("PRESENTATION_PROBE_FAIL provider_attempts=1 pair_core_distinct=0")
+              raise SystemExit(1)
+          for i,option in enumerate(options):
+              content=unicodedata.normalize("NFKC",option.content).casefold()
+              missing=[name for name,pattern in checks.items() if not re.search(pattern,content,re.I)]
+              normalized=_normal(option.content)
+              label,first_action,_=_first_action_parts(normalized,_sections(normalized))
+              if label!="first action" or not english_action(first_action):missing.append("english_first_action")
+              issues=student_presentation_issues(option.content,spec,"en-IN")
+              if issues:missing.extend(issues)
+              if missing:failures.append({"candidate":i,"checks":missing})
+              print("CANDIDATE_CHECK "+json.dumps({"candidate":i,"passed":not missing,"missing":missing,"document_sha256":hashlib.sha256(option.content.encode()).hexdigest()}))
+          if failures:
+              print("PRESENTATION_PROBE_FAIL provider_attempts=1 checks="+json.dumps(failures))
+              raise SystemExit(1)
+          print("PRESENTATION_PROBE_PASS provider_attempts=1 candidates=2 English_first_actions=2 all_required_facts_preserved=1 pair_core_distinct=1 no_prism=1 no_tts=1 no_retry=1")
+          PY
