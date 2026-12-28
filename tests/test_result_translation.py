@@ -1,0 +1,84 @@
+"""No provider credits: verify receipt-backed result previews through the public WSGI route."""
+import io,json,sqlite3,tempfile,unittest
+from pathlib import Path
+from unittest.mock import patch
+from engine import Action,digest
+from limited_live import make_wsgi,END
+from result_translation import translate,validate_preview
+from sarvam import SarvamError
+
+SRC="# Trip checklist\n- [ ] Confirm 10:30 AM timing by 29 December\n- [ ] Set ₹2,000 budget\n- [ ] Verify fare; unknown\nhttps://example.org/info"
+TE="# ప్రయాణ జాబితా\n- [ ] డిసెంబర్ 29 లోపు 10:30 AM సమయం నిర్ధారించండి\n- [ ] ₹2,000 బడ్జెట్ పెట్టండి\n- [ ] ప్రయాణ ఛార్జీ నిర్ధారించండి; తెలియదు\nhttps://example.org/info"
+# The validator deliberately preserves numeric order, so use a translation that retains that order.
+TE="# ప్రయాణ జాబితా\n- [ ] 10:30 AM సమయాన్ని 29 డిసెంబర్ లోపు నిర్ధారించండి\n- [ ] ₹2,000 బడ్జెట్ పెట్టండి\n- [ ] ప్రయాణ ఛార్జీ నిర్ధారించండి; తెలియదు\nhttps://example.org/info"
+
+class TranslationTests(unittest.TestCase):
+    def test_adapter_uses_existing_model_and_checks_response(self):
+        def fake(req,timeout):
+            body=json.loads(req.data)
+            self.assertEqual(body["model"],"sarvam-105b")
+            self.assertEqual(body["messages"][1]["content"],SRC)
+            self.assertEqual(body["response_format"]["json_schema"]["name"],"karya_translation")
+            return io.BytesIO(json.dumps({"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"content":TE})}}]}).encode())
+        self.assertEqual(translate(SRC,"te-IN","fake-key",fake),TE)
+        for altered in (TE.replace("2,000","3,000"),TE.replace("29","30"),TE.replace("10:30","10:00"),
+                        TE.replace("- [ ] ","",1),TE.replace("example.org","example.com"),
+                        TE.replace("₹",""),TE+"\nExtra",SRC):
+            with self.subTest(altered=altered):
+                with self.assertRaises(SarvamError):validate_preview(SRC,"te-IN",altered)
+        table="# Budget\n| Item | Amount |\n| --- | --- |\n| Travel | ₹2,000 |"
+        table_te="# బడ్జెట్\n| అంశం | మొత్తం |\n| --- | --- |\n| ప్రయాణం | ₹2,000 |"
+        self.assertEqual(validate_preview(table,"te-IN",table_te),table_te)
+        with self.assertRaises(SarvamError):validate_preview(table,"te-IN",table_te.replace("| ప్రయాణం |","ప్రయాణం "))
+
+    def test_public_session_verified_source_cache_and_budget(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            key=root/"key";key.write_text("fake-key-only-for-tests");key.chmod(0o600)
+            app=make_wsgi("https://example.pythonanywhere.com",root/"quota.sqlite",key,root/"sessions",clock=lambda:END-1)
+            def req(path,body=None,cookie="",origin="https://example.pythonanywhere.com"):
+                raw=json.dumps(body or {}).encode()
+                env={"PATH_INFO":path,"REQUEST_METHOD":"POST" if body is not None else "GET",
+                     "HTTP_HOST":"example.pythonanywhere.com","HTTP_ORIGIN":origin,"HTTP_COOKIE":cookie,
+                     "CONTENT_TYPE":"application/json","CONTENT_LENGTH":str(len(raw)),"wsgi.input":io.BytesIO(raw)}
+                result=[]
+                data=b"".join(app(env,lambda status,headers:result.extend([int(status.split()[0]),dict(headers)])))
+                return result[0],result[1],data
+            cookie=req("/")[1]["Set-Cookie"].split(";")[0]
+            other=req("/")[1]["Set-Cookie"].split(";")[0]
+            def post(path,body,who=cookie,origin="https://example.pythonanywhere.com"):
+                code,_,data=req(path,body,who,origin);return code,json.loads(data)
+            def reserved():
+                with sqlite3.connect(root/"quota.sqlite") as con:return con.execute("SELECT count(*) FROM reservations WHERE model='105b'").fetchone()[0]
+            candidates=[Action("0","Plan","markdown",SRC,.9,.9,2,.1,"Review unknowns"),
+                        Action("1","Alternative","markdown",SRC.replace("Trip checklist","Alternate trip checklist"),.8,.8,5,.1,"Review")]
+            with patch("sarvam.plan",return_value=candidates),patch("sarvam.critique",side_effect=SarvamError("mock unavailable")):
+                code,planned=post("/api/plan",{"mode":"prism","goal":"Trip checklist","output_language":"en-IN"})
+            self.assertEqual(code,200)
+            rid=planned["id"]; payload={"run":rid,"language":"te-IN","consent":True}; before=reserved()
+            with patch("result_translation.translate",return_value=TE) as provider:
+                self.assertEqual(post("/api/result/translate",payload)[0],400) # no approved artifact
+                self.assertEqual(post("/api/result/translate",{**payload,"consent":False})[0],400)
+                self.assertEqual(reserved(),before); provider.assert_not_called()
+                code,saved=post("/api/execute",{"run":rid,"action":"0","approve":True})
+                self.assertEqual(code,200)
+                original=saved["receipt"]; original_head=saved["head"]
+                self.assertEqual(post("/api/result/translate",payload,other)[0],400)
+                self.assertEqual(post("/api/result/translate",payload,cookie,"https://invalid.example")[0],403)
+                self.assertEqual(post("/api/result/translate",{**payload,"text":"injected"})[0],400)
+                self.assertEqual(reserved(),before);provider.assert_not_called()
+                code,preview=post("/api/result/translate",payload)
+                self.assertEqual(code,200);self.assertEqual(preview["kind"],"translation_preview")
+                self.assertEqual(preview["content"],TE);self.assertEqual(preview["sha256"],digest(TE.encode()))
+                self.assertEqual(preview["source_sha256"],original["sha256"]);self.assertFalse(preview["cached"])
+                self.assertEqual(reserved(),before+1);provider.assert_called_once()
+                code,cached=post("/api/result/translate",payload)
+                self.assertEqual(code,200);self.assertTrue(cached["cached"]);self.assertEqual(cached["content"],TE)
+                code,same=post("/api/result/translate",{**payload,"language":"en-IN"})
+                self.assertEqual(code,200);self.assertEqual(same["kind"],"original");self.assertEqual(same["content"],SRC)
+                self.assertEqual(reserved(),before+1);provider.assert_called_once()
+                run=json.loads(req("/api/run/"+rid,cookie=cookie)[2])
+                self.assertEqual(run["receipt"],original);self.assertEqual(run["head"],original_head)
+                self.assertEqual(req(original["download"],cookie=cookie)[2],SRC.encode())
+                key.unlink()
+                self.assertEqual(post("/api/result/translate",payload)[0],403) # inactive trial refuses endpoint
