@@ -32,7 +32,7 @@ _MONTH_INDEX={unicodedata.normalize("NFC",word).casefold():i
               for i,words in enumerate(_MONTH_NAMES,1) for word in words}
 _MONTH_PATTERN="(?:"+"|".join(re.escape(w) for w in sorted(_MONTH_INDEX,key=len,reverse=True))+")"
 _DATE_PATTERN=re.compile(rf"(?<![\d.,:/-])(?P<day1>\d{{1,2}})\s+(?P<month1>{_MONTH_PATTERN})(?![\w\u0900-\u097f\u0c00-\u0c7f])|"
-                         rf"(?<![\w\u0900-\u097f\u0c00-\u0c7f])(?P<month2>{_MONTH_PATTERN})\s+(?P<day2>\d{{1,2}})(?![\d.,:/-])",re.I)
+                         rf"(?<![\w\u0900-\u097f\u0c00-\u0c7f])(?P<month2>{_MONTH_PATTERN})\s+(?P<day2>\d{{1,2}})(?![\d:/-]|[.,]\d)",re.I)
 _TIME_PATTERN=re.compile(r"(?<![\d.,:/-])(\d{1,2}):(\d{2})(?![\d:])(?:\s*(AM|PM)\b)?",re.I)
 
 def typed_dates_times(line):
