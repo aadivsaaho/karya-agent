@@ -247,7 +247,7 @@ body:not(.expert) #intent .expert-output{display:none!important}
 #flowNav[hidden]{display:none!important}
 #flowNav button,#flowNav #backToWelcome{position:static;min-height:44px;margin:0;padding:8px 12px;min-width:68px;box-shadow:0 3px 14px #0008;background:#211d16;border-color:#8f794d}
 body:not([data-view="0"]) main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
-body:not(.expert) #backToTask,body:not(.expert) #backToOptions{display:none!important}
+body:not(.expert) #backToTask{display:none!important}
 @media print{#flowNav{display:none!important}}
 
 /* Compact independent language selector for the saved-result view. */
@@ -314,5 +314,4 @@ body[data-view="3"]:not(.expert) #strategy{margin-bottom:0;border-bottom:0;borde
 body[data-view="3"]:not(.expert) #approval{margin-top:0;border-top:0;border-top-left-radius:0;border-top-right-radius:0;padding-top:20px}
 body:not(.expert) #actionTitle{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 body.expert #reviewHeading{display:none}
-body[data-view="3"]:not(.expert) #backToTask{display:none}
 body[data-view="3"]:not(.expert) #approval{scroll-margin-top:0}
