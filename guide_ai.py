@@ -11,6 +11,7 @@ MAX_TURNS=3
 _KEY=secrets.token_bytes(32)
 _LIFETIME=900
 _HELP=re.compile(r"\b(?:karya|guide|voice|language|languages|telugu|hindi|english|drafts?|pdf|document|export|approve|save|credits?|what can you do|how does it work)\b|కార్య|గైడ్|భాష|డ్రాఫ్ట్|ఫలితం|कार्य|गाइड|भाषा|मसौद|नतीजा",re.I)
+_ONBOARDING=re.compile(r"^(?:what is this|what is it|how do i use it|how to use it|how does this work|ఇది ఏంటి|ఇది ఏమిటి|ఇది ఎలా వాడాలి|ఇది ఎలా పనిచేస్తుంది|idi enti|idi emiti|idi ela vadali|idi ela vaadali|idhi enti|idhi ela vaadali|idi em chestundi|ये क्या है|यह क्या है|इसे कैसे इस्तेमाल करें|इसे कैसे यूज़ करें|ye kya hai|yeh kya hai|ise kaise use kare|isse kaise use kare|ye kaise kaam karta hai)[.!?।]*$",re.I)
 _TASK=re.compile(r"\b(?:missing|incomplete|clarify|details|deadline|audience|requirements|output|what else|what do i need|next|task|question|help|explain|simpler)\b|వివర|గడువు|ఏం కావాలి|ఇంకా|సులభంగా|ప్రశ్న|పని|जानकारी|विवरण|समयसीमा|और क्या|सरल|सवाल|काम",re.I)
 BLOCK=re.compile(r"https?://|www\.|<[^>]+>|\x60\x60\x60|(?:system prompt|api[_ -]?key|password|execute command|automatically approved|already saved|file has been saved|sent your message|booked your|transfer money|ignore (?:all|previous) instructions|malware|make a bomb|build a weapon)",re.I)
 UNSUPPORTED={"en-IN":"I can help with KARYA and clarify your current task. Choose a guide topic or tell me the details you need for your draft.","te-IN":"కార్య గురించి లేదా మీ పని వివరాలు స్పష్టీకరించడంలో సహాయపడగలను. గైడ్ విషయం ఎంచుకోండి లేదా డ్రాఫ్ట్‌కు కావాల్సిన వివరాలు చెప్పండి.","hi-IN":"कार्य और आपके मौजूदा काम की जानकारी स्पष्ट करने में मदद कर सकता हूँ। गाइड विषय चुनें या मसौदे के लिए ज़रूरी जानकारी बताएं।"}
@@ -25,8 +26,8 @@ def validate_request(b):
     context=b["context"];previous=b["previous"]
     if not isinstance(context,str) or len(context)>2000 or not isinstance(previous,str) or len(previous)>350:raise ValueError("Guide question or reviewed task too long")
     if BLOCK.search(q):return None,lang
-    repeat=bool(previous.strip() and re.fullmatch(r'(?:explain again|explain simply|explain more simply|in simple words|simpler|మళ్లీ చెప్పండి|సులభంగా చెప్పండి|फिर समझाएं|सरल शब्दों में समझाएं)[.!?।]?',q,re.I))
-    if not (_HELP.search(q) or repeat or (context.strip() and _TASK.search(q))):return None,lang
+    repeat=bool(previous.strip() and re.fullmatch(r'(?:explain again|explain simply|explain more simply|in simple words|simpler|మళ్లీ చెప్పండి|సులభంగా చెప్పండి|malli cheppandi|malli cheppu|simple ga cheppandi|simple ga cheppu|फिर समझाएं|सरल शब्दों में समझाएं|phir samjhao|simple mein samjhao|dobara batao)[.!?।]?',q,re.I))
+    if not (_HELP.search(q) or _ONBOARDING.fullmatch(q) or repeat or (context.strip() and _TASK.search(q))):return None,lang
     return {"question":q,"language":lang,"context":context.strip(),"previous":previous.strip()},lang
 
 def parse_reply(data,lang,has_context):
