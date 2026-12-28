@@ -2,9 +2,9 @@
 import io,json,sqlite3,tempfile,unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
-from engine import Action,digest,english_workshop_candidates
+from engine import Action,digest,english_workshop_candidates,telugu_workshop_candidates
 from limited_live import make_wsgi,END
-from result_translation import MAX_SOURCE,placeholder_tokens,translate,validate_preview
+from result_translation import MAX_SOURCE,corroborated_native_language,placeholder_tokens,translate,validate_preview
 from sarvam import SarvamError
 from server import Store
 
@@ -57,6 +57,57 @@ class TranslationTests(unittest.TestCase):
         with self.assertRaises(SarvamError):validate_preview("10:30 AM by 29 December, 4 guests","te-IN","29 డిసెంబర్ లోపు 10:30 AM, 4 అతిథులు")
         with self.assertRaises(SarvamError):validate_preview("By 29 December and on 30 November","te-IN","30 డిసెంబర్ లోపు మరియు 29 నవంబర్ నాడు")
         with self.assertRaises(SarvamError):validate_preview("10:30 AM and 6:00 PM","te-IN","6:00 PM మరియు 10:30 AM సమయాలు")
+
+    def test_mixed_source_native_ordinal_and_attached_meridiem_preserve_facts(self):
+        # Synthetic equivalent of a reported mixed-language document, not a
+        # captured user's source or the unavailable provider response.
+        source=("# College presentation - December 27\n\n"
+                "**Context:** 3 students, 5 slides, budget ₹600, December 27 ఉదయం 10:00 AM-కు presentation.\n\n"
+                "## Agenda\n- 10:00 AM: 3 students begin.\n- 10:05 AM: Introduction.\n"
+                "- [ ] Confirm venue; unknown.\nhttps://example.org/agenda")
+        te=("# కాలేజీ ప్రెజెంటేషన్ - 27వ డిసెంబర్\n\n"
+            "**సందర్భం:** 3 మంది స్టూడెంట్స్, 5 స్లైడ్స్, బడ్జెట్ ₹600, 27వ డిసెంబర్ ఉదయం 10:00 AMకు ప్రెజెంటేషన్.\n\n"
+            "## కార్యక్రమం\n- 10:00 AM: 3 మంది విద్యార్థులు ప్రారంభిస్తారు.\n- 10:05 AM: పరిచయం.\n"
+            "- [ ] వేదికను నిర్ధారించండి; తెలియదు.\nhttps://example.org/agenda")
+        en=source.replace("ఉదయం 10:00 AM-కు presentation.", "at 10:00 AM presentation.")
+        hi=("# कॉलेज प्रस्तुति - 27 दिसंबर\n\n"
+            "**संदर्भ:** 3 छात्र, 5 स्लाइड, बजट ₹600, 27 दिसंबर सुबह 10:00 AM प्रस्तुति।\n\n"
+            "## कार्यक्रम\n- 10:00 AM: 3 छात्र शुरू करते हैं।\n- 10:05 AM: परिचय।\n"
+            "- [ ] स्थान की पुष्टि करें; अज्ञात।\nhttps://example.org/agenda")
+        for a,b,target in ((source,te,"te-IN"),(source,hi,"hi-IN"),(te,en,"en-IN"),
+                           (te,hi,"hi-IN"),(hi,te,"te-IN")):
+            with self.subTest(target=target):
+                self.assertEqual(validate_preview(a,target,b),b)
+        self.assertEqual(validate_preview(source,"te-IN",te.replace("AMకు","AMకి")),te.replace("AMకు","AMకి"))
+        # Day-first and month-first ordinals are the same date, but explicit
+        # deadline and appointment words must remain attached to the same date.
+        deadline="Submit by December 27."
+        native="డిసెంబర్ 27వ తేదీ లోపు సమర్పించండి."
+        self.assertEqual(validate_preview(deadline,"te-IN",native),native)
+        self.assertEqual(validate_preview(native,"en-IN",deadline),deadline)
+        appointment="Meet on December 27."
+        native_on="డిసెంబర్ 27వ తేదీన కలవండి."
+        self.assertEqual(validate_preview(appointment,"te-IN",native_on),native_on)
+        self.assertEqual(validate_preview(native_on,"en-IN",appointment),appointment)
+        for a,b,target in (
+            (deadline,native.replace("లోపు","నాడు"),"te-IN"),
+            (native,deadline.replace("by","on"),"en-IN"),
+            (native_on,appointment.replace("on","by"),"en-IN"),
+            (source,te.replace("27వ డిసెంబర్","28వ డిసెంబర్",1),"te-IN"),
+            (source,te.replace("27వ డిసెంబర్","27వ నవంబర్",1),"te-IN"),
+            (source,te.replace("27వ డిసెంబర్","27వ రోజు",1),"te-IN"),
+            (source,te.replace("10:00 AMకు","10:00 PMకు"),"te-IN"),
+            (source,te.replace("10:00 AMకు","10:00కు"),"te-IN"),
+            (source,te.replace("10:00 AMకు","10:00 AMకుSomething"),"te-IN"),
+            (source,te.replace("10:00 AMకు","10:01 AMకు"),"te-IN"),
+            (source,te.replace("₹600","₹601"),"te-IN"),
+            (source,te.replace("3 మంది స్టూడెంట్స్, 5 స్లైడ్స్","5 మంది స్టూడెంట్స్, 3 స్లైడ్స్"),"te-IN"),
+            (source,te.replace("## కార్యక్రమం","కార్యక్రమం"),"te-IN"),
+            (source,te.replace("తెలియదు","నిర్ధారించారు"),"te-IN"),
+            (source,te.replace("example.org","example.net"),"te-IN"),
+        ):
+            with self.subTest(target=target,b=b):
+                with self.assertRaises(SarvamError):validate_preview(a,target,b)
 
     def test_actual_native_echo_and_script_label_inflation(self):
         # Actual controlled TE->EN call, run 52235816729: model echoed
@@ -184,21 +235,65 @@ class TranslationTests(unittest.TestCase):
             self.assertEqual(store.artifact(run["id"],"0"),source.encode())
             self.assertEqual(store.get_run(run["id"])["receipt"],saved["receipt"])
 
+    def test_same_target_mixed_requested_locale_is_not_a_confirmed_source(self):
+        mixed="# College presentation\n**సందర్భం:** 3 మంది విద్యార్థులు, 5 స్లైడ్స్, ₹600.\n- Review slides; unknown venue."
+        te="# కాలేజీ ప్రెజెంటేషన్\n**సందర్భం:** 3 మంది విద్యార్థులు, 5 స్లైడ్స్, ₹600.\n- స్లైడ్స్ సమీక్షించండి; వేదిక తెలియదు."
+        known="# కాలేజీ ప్రెజెంటేషన్\n- AI సాంకేతిక పరిచయం మరియు PDF సమీక్షించండి.\nhttps://example.org/info"
+        self.assertIsNone(corroborated_native_language(mixed,"te-IN"))
+        self.assertEqual(corroborated_native_language(known,"te-IN"),"te-IN")
+        self.assertIsNone(corroborated_native_language("Nenu 3 students ki slides tayaru cheyali","en-IN"))
+        self.assertIsNone(corroborated_native_language("Nenu 3 students ki slides tayaru cheyali","te-IN"))
+        echo=mixed.replace("; unknown venue","")
+        for lang in ("en-IN","te-IN"):
+            with self.assertRaisesRegex(SarvamError,"echoed the source"):
+                validate_preview(echo,lang,echo)
+            with self.assertRaises(SarvamError):validate_preview(mixed,lang,mixed)
+        self.assertEqual(validate_preview(mixed,"te-IN",te),te)
+        with tempfile.TemporaryDirectory() as temp:
+            store=Store(temp);reserve=Mock()
+            actions=[Action("0","Plan","markdown",mixed,.9,.9,2,.1,"Review"),
+                     Action("1","Alternative","markdown",mixed.replace("College","Alternate"),.8,.8,3,.1,"Review")]
+            run=store.create("Fictional presentation","prism",actions,output_language="te-IN")
+            saved=store.execute(run["id"],"0",True)
+            self.assertIsNone(saved["source_language"])
+            with patch("result_translation.translate",return_value=te) as provider:
+                preview=store.result_preview(run["id"],"te-IN","fake-key",reserve)
+                self.assertEqual(preview["kind"],"translation_preview")
+                self.assertIsNone(preview["source_language"])
+                self.assertEqual(preview["content"],te)
+                self.assertNotEqual(preview["sha256"],saved["receipt"]["sha256"])
+                self.assertTrue(store.result_preview(run["id"],"te-IN","fake-key",reserve)["cached"])
+                reserve.assert_called_once();provider.assert_called_once()
+            self.assertEqual(store.artifact(run["id"],"0"),mixed.encode())
+            self.assertEqual(store.get_run(run["id"])["receipt"],saved["receipt"])
+            self.assertEqual(store.get_run(run["id"])["head"],saved["head"])
+            for language,candidates in (("te-IN",telugu_workshop_candidates()),("en-IN",english_workshop_candidates())):
+                with self.subTest(language=language):
+                    demo=store.create("Fixed sample","demo",candidates)
+                    demo=store.execute(demo["id"],"0",True)
+                    self.assertEqual(demo["source_language"],language)
+                    with patch("result_translation.translate") as provider:
+                        original=store.result_preview(demo["id"],language,None,reserve)
+                        self.assertEqual(original["kind"],"original")
+                        self.assertEqual(original["sha256"],demo["receipt"]["sha256"])
+                        provider.assert_not_called()
+            reserve.assert_called_once()
+
     def test_source_length_cap_keeps_original_and_same_language_without_reservation(self):
         with tempfile.TemporaryDirectory() as temp:
             store=Store(temp)
-            content="# Draft\n"+"a"*(MAX_SOURCE+1)
+            content="# ముసాయిదా\n"+"క"*(MAX_SOURCE+1)
             actions=[Action("0","Plan","markdown",content,.9,.9,2,.1,"Review"),
-                     Action("1","Alternative","markdown",content.replace("Draft","Alternative"),.8,.8,3,.1,"Review")]
-            run=store.create("A long but valid draft","prism",actions,output_language="en-IN")
+                     Action("1","Alternative","markdown",content.replace("ముసాయిదా","ప్రత్యామ్నాయం"),.8,.8,3,.1,"Review")]
+            run=store.create("A long but valid draft","prism",actions,output_language="te-IN")
             saved=store.execute(run["id"],"0",True)
             reserve=Mock()
             with patch("result_translation.translate") as provider:
-                same=store.result_preview(run["id"],"en-IN","fake-key",reserve)
+                same=store.result_preview(run["id"],"te-IN","fake-key",reserve)
                 self.assertEqual(same["kind"],"original")
                 self.assertEqual(same["content"],content)
                 with self.assertRaisesRegex(ValueError,"too long"):
-                    store.result_preview(run["id"],"te-IN","fake-key",reserve)
+                    store.result_preview(run["id"],"en-IN","fake-key",reserve)
                 reserve.assert_not_called();provider.assert_not_called()
             self.assertEqual(store.get_run(run["id"])["receipt"],saved["receipt"])
             self.assertEqual(store.artifact(run["id"],"0"),content.encode())
@@ -352,18 +447,24 @@ class TranslationTests(unittest.TestCase):
                 self.assertEqual(reserved(),before+1);provider.assert_called_once()
                 code,cached=post("/api/result/translate",payload)
                 self.assertEqual(code,200);self.assertTrue(cached["cached"]);self.assertEqual(cached["content"],TE)
-                code,same=post("/api/result/translate",{**payload,"language":"en-IN"})
-                self.assertEqual(code,200);self.assertEqual(same["kind"],"original");self.assertEqual(same["content"],SRC)
-                self.assertEqual(reserved(),before+1);provider.assert_called_once()
+                # The explicit English request is not proof of actual language.
+                # A cached Telugu variant stays unchanged; an explicit English
+                # selection can request its own separate reviewed result.
+                self.assertIsNone(saved["source_language"])
+                with patch("result_translation.translate",return_value=SRC) as english:
+                    code,same=post("/api/result/translate",{**payload,"language":"en-IN"})
+                    self.assertEqual(code,200);self.assertEqual(same["kind"],"translation_preview")
+                    self.assertEqual(same["content"],SRC);english.assert_called_once()
+                self.assertEqual(reserved(),before+2);provider.assert_called_once()
                 run=json.loads(req("/api/run/"+rid,cookie=cookie)[2])
                 self.assertEqual(run["receipt"],original);self.assertEqual(run["head"],original_head)
                 self.assertEqual(req(original["download"],cookie=cookie)[2],SRC.encode())
                 # A rejected model output consumes one reservation; it is not returned or cached.
                 with patch("result_translation.translate",return_value=TE):
                     self.assertEqual(post("/api/result/translate",{**payload,"language":"hi-IN"})[0],502)
-                self.assertEqual(reserved(),before+2)
+                self.assertEqual(reserved(),before+3)
                 with sqlite3.connect(root/"quota.sqlite") as con:
-                    self.assertEqual(con.execute("SELECT count(*) FROM reservations WHERE model='105b'").fetchone()[0],before+2)
+                    self.assertEqual(con.execute("SELECT count(*) FROM reservations WHERE model='105b'").fetchone()[0],before+3)
                 run=json.loads(req("/api/run/"+rid,cookie=cookie)[2])
                 self.assertEqual(run["receipt"],original);self.assertEqual(run["head"],original_head)
                 key.unlink()

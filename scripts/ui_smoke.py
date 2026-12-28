@@ -24,7 +24,7 @@ def check_mobile(page):
     expect(page.locator("#cards .is-recommended")).to_contain_text("45-minute workshop agenda")
     page.locator("#cards .is-recommended").click()
     expect(page.locator("#preview")).to_be_visible()
-    expect(page.locator('[data-step="3"]')).to_have_attribute("aria-current","step")
+    expect(page.locator('[data-step="2"]')).to_have_attribute("aria-current","step")
     page.locator("#fail").check()
     page.locator("#execute").click()
     expect(page.locator("#receipt")).to_contain_text("Recommended recovery")
@@ -144,7 +144,7 @@ def check_voice_controls(page):
         assert stt.call_args.args[0]["keyterms"]==["AI","agenda"]
         expect(page.locator("#voiceReview")).to_be_visible()
         expect(page.locator("#voiceNumbers")).to_contain_text("8")
-        expect(page.locator("#voiceReviewInfo")).to_contain_text("not transcription accuracy")
+        expect(page.locator("#voiceDetectionScore")).to_contain_text("not transcription accuracy")
         page.locator("#plan").click()
         expect(page.locator("#error")).to_contain_text("Confirm")
         expect(page.locator("#cards .option")).to_have_count(0)

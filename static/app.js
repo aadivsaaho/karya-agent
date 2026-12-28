@@ -10,12 +10,12 @@ window.visualViewport?.addEventListener('resize',syncStageViewport);syncStageVie
 function setView(v,scroll=true){const changed=view!==v;view=v;document.body.dataset.view=String(v);if(changed&&!expert&&v>0){const panel=$(panels[v-1]);panel?.classList.remove('page-enter');requestAnimationFrame(()=>panel?.classList.add('page-enter'))}show($('#flowNav'),v>0);if(scroll&&!expert){scrollStageTop();if(v>0)window.setTimeout(()=>$(panels[v-1])?.querySelector('h2')?.focus({preventScroll:true}),0)}}
 function setInputSource(source){document.body.dataset.inputSource=source;$('#typeTask').setAttribute('aria-pressed',String(source==='text'));$('#voiceTask').setAttribute('aria-pressed',String(source==='voice'))}
 function openDetail(id){const el=$(id);if(el)el.open=true}
-function expertMode(v){expert=v;document.body.classList.toggle('expert',v);$('#expertView').checked=v;if(v){['.advancedSettings','#reviewDetails','#voiceAdvanced','#failureDetails'].forEach(openDetail);document.querySelectorAll('#strategy details').forEach(el=>el.open=true)}}
+function expertMode(v){expert=v;document.body.classList.toggle('expert',v);$('#expertView').checked=v;if(v){['.advancedSettings','#reviewDetails','#voiceAdvanced','#failureDetails'].forEach(openDetail);document.querySelectorAll('#strategy details').forEach(el=>el.open=true)}if(run&&$('#cards').children.length)renderOptions()}
 $('#expertView').onchange=()=>expertMode($('#expertView').checked);
 function editTask(){if(busy||speechBusy||recorder||resultNavigationBusy())return;resetContextAcknowledgement();show($('#intent'));setView(1);stage(1)}
-function backOne(){if(busy||speechBusy||recorder||resultNavigationBusy())return;if(view===4&&run?.receipt){showSavedReview();return}if(view<=1){setView(0);stage(0);$('.hero-cta').focus({preventScroll:true});return}const prev=view-1;resetContextAcknowledgement();show($(panels[prev-1]));setView(prev);stage(prev)}
+function backOne(){if(busy||speechBusy||recorder||resultNavigationBusy())return;if(view===4&&run?.receipt){showSavedReview();return}if(view<=1){setView(0);stage(0);$('.hero-cta').focus({preventScroll:true});return}const prev=view===3?1:view-1;resetContextAcknowledgement();show($(panels[prev-1]));setView(prev);stage(prev)}
 function resultNavigationBusy(){return resultTranslationPending}
-$('#backToWelcome').onclick=backOne;$('#editTask').onclick=editTask;$('#backToTask').onclick=editTask;$('#backToOptions').onclick=()=>{if(resultNavigationBusy())return;resetContextAcknowledgement();show($('#strategy'));setView(2);stage(2)};$('.hero-cta').onclick=e=>{e.preventDefault();editTask()};
+$('#backToWelcome').onclick=backOne;$('#editTask').onclick=editTask;$('#backToTask').onclick=editTask;$('#backToOptions').onclick=()=>{if(resultNavigationBusy())return;resetContextAcknowledgement();show($('#strategy'));if(view!==3){setView(2);stage(2)}navigate($('#strategy'))};$('.hero-cta').onclick=e=>{e.preventDefault();editTask()};
 $('#typeTask').onclick=()=>{if(recorder||speechBusy)return;setInputSource('text');document.body.dataset.input='text';$('#goal').focus();navigate($('#goal'))};
 $('#voiceTask').onclick=()=>{if(recorder||speechBusy||busy||resultNavigationBusy())return;if(saarasExhausted){show($('#voiceQuotaNotice'));return}setInputSource('voice');document.body.dataset.input='voice';navigate($('.voice-console'));if(!expert){$('#voiceLang').value='unknown';if(!$('#recordVoice').disabled)$('#recordVoice').click()}};
 document.querySelectorAll('[data-voice-retry]').forEach(b=>b.onclick=()=>{if(recorder||speechBusy||busy||resultNavigationBusy())return;setInputSource('voice');document.body.dataset.input='voice';$('#voiceLang').value=b.dataset.voiceRetry;$('#wrongLanguage').open=false;navigate($('.voice-console'));if(!$('#recordVoice').disabled)$('#recordVoice').click()});
@@ -40,8 +40,8 @@ function resetTypedReview(){ $('#typedConfirmed').checked=false;refreshTypedRevi
 $('#typedConfirmed').onchange=refreshTypedReview;
 function renderSmartContext(){const panel=$('#smartContext'),list=$('#smartContextQuestions');if(!panel||!list||!window.KaryaContext)return;const source=scriptView==='roman'?$('#romanGoal').value:$('#goal').value;const suggestions=KaryaContext.questions(source);const key=suggestions.map(q=>q.id).join(',');if(panel.dataset.questions===key)return;panel.dataset.questions=key;list.replaceChildren(...suggestions.map(q=>{const li=document.createElement('li');li.textContent=q.text;return li}));show(panel,suggestions.length>0)}
 const reducedMotion=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const navigate=n=>{if(!expert&&['intent','strategy','approval','outcome'].includes(n?.id)){scrollStageTop();return}n.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'})};
-function stage(n){setView(n,false);document.querySelectorAll('[data-step]').forEach(el=>{const i=Number(el.dataset.step);if(i===n)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');if(i<n)el.setAttribute('data-done','');else el.removeAttribute('data-done')})}
+const navigate=n=>{if(!expert&&['intent','strategy','outcome'].includes(n?.id)){scrollStageTop();return}n.scrollIntoView({behavior:reducedMotion()?'auto':'smooth',block:'start'})};
+function stage(n){setView(n,false);document.querySelectorAll('[data-step]').forEach(el=>{const i=Number(el.dataset.step),active=n===3?2:n;if(i===active)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');if(i<active)el.setAttribute('data-done','');else el.removeAttribute('data-done')})}
 function error(msg){const target=expert?err:view===2?$('#chooseError'):view===3?$('#reviewError'):err;for(const el of [err,$('#chooseError'),$('#reviewError')]){text(el,el===target?msg:'');show(el,el===target&&!!msg)}if(!msg)show($('#fallbackDemo'),false);return target}
 // Only allowlisted, user-facing result translation reasons are shown. Never
 // display arbitrary provider text or diagnostics in the result view.
@@ -131,7 +131,7 @@ function refreshReview(){
 }
 function resetCriticalReview(){reviewFields.forEach(el=>{el.value=''});$('#voiceConfirmed').checked=false;refreshReview()}
 reviewFields.forEach(el=>el.addEventListener('change',()=>{$('#voiceConfirmed').checked=false;refreshReview()}));
-function clearVoiceReview(){voicePending=false;resetTypedReview();scriptLang=null;scriptDirty=false;romanEdited=false;show($('#romanBox'),false);$('#romanGoal').value='';scriptView='native';nativeAvailable=true;refreshScriptView();resetCriticalReview();show($('#voiceReview'),false);show($('#voiceTiming'),false);text($('#voiceWords'),'')}
+function clearVoiceReview(){$('#originalHeardTranscript')?.remove();voicePending=false;resetTypedReview();scriptLang=null;scriptDirty=false;romanEdited=false;show($('#romanBox'),false);$('#romanGoal').value='';scriptView='native';nativeAvailable=true;refreshScriptView();resetCriticalReview();show($('#voiceReview'),false);show($('#voiceTiming'),false);text($('#voiceWords'),'')}
 const workshopUse=$('#workshopUse'), workshopFields=$('#workshopFields');
 const workshopInputs=['#workshopDay','#workshopCount','#workshopMinutes','#workshopLang','#workshopFree','#workshopUnknown'];
 function resetWorkshopConfirmation(){ $('#workshopConfirmed').checked=false; }
@@ -168,11 +168,34 @@ function updateVoiceNumbers(){
  const numbers=[...new Set($('#goal').value.match(/\p{Nd}+(?:[.,:/-]\p{Nd}+)*/gu)||[])].slice(0,20);
  text($('#voiceNumbers'),numbers.length?'Recognized numbers: '+numbers.join(' · ')+' — check for omissions.':'No digit values found. Check whether you spoke any amounts, dates or quantities.');
 }
+// Narrow script-only substitutions for common Telugu loanwords. Never
+// guess an unheard word, expand an acronym, or translate an unknown name.
+function teluguNativeLoanwords(value){
+ const words=Object.freeze({college:'కాలేజీ',December:'డిసెంబర్',december:'డిసెంబర్',presentation:'ప్రెజెంటేషన్',student:'స్టూడెంట్',students:'స్టూడెంట్స్',slide:'స్లైడ్',slides:'స్లైడ్స్',budget:'బడ్జెట్',outline:'అవుట్‌లైన్',online:'ఆన్‌లైన్',team:'టీమ్',role:'రోల్',roles:'రోల్స్',final:'ఫైనల్',checklist:'చెక్‌లిస్ట్'});
+ const pattern=/(?:https?:\/\/|www\.)[^\s]+|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\x60[^\x60]*\x60|(?<![A-Za-z0-9_./\\])(?<![A-Za-z0-9_]-)(?:college|December|december|presentation|students?|slides?|budget|outline|online|team|roles?|final|checklist)(?![A-Za-z0-9_/\\]|\.[A-Za-z0-9_]|-[A-Za-z0-9_])/g;
+ // Restrict to actual native Telugu code-mix. Entirely Roman speech still
+ // uses the existing explicit script conversion/review flow.
+ if(!/[\u0C00-\u0C7F]/.test(value))return value;
+ const converted=value.replace(pattern,word=>Object.hasOwn(words,word)?words[word]:word);
+ return converted.length<=2000?converted:value;
+}
+function retainOriginalHeard(raw,displayed){
+ if(raw===displayed)return;
+ const details=document.createElement('details');details.id='originalHeardTranscript';details.className='task-help';
+ const label=document.createElement('summary');text(label,'Original speech transcript (unchanged)');
+ const note=document.createElement('p');note.className='tiny';text(note,'Common English words were shown in Telugu letters. Check the meaning before confirming.');
+ const original=document.createElement('p');original.className='tiny';original.style.whiteSpace='pre-wrap';original.dataset.originalSpeech='true';text(original,raw);
+ details.append(label,note,original);$('#reviewDetails').append(details);
+}
 function displayVoiceReview(d){
  voicePending=true;refreshTypedReview();$('#plan').disabled=busy;resetCriticalReview();show($('#voiceReview'));updateVoiceNumbers();
  const probability=d.language_probability;
- const label=d.language?'Detected language: '+d.language+'. ':'Detected language unavailable. ';
- const simpleNames={'en-IN':'English','te-IN':'Telugu','hi-IN':'Hindi'};text($('#voiceReviewInfo'),expert?label+(typeof probability==='number'?'Language detection score: '+Math.round(probability*100)+'% (not transcription accuracy). ':'')+'Review this transcript before planning.':simpleNames[d.language]?'Heard '+simpleNames[d.language]+'. Check your text.':'Check the language and your text.');$('#wrongLanguage').open=false;
+ const simpleNames={'en-IN':'English','te-IN':'Telugu','hi-IN':'Hindi'};
+ const label=simpleNames[d.language]?'Detected language: '+simpleNames[d.language]+'.':d.language?'Detected language: '+d.language+'.':'Detected language unavailable.';
+ text($('#voiceReviewInfo'),label);
+ text($('#voiceDetectionScore'),typeof probability==='number'?'Language detection score: '+Math.round(probability*100)+'% (not transcription accuracy).':'');show($('#voiceDetectionScore'),typeof probability==='number');
+ const warning=d.restored?'':recordingCapped?'Text ready. Recording reached its limit; check the ending.':!simpleNames[d.language]?'Check the detected language in Review details, or record again.':'';
+ text($('#voiceReviewWarning'),warning);show($('#voiceReviewWarning'),!!warning);$('#wrongLanguage').open=false;if(!expert)$('#reviewDetails').open=false;
  const words=Array.isArray(d.words)?d.words:[];
  text($('#voiceWords'),words.map(w=>w.text+' ['+w.start.toFixed(2)+'–'+w.end.toFixed(2)+']').join(' · '));show($('#voiceTiming'),words.length>0);
 }
@@ -231,10 +254,11 @@ transcribeVoice.onclick=async()=>{
   const d=await post('/api/voice/transcribe',{audio:asBase64(await blob.arrayBuffer()),mime:blob.type,language:recordingLanguage,keyterms:hints,consent:true});
   replyLanguage=d.reply_language;recorded=null;
   if(revision!==goalRevision){voiceNote('Your goal changed during transcription. Choose whether to use the new transcript.');const accepted=window.confirm('Replace your edited goal with this transcript?\n\n'+d.transcript);if(!accepted)return}
-  clearVoiceReview();$('#goal').value=d.transcript;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);
+  clearVoiceReview();const heardLang=d.language||recordingLanguage,raw=d.transcript,displayed=heardLang==='te-IN'?teluguNativeLoanwords(raw):raw;
+  $('#goal').value=displayed;resetWorkshopConfirmation();goalRevision++;formChanged=true;displayVoiceReview(d);retainOriginalHeard(raw,displayed);
   voiceNote(recordingCapped?'Text ready. Recording reached its limit; check the ending.':'Text ready. Check or edit what you said.');
   document.body.dataset.input='text';$('#goal').focus();navigate($('#goalEditor'));
-  if(translitAvailable&&['te-IN','hi-IN'].includes(d.language||recordingLanguage)){scriptLang=d.language||recordingLanguage;const sourcePattern=scriptLang==='te-IN'?/[\u0C00-\u0C7F]/:/[\u0900-\u097F]/;nativeAvailable=sourcePattern.test(d.transcript);scriptView=nativeAvailable?'native':'roman';if(!nativeAvailable)$('#romanGoal').value=d.transcript;show($('#romanBox'));refreshScriptView();text($('#syncNote'),nativeAvailable?'':'The speech service returned English letters. Check the words or switch to the original script.');}
+  if(['te-IN','hi-IN'].includes(heardLang)&&(translitAvailable||(heardLang==='te-IN'&&/[\u0C00-\u0C7F]/.test(raw)))){scriptLang=heardLang;const sourcePattern=scriptLang==='te-IN'?/[\u0C00-\u0C7F]/:/[\u0900-\u097F]/;nativeAvailable=sourcePattern.test(raw);scriptView=nativeAvailable?'native':'roman';if(!nativeAvailable)$('#romanGoal').value=raw;else if(displayed!==raw){const roman=romanizeNative(raw,scriptLang);if(roman.length<=1000)$('#romanGoal').value=roman}show($('#romanBox'));refreshScriptView();text($('#syncNote'),nativeAvailable?'':'The speech service returned English letters. Check the words or switch to the original script.');}
  }catch(e){voiceNote(e.message+' You can still type or edit your goal.')}
  finally{speechBusy=false;voiceControls();refreshScriptView()}
 };
@@ -269,22 +293,41 @@ function recommendation(){
  const latest=run.events.at(-1);
  return available.find(o=>latest?.kind==='replanned'&&o.id===latest.meta.recommended)||available[0]||null;
 }
+const presentationDate='(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\s+\\d{1,2}(?:,?\\s+\\d{4})?';
+function guidedRouteTitle(title){
+ const suffix=String(title).match(new RegExp('^(?:College\\s+)?(Presentation\\s+(?:Plan|Draft))\\s*[-–—]\\s*('+presentationDate+')$','i'));
+ if(suffix)return suffix[1]+' – '+suffix[2];
+ const prefix=String(title).match(new RegExp('^('+presentationDate+')\\s+(?:College\\s+)?(Presentation\\s+(?:Plan|Draft))$','i'));
+ if(prefix)return prefix[2]+' – '+prefix[1];
+ const plain=String(title).match(/^College\s+(Presentation\s+(?:Plan|Draft))$/i);
+ return plain?plain[1]:title;
+}
+function presentationPair(titles,i){
+ if(titles.length!==2)return false;
+ const a=titles[i].match(/^Presentation\s+(Plan|Draft)(?:\s+–\s+(.+))?$/i),b=titles[1-i].match(/^Presentation\s+(Plan|Draft)(?:\s+–\s+(.+))?$/i);
+ return !!(a&&b&&a[1].toLowerCase()!==b[1].toLowerCase()&&(a[2]||'').toLowerCase()===(b[2]||'').toLowerCase());
+}
 function previewLineText(line){
  const source=line.trim(),approach=/^#{1,6}\s+approach\s*:/i.test(source)||/^\*{0,2}approach\s*:/i.test(source);
  if(!source||/^#{1,6}\s/.test(source)&&!approach||/^\|/.test(source)||/^\x60{3}/.test(source)||/^[-:_|\s]+$/.test(source))return null;
  const plain=source.replace(/^#{1,6}\s+/,'').replace(/^[-*+]\s+(?:\[[ xX]\]\s+)?/,'').replace(/^\d+[.)]\s+/,'').replace(/\*\*|__|\x60/g,'').trim();
  if(!plain||/^(?:context|goal|task|audience)\s*:/i.test(plain))return null;
  const excerpt=plain.length>180?plain.slice(0,177)+'…':plain;
- return {text:excerpt,key:excerpt.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim(),priority:approach?0:1};
+ const genericTime=/^(?:\d{1,2}(?::\d{2})?\s*(?:AM|PM)|\d{1,2}:\d{2})(?:\s|[:–—-]|$)/i.test(plain)||/^(?:deadline|due(?: date)?|date|time|start time)\s*[:–—-]/i.test(plain);
+ return {text:excerpt,key:excerpt.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim(),priority:approach?0:1,genericTime};
 }
 const normalizedDraft=s=>String(s).normalize('NFKC').replace(/\s+/g,' ').trim();
-function distinguishingPreview(options,i){
- const all=options.map(o=>o.content.split('\n').map(previewLineText).filter(Boolean));
+function distinguishingPreview(options,i,guided=!expert){
  const same=options.some((o,j)=>j!==i&&normalizedDraft(o.content)===normalizedDraft(options[i].content));
  if(same)return {text:'Same draft text; compare route titles and review the full draft.',ui:true};
+ const titles=options.map(o=>guidedRouteTitle(o.title));
+ if(guided&&presentationPair(titles,i))return {text:'',ui:false};
+ const all=options.map(o=>o.content.split('\n').map(previewLineText).filter(r=>r&&(!guided||!r.genericTime)));
  const other=new Set(all.flatMap((rows,j)=>j===i?[]:rows.map(r=>r.key)));
  const unique=all[i].filter(r=>!other.has(r.key)).sort((a,b)=>a.priority-b.priority)[0];
- return unique?{text:unique.text,ui:false}:{text:'Draft details overlap; compare route titles and full previews.',ui:true};
+ if(unique)return {text:unique.text,ui:false};
+ const matchingTitle=titles.some((title,j)=>j!==i&&normalizedDraft(title).toLowerCase()===normalizedDraft(titles[i]).toLowerCase());
+ return !guided||matchingTitle?{text:'Draft details overlap; compare route titles and full previews.',ui:true}:{text:'',ui:false};
 }
 function renderOptions(){show($('#viewSaved'),!!run.receipt);
  const rs=run.research_sources||[];show($('#researchSources'),!!rs.length);$('#sourceList').replaceChildren();for(const item of rs){const li=node('li');const a=node('a','',item.title);a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';li.append(a,node('p','tiny',item.source));$('#sourceList').append(li)}
@@ -294,9 +337,9 @@ function renderOptions(){show($('#viewSaved'),!!run.receipt);
  run.options.forEach((o,i)=>{
   const attempted=run.attempted.includes(o.id),verified=!!run.receipt&&run.events.some(e=>e.kind==='verified'&&e.meta.action===o.id);
   const current=recommended?.id===o.id;
-  const card=node('button','option'+(current?' is-recommended':''));card.type='button';card.setAttribute('aria-pressed',selected===o.id?'true':'false');card.disabled=attempted||!!run.receipt;
+  const card=node('button','option'+(current?' is-recommended':''));card.type='button';card.dataset.routeId=o.id;card.dataset.originalTitle=o.title;card.setAttribute('aria-pressed',selected===o.id||verified?'true':'false');card.disabled=attempted||!!run.receipt;
   const label=expert?(verified?'VERIFIED ROUTE':attempted?'ATTEMPTED ROUTE':run.receipt?'RUN COMPLETE':current?(run.attempted.length?'RECOMMENDED RECOVERY':'RECOMMENDED ROUTE'):'ALTERNATE ROUTE'):(verified?'SAVED DRAFT':attempted?'TRIED DRAFT':run.receipt?'TASK COMPLETE':current?'RECOMMENDED DRAFT':'ANOTHER VERSION');
-  const route=node('div','route-label',String(i+1).padStart(2,'0')+' / '+label);card.append(route);const top=node('div','option-top');top.append(node('span','',o.title),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);const teaser=distinguishingPreview(run.options,i);card.append(node('p','option-intro'+(teaser.ui?' preview-note':''),teaser.text));
+  const route=node('div','route-label',String(i+1).padStart(2,'0')+' / '+label);card.append(route);const top=node('div','option-top');top.append(node('span','',expert?o.title:guidedRouteTitle(o.title)),node('span','score',o.lookahead_utility.toFixed(2)));card.append(top);const teaser=distinguishingPreview(run.options,i);if(teaser.text)card.append(node('p','option-intro'+(teaser.ui?' preview-note':''),teaser.text));
   const metrics=node('div','metrics');[['Estimated usefulness',Math.round(o.probability*100)+'%'],['Review/prep',o.minutes+' min'],['Risk score',Math.round(o.risk*100)+'/100']].forEach(([k,v])=>{const m=node('div');m.append(node('strong','',v),node('span','',k));metrics.append(m)});card.append(metrics);
   const bar=node('div','bar');const fill=node('span');fill.style.width=Math.round(o.probability*100)+'%';bar.append(fill);card.append(bar);
   const fallback=!card.disabled&&run.options.find(x=>x.id===o.fallback_id&&!run.attempted.includes(x.id));
@@ -309,12 +352,12 @@ function renderOptions(){show($('#viewSaved'),!!run.receipt);
 }
 function showSavedReview(){if(!run?.receipt||resultNavigationBusy())return;const v=run.events.find(e=>e.kind==='verified');const o=run.options.find(o=>o.id===v?.meta.action);if(!o)return;renderReview(o,true)}
 $('#viewSaved').onclick=showSavedReview;
-function choose(o){if(run?.receipt||run?.attempted.includes(o.id))return;if(busy||speechBusy||!reviewMatchesPlan()||$('#goal').value.trim()!==run?.goal){error('Review the current goal and explore strategies before approving a route.');return}selected=o.id;renderOptions();renderReview(o,false)}
+function choose(o){if(run?.receipt||run?.attempted.includes(o.id))return;if(busy||speechBusy||!reviewMatchesPlan()||$('#goal').value.trim()!==run?.goal){error('Review the current goal and explore strategies before approving a route.');return}selected=o.id;error('');renderOptions();renderReview(o,false)}
 function needsContext(o){return !!(o?.prism&&o.prism.needs_context>=.6)}
 function resetContextAcknowledgement(){$('#contextAcknowledged').checked=false;refreshContextApproval()}
 function refreshContextApproval(){const required=!$('#contextAcknowledgement').hidden&&!run?.receipt;$('#execute').disabled=busy||(required&&!$('#contextAcknowledged').checked)}
 $('#contextAcknowledged').onchange=refreshContextApproval;
-function renderReview(o,saved){text($('#execute'),saved?'View saved result':'Approve & save result →');text($('#actionTitle'),o.title);const caveat=node('span','provider-caveat',o.caveat);caveat.id='caveatModel';$('#caveat').replaceChildren(caveat,document.createTextNode(' This creates a local file only.'));if(needsContext(o))$('#caveat').append(document.createTextNode(' Prism suggests important context may be missing. Review carefully.'));show($('#contextAcknowledgement'),!saved&&needsContext(o));resetContextAcknowledgement();renderDocument($('#preview'),o.content);show($('#failWrap'),!saved&&run.mode==='demo');$('#fail').checked=false;show($('#approval'));stage(3);navigate($('#approval'))}
+function renderReview(o,saved){text($('#execute'),saved?'View saved result':'Approve & save result →');text($('#actionTitle'),o.title);const caveat=node('span','provider-caveat',o.caveat);caveat.id='caveatModel';$('#caveat').replaceChildren(caveat,document.createTextNode(' This creates a local file only.'));if(needsContext(o))$('#caveat').append(document.createTextNode(' Prism suggests important context may be missing. Review carefully.'));show($('#contextAcknowledgement'),!saved&&needsContext(o));resetContextAcknowledgement();renderDocument($('#preview'),o.content);show($('#failWrap'),!saved&&run.mode==='demo');$('#fail').checked=false;show($('#strategy'));show($('#approval'));stage(3);navigate($('#approval'));if(!expert)$('#reviewHeading').focus({preventScroll:true})}
 $('#execute').onclick=async()=>{
  if(busy||speechBusy||recorder||!run||resultNavigationBusy())return;if(run.receipt){show($('#outcome'));stage(4);navigate($('#outcome'));return}if(selected===null)return;if(!reviewMatchesPlan()||$('#goal').value.trim()!==run.goal){error('The current goal changed. Review it and explore strategies again.');return}const option=run.options.find(o=>o.id===selected);if(needsContext(option)&&!$('#contextAcknowledged').checked){error('Important details may be missing. Acknowledge saving an incomplete draft or edit the task.');return}const b=$('#execute');busy=true;voiceControls();$('#plan').disabled=true;error('');b.disabled=true;text(b,'Executing…');
  try{run=await post('/api/execute',{run:run.id,action:selected,approve:true,...(needsContext(option)?{context_acknowledged:$('#contextAcknowledged').checked}:{}),fail_demo:$('#fail').checked});selected=null;show($('#approval'),false);renderOptions();renderTrace();stage(run.receipt?4:2);if(!run.receipt){text($('#strategyReason'),'The first attempt did not finish. Review another version.');navigate($('#strategy'))}else navigate($('#outcome'));voiceResultChanged()}
@@ -370,9 +413,9 @@ function coachRender(){
  text($('#coachRoute'),'Approved route: '+(option?.title||'Verified local artifact'));
  text($('#coachStep'),KaryaAction.nextStep(option));
  const excerpt=KaryaAction.firstItem(option);show($('#coachExcerpt'),!!excerpt);text($('#coachExcerpt'),excerpt?'First action: '+excerpt:'');
- text($('#coachStart'),coachStarted?'First step marked started':'I have started my first step');
+ text($('#coachStart'),coachStarted?'First step marked started':'Mark when you start');
  $('#coachStart').disabled=coachStarted;
- text($('#coachStatus'),coachStarted?'You marked your first action started. This is your report, not independent proof.':'Mark started only when you actually begin.');
+ text($('#coachStatus'),coachStarted?'You reported starting; not proof of completion.':'');
  if(!coachStorage)text($('#coachStatus'),'Tab storage unavailable. Measurements are only in memory until reload.');
  $('#coachBlocker').value=coachBlocker;
  show($('#coachRecovery'),!!coachBlocker);
@@ -432,15 +475,15 @@ async function translationDigest(value){
  return [...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('');
 }
 function attachResultLanguage(receipt,article,source,original,exportButtons){
- const box=node('fieldset','result-language-inline'),legend=node('legend','','Result language');
+ const box=node('fieldset','result-language-inline'),legend=node('legend');legend.append(node('span','result-language-guided-title','Draft saved · Result language'),node('span','result-language-expert-title','Result language'));
  box.append(legend);const choices=node('div','result-language-dots'),inputs={};
  const status=node('p','tiny result-language-status');status.setAttribute('role','status');
  const reviewLine=node('label','result-language-review');const review=node('input');review.type='checkbox';
  reviewLine.append(review,document.createTextNode(' I compared dates, amounts and anything marked unknown with the original.'));reviewLine.hidden=true;const reference=node('details','original-translation-compare');reference.hidden=true;reference.append(node('summary','','Compare with original saved draft'));const referenceDoc=node('article','document-preview original-translation-reference');renderDocument(referenceDoc,original.content);reference.append(referenceDoc);
- const note=node('p','tiny result-language-note','New languages send this saved draft to Sarvam and use live API quota. The original stays saved.');
+ const note=node('p','tiny result-language-note','New language sends saved draft to Sarvam and may use live credits. Original stays unchanged.');
  box.append(choices,note,status,reference,reviewLine);receipt.append(box);
  const runId=source.id,sourceSha=source.receipt.sha256,meta=source.events?.[0]?.meta||{};
- const known=['en-IN','te-IN','hi-IN'].includes(meta.output_language)?meta.output_language:meta.workshop_review?.language;
+ const known=['en-IN','te-IN','hi-IN'].includes(source.source_language)?source.source_language:null;
  const tooLong=()=>Array.from(original.content).length>resultTranslationMaxSource;
  const lengthStatus=()=>`This saved draft is longer than the ${resultTranslationMaxSource.toLocaleString('en-US')}-character live translation limit. Your original remains available.`;
  const cacheKey=runId+':'+sourceSha;
@@ -455,7 +498,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
   exportButtons.forEach(b=>b.disabled=pending||!!current&&!reviewed||b.dataset.exportBusy==='true');
  }
  function display(lang,variant){
-  selected=lang;current=variant?.kind==='translation_preview'?variant:null;reviewed=false;statusIsDefault=!current;
+  selected=lang;current=variant?.kind==='translation_preview'?variant:null;reviewed=false;statusIsDefault=!current;delete status.dataset.error;
   renderDocument(article,current?.content??original.content);
   if(current){const p=node('p','translated-provenance',resultVariantLabels[selected][1]);article.prepend(p);article.dataset.translationLanguage=selected;text(status,'Review the translated details before using or downloading this draft.');}
   else{delete article.dataset.translationLanguage;text(status,defaultStatus());}
@@ -470,12 +513,12 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
    if(variants.has(lang)){display(lang,variants.get(lang));return;}
    if(tooLong()){text(status,lengthStatus());refresh();return;}
    if(!resultTranslationAvailable){text(status,'Live translation unavailable. Your original saved draft remains available.');refresh();return;}
-   pending=true;resultTranslationPending=true;statusIsDefault=false;text(status,'Preparing a separate translated draft…');refresh();
+   pending=true;resultTranslationPending=true;statusIsDefault=false;delete status.dataset.error;text(status,'Preparing a separate translated draft…');refresh();
    try{
     const d=await post('/api/result/translate',{run:runId,language:lang,consent:true});
     if(!d||d.language!==lang||d.source_sha256!==sourceSha||!['translation_preview','original'].includes(d.kind)||typeof d.content!=='string'||!d.content.trim()||!(/^[a-f0-9]{64}$/).test(d.sha256)||await translationDigest(d.content)!==d.sha256||(d.kind==='original'&&d.sha256!==sourceSha))throw new Error('Could not verify this translated draft. Your original is safe.');
     variants.set(lang,d);if(stillHere())display(lang,d);
-   }catch(e){if(stillHere())text(status,e.resultTranslationSafe===true?e.message:'Translation unavailable or unverified. Your previous draft remains unchanged.');}
+   }catch(e){if(stillHere()){status.dataset.error='true';text(status,e.resultTranslationSafe===true?e.message:'Translation unavailable or unverified. Your previous draft remains unchanged.');}}
    finally{pending=false;resultTranslationPending=false;if(stillHere())refresh();}
   };
  }
@@ -487,7 +530,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
 function renderTrace(){
  show($('#outcome'));text($('#integrity'),run.valid_chain?(expert?'CHAIN VERIFIED':''):'Result check failed');show($('#integrity'),!run.valid_chain||expert);text($('#head'),run.head);$('#auditDownload').href='/api/audit/'+run.id;
  const receipt=$('#receipt');receipt.replaceChildren();
- if(run.receipt){const d=node('div','success');d.append(node('strong','',expert?'Verified local artifact':'Your draft is saved'),node('p','technical-receipt',run.receipt.verification+' · '+run.receipt.bytes+' bytes'));const a=node('a','download-text-secondary',expert?'Download artifact ↓':'Download text ↓');a.href=run.receipt.download;if(expert)d.append(a);d.append(node('p','tiny','SHA-256: '+run.receipt.sha256));if(run.events.some(e=>e.kind==='approved'&&e.meta.context_acknowledged===true))d.append(node('p','warning','Saved as a draft with possible missing information. Verify the remaining details before relying on it.'));if(run.events.some(e=>e.kind==='failed'))d.append(node('p','muted','Recovery artifact only. The failed route produced no verified result; check whether this file meets the original goal.'));const v=run.events.find(x=>x.kind==='verified');const o=run.options.find(x=>x.id===v?.meta.action);if(o){const article=node('article','document-preview final-document');renderDocument(article,o.content);receipt.append(article);const copy=node('button','text-button','Copy text'),print=node('button','text-button','Save as Print PDF'),download=node('button','primary formatted-primary','Download formatted document'),pdf=node('button','text-button','Save as PDF');const controls=[download,pdf,print,copy];controls.forEach(b=>b.type='button');const variant=attachResultLanguage(d,article,run,o,controls);copy.onclick=async()=>{const display=variant.state();try{await navigator.clipboard.writeText(display.content);text(copy,'Copied')}catch(e){text(copy,'Copy unavailable — use download')}};print.onclick=()=>window.print();download.onclick=()=>{const display=variant.state();downloadStyled(display.content,display.title,display.filename+'.html',display.translation)};pdf.onclick=async()=>{const display=variant.state(),snapshot=article.cloneNode(true);pdf.dataset.exportBusy='true';variant.refresh();try{await KaryaPdf.download(snapshot,display.title,display.filename+'.pdf')}catch(e){text(pdf,'PDF could not be saved — try Print PDF')}finally{delete pdf.dataset.exportBusy;variant.refresh()}};d.append(download,pdf,print,copy)}receipt.prepend(d)}
+ if(run.receipt){const d=node('div','success');d.append(node('strong','result-receipt-heading',expert?'Verified local artifact':'Your draft is saved'),node('p','technical-receipt',run.receipt.verification+' · '+run.receipt.bytes+' bytes'));const a=node('a','download-text-secondary',expert?'Download artifact ↓':'Download text ↓');a.href=run.receipt.download;if(expert)d.append(a);d.append(node('p','tiny','SHA-256: '+run.receipt.sha256));if(run.events.some(e=>e.kind==='approved'&&e.meta.context_acknowledged===true))d.append(node('p','warning','Saved as a draft with possible missing information. Verify the remaining details before relying on it.'));if(run.events.some(e=>e.kind==='failed'))d.append(node('p','muted','Recovery artifact only. The failed route produced no verified result; check whether this file meets the original goal.'));const v=run.events.find(x=>x.kind==='verified');const o=run.options.find(x=>x.id===v?.meta.action);if(o){const article=node('article','document-preview final-document');renderDocument(article,o.content);receipt.append(article);const copy=node('button','text-button','Copy text'),print=node('button','text-button','Save as Print PDF'),download=node('button','primary formatted-primary','Download formatted document'),pdf=node('button','text-button','Save as PDF');const controls=[download,pdf,print,copy];controls.forEach(b=>b.type='button');const variant=attachResultLanguage(d,article,run,o,controls);copy.onclick=async()=>{const display=variant.state();try{await navigator.clipboard.writeText(display.content);text(copy,'Copied')}catch(e){text(copy,'Copy unavailable — use download')}};print.onclick=()=>window.print();download.onclick=()=>{const display=variant.state();downloadStyled(display.content,display.title,display.filename+'.html',display.translation)};pdf.onclick=async()=>{const display=variant.state(),snapshot=article.cloneNode(true);pdf.dataset.exportBusy='true';variant.refresh();try{await KaryaPdf.download(snapshot,display.title,display.filename+'.pdf')}catch(e){text(pdf,'PDF could not be saved — try Print PDF')}finally{delete pdf.dataset.exportBusy;variant.refresh()}};d.append(download,pdf,print,copy)}receipt.prepend(d)}
  else {const last=run.events.at(-1),rec=last.kind==='replanned'?run.options.find(o=>o.id===last.meta.recommended):null;receipt.append(node('p','warning',rec?'Action failed. Recommended recovery: '+rec.title+'. Review and approve a remaining route.':'No verified artifact produced.'))}
  coachRender();
  const trace=$('#trace');trace.replaceChildren();
@@ -498,7 +541,7 @@ $('#freeWorkshop').onclick=()=>{if(busy||speechBusy||recorder)return;if($('#goal
 function refreshLiveQuota(){fetch('/api/status').then(r=>r.json()).then(renderLiveQuota).catch(()=>{})}
 fetch('/api/status').then(r=>r.json()).then(s=>{renderLiveQuota(s);limitedLive=!!s.limited_live;text($('#recordHelpLimit'),`Record up to ${limitedLive?30:20} seconds. Allow microphone access to start.`);text($('#voiceMax'),`Max ${limitedLive?30:20} sec`);voiceAvailable=!!s.voice_available;translitAvailable=!!s.transliteration_available;text($('#voiceBadge'),voiceAvailable?'OPTIONAL / LIVE':s.public_demo?'PUBLIC DEMO · OFF':'KEY REQUIRED');voiceControls();if(mode.value==='demo')$('#outputLang').disabled=true;if(!s.live_available){defaultPlanMode='demo';text($('#providerBrand'),'Sarvam AI integration · offline preview');show($('#researchDetails'),false);$('#outputLang').value='auto';$('#outputLang').disabled=true;mode.value='demo';mode.options[1].textContent=s.public_demo?'Sarvam 105B — disabled in public demo':'Sarvam 105B — key required';mode.options[1].disabled=true;mode.options[2].disabled=true;}syncOutputChoices()}).catch(()=>error('Local service unavailable'));
 
-const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d){if(!run&&!formChanged){KaryaAction.save(sessionStorage,null);localStorage.removeItem("karya-last-run")}return}if(formChanged||run)return;run=d;$("#goal").value=d.goal;$('#typedConfirmed').checked=true;refreshCharacterCounts();setInputSource(d.events?.[0]?.meta?.intent_source==="voice"?"voice":"text");mode.value=d.mode;$('#outputLang').value=d.events?.[0]?.meta?.output_language||'auto';syncOutputChoices();const meta=d.events?.[0]?.meta;if(meta?.research_topic){$('#researchQuery').value=meta.research_topic.query;$('#researchKind').value=meta.research_topic.kind;$('#researchConsent').checked=true}restoreWorkshop(meta?.workshop_review);if(meta?.intent_source==='voice'){displayVoiceReview({language:null});text($('#voiceReviewInfo'),'Restored reviewed voice goal. Original audio and word timings are not stored.');if(meta.critical_review){reviewFields.forEach(el=>{el.value=meta.critical_review[el.dataset.review]||''});refreshReview();$('#voiceConfirmed').checked=resolvedReview()}}renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls();refreshTypedReview()}).catch(()=>{});}
+const savedRun=localStorage.getItem("karya-last-run");if(savedRun){fetch("/api/run/"+encodeURIComponent(savedRun)).then(r=>r.ok?r.json():null).then(d=>{if(!d){if(!run&&!formChanged){KaryaAction.save(sessionStorage,null);localStorage.removeItem("karya-last-run")}return}if(formChanged||run)return;run=d;$("#goal").value=d.goal;$('#typedConfirmed').checked=true;refreshCharacterCounts();setInputSource(d.events?.[0]?.meta?.intent_source==="voice"?"voice":"text");mode.value=d.mode;$('#outputLang').value=d.events?.[0]?.meta?.output_language||'auto';syncOutputChoices();const meta=d.events?.[0]?.meta;if(meta?.research_topic){$('#researchQuery').value=meta.research_topic.query;$('#researchKind').value=meta.research_topic.kind;$('#researchConsent').checked=true}restoreWorkshop(meta?.workshop_review);if(meta?.intent_source==='voice'){displayVoiceReview({language:null,restored:true});text($('#voiceReviewInfo'),'Restored reviewed voice goal. Original audio and word timings are not stored.');if(meta.critical_review){reviewFields.forEach(el=>{el.value=meta.critical_review[el.dataset.review]||''});refreshReview();$('#voiceConfirmed').checked=resolvedReview()}}renderModeBadge();show($("#strategy"));renderOptions();stage(d.receipt?4:2);if(d.events.length>1)renderTrace();voiceControls();refreshTypedReview()}).catch(()=>{});}
 
 /* Literal, offline native-to-Latin script conversion. It never translates or invents words. */
 function romanizeNative(value,lang){
@@ -524,7 +567,7 @@ function romanizeNative(value,lang){
 function refreshScriptView(){refreshCharacterCounts();const visible=!!scriptLang;show($('#scriptControl'),visible&&!expert);$('#goalEditor').dataset.script=scriptView;$('#goalEditor').dataset.scriptState=scriptDirty?'needs-sync':$('#romanGoal').value?'ready':'unconverted';show($('#useEditedRoman'),visible&&scriptDirty&&romanEdited&&!!$('#romanGoal').value.trim());$('#useEditedRoman').disabled=speechBusy||busy;text($('#discardRoman'),scriptDirty&&romanEdited?'Discard English-letter edits':'Use original script only');if(!visible)return;const target=scriptView==='native'?'English letters':scriptLang==='te-IN'?'Telugu script':'Hindi script';const needsConversion=scriptDirty||(scriptView==='native'&&!$('#romanGoal').value)||(scriptView==='roman'&&!nativeAvailable);text($('#scriptSwitch'),needsConversion?(scriptDirty?'Update & switch: ':'Show: ')+target+(scriptView==='roman'?' (Sarvam)':''):'⇄ '+target);$('#scriptSwitch').disabled=speechBusy||busy}
 $('#scriptSwitch').onclick=async()=>{if(!scriptLang||busy||speechBusy)return;const toNative=scriptView==='roman';if(scriptDirty||(!toNative&&!$('#romanGoal').value)||(toNative&&!nativeAvailable)){await syncScript(toNative);if(scriptDirty||(!toNative&&!$('#romanGoal').value)||(toNative&&!nativeAvailable))return}scriptView=toNative?'native':'roman';refreshScriptView();(toNative?$('#goal'):$('#romanGoal')).focus()};
 $('#romanGoal').oninput=()=>{refreshCharacterCounts();if(!nativeAvailable){$('#goal').value=$('#romanGoal').value;goalRevision++;formChanged=true;resetWorkshopConfirmation();updateVoiceNumbers();scriptDirty=false;romanEdited=false}else{scriptDirty=true;romanEdited=true}resetCriticalReview();refreshScriptView();text($('#syncNote'),scriptDirty?'Use your edited English letters or update the other writing style before confirming.':'Check your edited words before confirming.')};
-async function syncScript(toNative){if(!scriptLang||!translitAvailable||speechBusy||busy||resultNavigationBusy())return;const src=toNative?$('#romanGoal'):$('#goal'),dst=toNative?$('#goal'):$('#romanGoal');const value=src.value.trim(),oldDst=dst.value;if(!value||value.length>1000){text($('#syncNote'),'Use up to 1,000 characters for script sync.');return}speechBusy=true;voiceControls();refreshScriptView();text($('#syncNote'),'Updating writing style…');try{const d=toNative?await post('/api/voice/transliterate',{text:value,source:'en-IN',target:scriptLang,consent:true}):{text:romanizeNative(value,scriptLang)};if(!toNative&&/[\u0900-\u097f\u0c00-\u0c7f]/.test(d.text)){text($('#syncNote'),'Some letters need review. Your original text is unchanged.');return}if(src.value.trim()!==value||dst.value!==oldDst){scriptDirty=true;text($('#syncNote'),'A transcript changed during sync; review and sync again.');return}dst.value=d.text;if(toNative){nativeAvailable=true;goalRevision++;formChanged=true;resetWorkshopConfirmation();updateVoiceNumbers()}scriptDirty=false;romanEdited=false;resetCriticalReview();text($('#syncNote'),'Writing style updated. Review your text and confirm important details.')}catch(e){text($('#syncNote'),e.message+' '+(romanEdited?'Your English-letter edits are kept. Use them directly or discard them and correct the original.':'Your task is unchanged. Review your current writing style before confirming.'));if(!toNative&&!$('#romanGoal').value)scriptDirty=false}finally{speechBusy=false;voiceControls();refreshScriptView()}}
+async function syncScript(toNative){if(!scriptLang||(toNative&&!translitAvailable)||speechBusy||busy||resultNavigationBusy())return;const src=toNative?$('#romanGoal'):$('#goal'),dst=toNative?$('#goal'):$('#romanGoal');const value=src.value.trim(),oldDst=dst.value;if(!value||value.length>1000){text($('#syncNote'),'Use up to 1,000 characters for script sync.');return}speechBusy=true;voiceControls();refreshScriptView();text($('#syncNote'),'Updating writing style…');try{const d=toNative?await post('/api/voice/transliterate',{text:value,source:'en-IN',target:scriptLang,consent:true}):{text:romanizeNative(value,scriptLang)};if(!toNative&&/[\u0900-\u097f\u0c00-\u0c7f]/.test(d.text)){text($('#syncNote'),'Some letters need review. Your original text is unchanged.');return}if(src.value.trim()!==value||dst.value!==oldDst){scriptDirty=true;text($('#syncNote'),'A transcript changed during sync; review and sync again.');return}dst.value=d.text;if(toNative){nativeAvailable=true;goalRevision++;formChanged=true;resetWorkshopConfirmation();updateVoiceNumbers()}scriptDirty=false;romanEdited=false;resetCriticalReview();text($('#syncNote'),'')}catch(e){text($('#syncNote'),e.message+' '+(romanEdited?'Your English-letter edits are kept. Use them directly or discard them and correct the original.':'Your task is unchanged. Review your current writing style before confirming.'));if(!toNative&&!$('#romanGoal').value)scriptDirty=false}finally{speechBusy=false;voiceControls();refreshScriptView()}}
 $('#syncNative').onclick=()=>syncScript(true);$('#syncRoman').onclick=()=>syncScript(false);
 
 // Explicitly adopt the visible edited Roman text instead of requiring a metered conversion.

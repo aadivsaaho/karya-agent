@@ -13,13 +13,30 @@ Compare with original saved draft|అసలు సేవ్ చేసిన డ�
 Another step is in progress. Your draft is unchanged.|మరో పని జరుగుతోంది. మీ డ్రాఫ్ట్ మారలేదు.|एक और काम जारी है। आपका मसौदा नहीं बदला।
 
 I checked the translated details and dates.|అనువదించిన వివరాలు, తేదీలు చెక్ చేశాను.|मैंने अनुवादित विवरण और तारीखें जांच ली हैं।
-New languages send this saved draft to Sarvam and use live API quota. The original stays saved.|మరో భాష ఎంచుకుంటే సేవ్ చేసిన డ్రాఫ్ట్ Sarvamకు వెళ్తుంది; లైవ్ API కోటా వాడుతుంది. అసలు డ్రాఫ్ట్ మారదు.|दूसरी भाषा चुनने पर सहेजा हुआ मसौदा Sarvam को जाएगा और लाइव API कोटा इस्तेमाल होगा। मूल मसौदा नहीं बदलेगा।
+New language sends saved draft to Sarvam and may use live credits. Original stays unchanged.|కొత్త భాషకు సేవ్ చేసిన డ్రాఫ్ట్ Sarvamకు వెళ్తుంది; క్రెడిట్లు వాడవచ్చు. అసలు డ్రాఫ్ట్ మారదు.|नई भाषा के लिए मसौदा Sarvam को जाएगा; लाइव क्रेडिट लग सकते हैं। मूल नहीं बदलेगा।
+Draft saved · Result language|డ్రాఫ్ట్ సేవ్ అయింది · ఫలిత భాష|मसौदा सहेजा गया · नतीजे की भाषा
 Live translation unavailable. Your original saved draft remains available.|లైవ్ అనువాదం అందుబాటులో లేదు. అసలు డ్రాఫ్ట్ ఇంకా అందుబాటులో ఉంది.|लाइव अनुवाद उपलब्ध नहीं है। मूल मसौदा उपलब्ध है।
 Original saved draft.|అసలు సేవ్ చేసిన డ్రాఫ్ట్.|मूल सहेजा हुआ मसौदा।
 Original saved draft|అసలు సేవ్ చేసిన డ్రాఫ్ట్|मूल सहेजा हुआ मसौदा
 Preparing a separate translated draft…|విడిగా అనువాద డ్రాఫ్ట్ సిద్ధం చేస్తున్నాం…|अलग अनुवादित मसौदा तैयार हो रहा है…
 Review the translated details before using or downloading this draft.|ఈ డ్రాఫ్ట్ వాడే ముందు అనువదించిన వివరాలను చెక్ చేయండి.|मसौदा इस्तेमाल या डाउनलोड करने से पहले अनुवादित विवरण जांच लें।
 Translation unavailable or unverified. Your previous draft remains unchanged.|అనువాదం అందుబాటులో లేదు లేదా నిర్ధారించబడలేదు. మీ ముందు డ్రాఫ్ట్ మారలేదు.|अनुवाद उपलब्ध नहीं है या सत्यापित नहीं हुआ। पिछला मसौदा अपरिवर्तित है।
+Your session expired. Reload KARYA to continue. Your previous draft remains unchanged.|మీ సెషన్ ముగిసింది. కొనసాగించడానికి KARYAను మళ్లీ తెరవండి. మీ ముందు డ్రాఫ్ట్ మారలేదు.|आपका सत्र समाप्त हुआ। आगे बढ़ने के लिए KARYA फिर खोलें। पिछला मसौदा अपरिवर्तित है।
+Live translation quota reached. Your previous draft remains unchanged.|లైవ్ అనువాద క్రెడిట్ పరిమితి చేరింది. మీ ముందు డ్రాఫ్ట్ మారలేదు.|लाइव अनुवाद की क्रेडिट सीमा पूरी हुई। पिछला मसौदा अपरिवर्तित है।
+Live translation is currently unavailable. Your previous draft remains unchanged.|లైవ్ అనువాదం ప్రస్తుతం అందుబాటులో లేదు. మీ ముందు డ్రాఫ్ట్ మారలేదు.|लाइव अनुवाद अभी उपलब्ध नहीं है। पिछला मसौदा अपरिवर्तित है।
+This saved document is too long for one bounded live translation. Your previous draft remains unchanged.|సేవ్ చేసిన డాక్యుమెంట్ ఒక లైవ్ అనువాదానికి చాలా పెద్దది. మీ ముందు డ్రాఫ్ట్ మారలేదు.|सहेजा दस्तावेज़ एक लाइव अनुवाद के लिए बहुत लंबा है। पिछला मसौदा अपरिवर्तित है।
+Live translation is temporarily unavailable. Your previous draft remains unchanged.|లైవ్ అనువాదం తాత్కాలికంగా అందుబాటులో లేదు. మీ ముందు డ్రాఫ్ట్ మారలేదు.|लाइव अनुवाद अस्थायी रूप से उपलब्ध नहीं है। पिछला मसौदा अपरिवर्तित है।
+Translation unavailable or unverified: Sarvam returned an incomplete or unreadable result. Your previous draft remains unchanged.|Sarvam పూర్తి లేదా చదవగల అనువాదాన్ని ఇవ్వలేదు. మీ ముందు డ్రాఫ్ట్ మారలేదు.|Sarvam से अधूरा या पढ़ने योग्य नतीजा नहीं मिला। पिछला मसौदा अपरिवर्तित है।
+Translation unavailable or unverified: a number, link, currency or document layout changed. Your previous draft remains unchanged.|అనువాదం నిర్ధారించలేదు: సంఖ్య, లింక్, కరెన్సీ లేదా డాక్యుమెంట్ అమరిక మారింది. మీ ముందు డ్రాఫ్ట్ మారలేదు.|अनुवाद सत्यापित नहीं हुआ: संख्या, लिंक, मुद्रा या दस्तावेज़ का स्वरूप बदला। पिछला मसौदा अपरिवर्तित है।
+Translation unavailable or unverified: an unresolved detail changed. Your previous draft remains unchanged.|అనువాదం నిర్ధారించలేదు: నిర్ధారించని వివరంలో మార్పు వచ్చింది. మీ ముందు డ్రాఫ్ట్ మారలేదు.|अनुवाद सत्यापित नहीं हुआ: एक अनसुलझा विवरण बदल गया। पिछला मसौदा अपरिवर्तित है।
+Translation unavailable or unverified: an unconfirmed detail was not preserved. Your previous draft remains unchanged.|అనువాదం నిర్ధారించలేదు: నిర్ధారించని వివరాన్ని అలాగే ఉంచలేదు. మీ ముందు డ్రాఫ్ట్ మారలేదు.|अनुवाद सत्यापित नहीं हुआ: एक अपुष्ट विवरण सुरक्षित नहीं रहा। पिछला मसौदा अपरिवर्तित है।
+Translation unavailable or unverified: a deadline or appointment date changed. Your previous draft remains unchanged.|అనువాదం నిర్ధారించలేదు: గడువు లేదా అపాయింట్‌మెంట్ తేదీ మారింది. మీ ముందు డ్రాఫ్ట్ మారలేదు.|अनुवाद सत्यापित नहीं हुआ: समयसीमा या मुलाक़ात की तारीख बदली। पिछला मसौदा अपरिवर्तित है।
+Translation unavailable or unverified: the response repeated the original language. Your previous draft remains unchanged.|అనువాదం నిర్ధారించలేదు: మూల భాషలోనే సమాధానం వచ్చింది. మీ ముందు డ్రాఫ్ట్ మారలేదు.|अनुवाद सत्यापित नहीं हुआ: मूल भाषा में ही जवाब आया। पिछला मसौदा अपरिवर्तित है।
+Translation unavailable or unverified: the requested language or script was not returned. Your previous draft remains unchanged.|అనువాదం నిర్ధారించలేదు: కోరిన భాష లేదా లిపి రాలేదు. మీ ముందు డ్రాఫ్ట్ మారలేదు.|अनुवाद सत्यापित नहीं हुआ: माँगी गई भाषा या लिपि नहीं मिली। पिछला मसौदा अपरिवर्तित है।
+Translation unavailable or unverified: the translated text was empty or too long. Your previous draft remains unchanged.|అనువాదం నిర్ధారించలేదు: అనువాదం ఖాళీగా లేదా చాలా పెద్దగా ఉంది. మీ ముందు డ్రాఫ్ట్ మారలేదు.|अनुवाद सत्यापित नहीं हुआ: अनुवाद खाली या बहुत लंबा था। पिछला मसौदा अपरिवर्तित है।
+Translation unavailable or unverified: unsupported characters were returned. Your previous draft remains unchanged.|అనువాదం నిర్ధారించలేదు: సపోర్ట్ లేని అక్షరాలు వచ్చాయి. మీ ముందు డ్రాఫ్ట్ మారలేదు.|अनुवाद सत्यापित नहीं हुआ: असमर्थित अक्षर आए। पिछला मसौदा अपरिवर्तित है।
+Translation unavailable or unverified: the translation response was incomplete. Your previous draft remains unchanged.|అనువాదం నిర్ధారించలేదు: అనువాదం అసంపూర్తిగా ఉంది. మీ ముందు డ్రాఫ్ట్ మారలేదు.|अनुवाद सत्यापित नहीं हुआ: अनुवाद अधूरा था। पिछला मसौदा अपरिवर्तित है।
+Translation unavailable or unverified: the translated details did not pass verification. Your previous draft remains unchanged.|అనువాదం నిర్ధారించలేదు: అనువాద వివరాలు ధృవీకరించబడలేదు. మీ ముందు డ్రాఫ్ట్ మారలేదు.|अनुवाद सत्यापित नहीं हुआ: अनुवाद के विवरण सत्यापन में सफल नहीं हुए। पिछला मसौदा अपरिवर्तित है।
 
 Language|భాష|भाषा
 Your progress|మీ పురోగతి|आपकी प्रगति
@@ -39,6 +56,8 @@ Think ahead.|ముందే ఆలోచించండి.|आगे की �
 Act with proof.|ఆధారంతో కార్యం చేయండి.|प्रमाण के साथ काम करें।
 Tell us|మాకు చెప్పండి|हमें बताएं
 Choose|ఎంచుకోండి|चुनें
+Choose & review|ఎంచుకొని సమీక్షించండి|चुनें और जाँचें
+Review selected draft|ఎంచుకున్న డ్రాఫ్ట్‌ను సమీక్షించండి|चुना मसौदा जाँचें
 Review|సమీక్షించండి|जाँचें
 Get result|ఫలితం పొందండి|नतीजा पाएं
 ← Back|← వెనక్కి|← वापस
@@ -106,7 +125,14 @@ Use this public topic to look up sources.|ఈ అంశానికి ఆధా
 Result language|ఫలితం ఏ భాషలో కావాలి?|नतीजा किस भाषा में चाहिए?
 Same as your task|మీ పని భాషలోనే|आपके काम की भाषा में
 Review what you said|మీరు చెప్పినది చూసుకోండి|आपने जो कहा, उसे जाँचें
+Detected language: Telugu.|గుర్తించిన భాష: తెలుగు.|पहचानी गई भाषा: तेलुगु।
+Detected language: Hindi.|గుర్తించిన భాష: హిందీ.|पहचानी गई भाषा: हिंदी।
+Detected language: English.|గుర్తించిన భాష: ఇంగ్లీష్.|पहचानी गई भाषा: अंग्रेज़ी।
+Detected language unavailable.|భాష గుర్తింపు సమాచారం అందుబాటులో లేదు.|भाषा की पहचान की जानकारी उपलब्ध नहीं है।
+Check the detected language in Review details, or record again.|వివరాల్లో గుర్తించిన భాషను చూడండి లేదా మళ్లీ రికార్డ్ చేయండి.|विवरण में पहचानी गई भाषा देखें या फिर से रिकॉर्ड करें।
 Check names, dates, amounts and what you need.|పేర్లు, తేదీలు, మొత్తాలు, అవసరాలు చూసుకోండి.|नाम, तारीख, रकम और ज़रूरत जाँचें।
+Original speech transcript (unchanged)|మూల మాటల టెక్స్ట్ (మార్పు లేదు)|मूल बोलकर दिया गया पाठ (अपरिवर्तित)
+Common English words were shown in Telugu letters. Check the meaning before confirming.|కొన్ని సాధారణ ఇంగ్లీషు పదాలను తెలుగు అక్షరాల్లో చూపించాం. నిర్ధారించే ముందు అర్థాన్ని చూసుకోండి.|कुछ सामान्य अंग्रेज़ी शब्द तेलुगु अक्षरों में दिखाए गए हैं। पुष्टि से पहले अर्थ जांचें।
 Confirm task|పని నిర్ధారించండి|काम की पुष्टि करें
 Confirmed ✓|నిర్ధారించారు ✓|पुष्टि हुई ✓
 Review details / wrong language?|వివరాలు / భాష తప్పిందా?|विवरण / गलत भाषा?
@@ -136,6 +162,7 @@ Try a free sample draft (not AI)|ఉచిత నమూనా (AI కాదు)|
 02 / FORESIGHT|02 / ఎంపిక|02 / चुनाव
 Choose what you want to create|ఏది తయారు చేయాలో ఎంచుకోండి|क्या बनाना है, चुनें
 Help choosing a draft|ఫలితం ఎంచుకోవడంలో సహాయం|सही मसौदा चुनने में मदद
+Help|సహాయం|मदद
 Select the recommended draft or another version. You can review it before saving, or go back to edit your task.|సూచించిన నమూనా లేదా మరో రూపాన్ని ఎంచుకోండి. సేవ్ చేసే ముందు చూసుకోండి లేదా పని మార్చండి.|सुझाया गया मसौदा या दूसरा रूप चुनें। सहेजने से पहले जाँचें या काम बदलें।
 Retrieved public sources|పొందిన పబ్లిక్ ఆధారాలు|मिले सार्वजनिक स्रोत
 ← Edit your task|← మీ పని మార్చండి|← अपना काम बदलें
@@ -164,6 +191,13 @@ Save as Print PDF|ప్రింట్ PDFగా సేవ్ చేయండ�
 PDF could not be saved — try Print PDF|PDF సేవ్ కాలేదు — ప్రింట్ PDF ప్రయత్నించండి|PDF नहीं सहेजी जा सकी — प्रिंट PDF आज़माएं
 Save as PDF|PDFగా సేవ్ చేయండి|PDF में सहेजें
 NEXT STEP|తదుపరి అడుగు|अगला कदम
+Next step|తదుపరి అడుగు|अगला कदम
+Mark when you start|మొదలుపెట్టినప్పుడు గుర్తించండి|शुरू करने पर दर्ज करें
+Try one action from your approved file for two minutes.|ఆమోదించిన ఫైలులోని ఒక్క పనిని రెండు నిమిషాలు ప్రయత్నించండి.|मंज़ूर फ़ाइल का एक काम दो मिनट करके देखें।
+Select if blocked|అడ్డంకి ఉంటే ఎంచుకోండి|रुकावट हो तो चुनें
+Suggestions only. Nothing is sent or scheduled; a changed task needs review.|ఇవి సూచనలు మాత్రమే. ఏదీ పంపలేదు, షెడ్యూల్ చేయలేదు; పని మారితే మళ్లీ సమీక్షించండి.|केवल सुझाव। कुछ भेजा या तय नहीं हुआ; काम बदले तो फिर जाँचें।
+Progress (optional)|పురోగతి (ఐచ్ఛికం)|प्रगति (वैकल्पिक)
+You reported starting; not proof of completion.|మీరు మొదలుపెట్టినట్లు గుర్తించారు; పూర్తి అయినట్లు కాదు.|आपने शुरू करने की सूचना दी; यह काम पूरा होने का प्रमाण नहीं है।
 Start now.|ఇప్పుడే మొదలుపెట్టండి.|अभी शुरू करें।
 I have started my first step|మొదటి అడుగు మొదలుపెట్టాను|मैंने पहला कदम शुरू किया
 First step marked started|మొదటి అడుగు మొదలైంది|पहला कदम शुरू हुआ
@@ -246,7 +280,7 @@ Your task is still here; try a shorter request.|మీ పని అలాగే
 const dictionary=new Map(rows.trim().split('\n').map(line=>{const [en,te,hi]=line.split('|');return[en,{te,hi}]}));
 let language='en',script='roman',romanizer=null;
 const memo=new WeakMap(), attributes=new WeakMap();
-const ignore='#preview,.final-document,.option-top,.option-intro:not(.preview-note),#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,#introCopy,#aboutKarya,#exampleHeading,.example-carousel,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
+const ignore='#preview,.final-document,.option-top,.option-intro:not(.preview-note),#actionTitle,#caveatModel,#sourceList,#coachReport,#voiceWords,[data-original-speech],#introCopy,#aboutKarya,#exampleHeading,.example-carousel,.example-grid,.hero-cta,#introLang,#introScript,textarea,script,style,#providerBrand';
 // Translate only application-owned recovery templates around the literal
  // approved action. The quoted user/model content is never transliterated.
 const recoveryTemplates=[
@@ -277,6 +311,10 @@ function translated(s){
   if(route&&dictionary.has(route[2]))value=route[1]+dictionary.get(route[2])[language];
   const first=s.match(/^First action: (.+)$/s);
   if(first){let prefix=language==='te'?'మొదటి చర్య: ':'पहला कदम: ';if(script==='roman'&&romanizer)prefix=romanUI(prefix);return prefix+first[1]}
+  const detect=s.match(/^Language detection score: (\d+)% \(not transcription accuracy\)\.$/);
+  if(detect)value=language==='te'?'భాష గుర్తింపు స్కోర్: '+detect[1]+'% (ట్రాన్స్‌క్రిప్షన్ ఖచ్చితత్వం కాదు).':'भाषा पहचान स्कोर: '+detect[1]+'% (लिप्यंतरण की सटीकता नहीं)।';
+  const length=s.match(/^This saved draft is longer than the ([\d,]+)-character live translation limit\. Your original remains available\.$/);
+  if(length)value=language==='te'?'ఈ డ్రాఫ్ట్ లైవ్ అనువాదానికి '+length[1]+' అక్షరాల పరిమితి కంటే పెద్దది. అసలు డ్రాఫ్ట్ అందుబాటులో ఉంది.':'यह मसौदा लाइव अनुवाद की '+length[1]+' अक्षरों की सीमा से लंबा है। मूल मसौदा उपलब्ध है।';
   const max=s.match(/^Max (\d+) sec$/);
   if(max)value=language==='te'?'గరిష్ఠం '+max[1]+' సెకన్లు':'अधिकतम '+max[1]+' सेकंड';
   const duration=s.match(/^Record up to (\d+) seconds\. Allow microphone access to start\.$/);
