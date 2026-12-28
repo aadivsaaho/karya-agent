@@ -89,6 +89,12 @@ with tempfile.TemporaryDirectory() as root:
                     for lang,detected,name,transcript in cases:
                         stt.return_value={'transcript':transcript,'language':detected,'reply_language':detected,'language_probability':.82,'words':[]}
                         page=browser.new_page(viewport={'width':w,'height':h});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                        plans=[]
+                        def track_plan(route):
+                            payload=route.request.post_data_json;plans.append(payload)
+                            if payload['mode']=='demo':route.continue_()
+                            else:route.abort()
+                        page.route(base+'/api/plan',track_plan)
                         page.goto(base);page.locator('#introLang').select_option(lang);page.locator('.hero-cta').click()
                         page.locator('#voiceTask').click();expect(page.locator('#recordIndicator')).to_be_visible();page.wait_for_timeout(850);page.locator('#recordVoice').click()
                         expect(page.locator('#goal')).to_have_value(transcript);expect(page.locator('#voiceReview')).to_be_visible()
@@ -98,11 +104,15 @@ with tempfile.TemporaryDirectory() as root:
                         summary=page.locator('#reviewDetails > summary');confirm=page.locator('#quickReview')
                         assert summary.bounding_box()['y']+summary.bounding_box()['height']<confirm.bounding_box()['y']
                         expect(page.locator('#voiceConfirmed')).not_to_be_checked()
+                        page.locator('#plan').click();expect(page.locator('#error')).to_be_visible();assert not plans
                         summary.click();expect(page.locator('#voiceReviewInfo')).to_be_visible()
                         expected=page.evaluate("(s)=>KaryaLocale.translated(s)",f'Detected language: {name}.')
                         expect(page.locator('#voiceReviewInfo')).to_have_text(expected);expect(page.locator('#voiceDetectionScore')).to_contain_text('82%')
                         expect(page.locator('#voiceReview .review-short')).to_be_visible();expect(page.locator('#wrongLanguage summary')).to_be_visible()
-                        summary.click()
+                        page.locator('#wrongLanguage summary').click()
+                        expect(page.locator('[data-voice-retry="te-IN"]')).to_be_visible();expect(page.locator('[data-voice-retry="hi-IN"]')).to_be_visible();expect(page.locator('[data-voice-retry="en-IN"]')).to_be_visible()
+                        page.locator('#wrongLanguage summary').click();expect(page.locator('[data-voice-retry="te-IN"]')).to_be_hidden()
+                        summary.click();expect(page.locator('#voiceReviewInfo')).to_be_hidden()
                         if lang!='en':
                             page.locator('#scriptSwitch').click();expect(page.locator('#romanGoal')).to_be_visible()
                             expect(page.locator('#syncNote')).to_have_text('');expect(page.locator('#syncNote')).to_be_hidden();expect(page.locator('#voiceConfirmed')).not_to_be_checked()
@@ -110,7 +120,13 @@ with tempfile.TemporaryDirectory() as root:
                         confirm.scroll_into_view_if_needed()
                         assert confirm.evaluate("""el=>{const r=el.getBoundingClientRect();const t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return t===el||el.contains(t)}""")
                         confirm.click();expect(page.locator('#voiceConfirmed')).to_be_checked()
+                        expect(page.locator('#mode')).to_have_value('demo');page.locator('#plan').click();expect(page.locator('#strategy')).to_be_visible()
+                        assert len(plans)==1 and plans[0]['intent_source']=='voice' and plans[0]['transcript_reviewed'] and len(plans[0]['critical_review'])==5
+                        page.locator('#backToWelcome').click();expect(page.locator('#intent')).to_be_visible();expect(page.locator('#goal')).to_have_value(transcript);expect(page.locator('#voiceConfirmed')).to_be_checked()
+                        page.locator('#plan').click();expect(page.locator('#strategy')).to_be_visible();assert len(plans)==1
+                        page.locator('#editTask').click();expect(page.locator('#intent')).to_be_visible();expect(page.locator('#goal')).to_have_value(transcript);expect(page.locator('#voiceConfirmed')).to_be_checked()
                         page.locator('#goal').fill(transcript+' 10');expect(page.locator('#voiceConfirmed')).not_to_be_checked()
+                        page.locator('#plan').click();expect(page.locator('#error')).to_be_visible();assert len(plans)==1
                         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1') and not errors
                         page.close();print('PASS compact transcript review',w,h,lang,'context retained, disclosure before confirm, safety gate',flush=True)
                 # An unrecognized language remains a visible, actionable warning rather than silent success.
