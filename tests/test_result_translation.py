@@ -243,9 +243,11 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(corroborated_native_language(known,"te-IN"),"te-IN")
         self.assertIsNone(corroborated_native_language("Nenu 3 students ki slides tayaru cheyali","en-IN"))
         self.assertIsNone(corroborated_native_language("Nenu 3 students ki slides tayaru cheyali","te-IN"))
+        echo=mixed.replace("; unknown venue","")
         for lang in ("en-IN","te-IN"):
             with self.assertRaisesRegex(SarvamError,"echoed the source"):
-                validate_preview(mixed,lang,mixed)
+                validate_preview(echo,lang,echo)
+            with self.assertRaises(SarvamError):validate_preview(mixed,lang,mixed)
         self.assertEqual(validate_preview(mixed,"te-IN",te),te)
         with tempfile.TemporaryDirectory() as temp:
             store=Store(temp);reserve=Mock()
