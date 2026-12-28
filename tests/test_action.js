@@ -70,6 +70,34 @@ test('localized, grounded first action and blocker-specific recovery',()=>{
  assert.match(a.recovery(en,'overwhelm'),/Confirm the venue/);
  assert.equal(a.recovery(en,'__proto__'),'');
 });
+test('explicit first action supersedes an earlier broad next step in every supported script',()=>{
+ const fixtures=[
+  ['Next step: Finish all five slides before tomorrow.','First action: Type five rough slide headings.','Type five rough slide headings.'],
+  ['తదుపరి అడుగు: ఐదు స్లైడ్లను పూర్తిచేయండి.','**మొదటి చర్య:** ఐదు శీర్షికలు రాయండి.','ఐదు శీర్షికలు రాయండి.'],
+  ['अगला कदम: सभी पाँच स्लाइड पूरी करें।','पहला कदम: पाँच शीर्षक लिखें।','पाँच शीर्षक लिखें।'],
+  ['Tadupari adugu: aidu slides purti cheyandi.','Modati adugu: aidu headings rayandi.','aidu headings rayandi.'],
+  ['Taruvati adugu: dates anni check cheyandi.','Modati charya: oka date rayandi.','oka date rayandi.'],
+  ['Agla kadam: sabhi paanch slides poori karein.','Pehla kadam: paanch headings likhein.','paanch headings likhein.'],
+  ['Agla kadam: poora agenda banao.','Pahla kadam: ek heading likho.','ek heading likho.'],
+ ];
+ for(const [broad,first,expected] of fixtures){
+  const option={tool:'markdown',content:'# Plan\n'+broad+'\n\n- [ ] Review another item.\n\n'+first};
+  assert.equal(a.firstItem(option),expected);
+  assert.ok(a.recovery(option,'time').includes(expected));
+  assert.match(a.nextStep(option),/one action from your approved file/);
+  // Without a usable explicit first action, retain the original generic fallback.
+  const fallback={tool:'markdown',content:broad+'\nFirst action: '+'x'.repeat(181)};
+  assert.equal(a.firstItem(fallback),broad.split(': ')[1]);
+ }
+ assert.equal(a.firstItem({tool:'markdown',content:'Next step: Complete the presentation.\nStart now: Open the saved file.'}),'Open the saved file.');
+ assert.equal(a.firstItem({tool:'checklist',content:'Next step: Complete the presentation.\nFirst step: Draft one title.'}),'Draft one title.');
+ const unsafe={tool:'markdown',content:'Next step: Review the quote table.\nFirst action: Call Supplier A.',caveat:'Supplier names unknown.'};
+ assert.equal(a.firstItem(unsafe),'');
+ assert.match(a.nextStep(unsafe),/Find one real supplier contact first/);
+ assert.equal(a.firstItem({...unsafe,caveat:'Supplier A already identified; quote unknown.'}),'Call Supplier A.');
+ assert.equal(a.firstItem({tool:'markdown',content:'Next step: Review the brief.\nFirst action: https://example.org'}),'Review the brief.');
+ assert.equal(a.firstItem({tool:'draft_email',content:'Next step: Send the email.\nFirst action: Send now'}),'');
+});
 test('first action does not infer instructions from headings, long or malformed items',()=>{
  assert.equal(a.firstItem({tool:'markdown',content:'# First action'}),'');
  assert.equal(a.firstItem({tool:'markdown',content:'First action: '+'x'.repeat(181)}),'');
