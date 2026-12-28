@@ -820,9 +820,11 @@ class HTTPTests(unittest.TestCase):
             self.assertNotIn("guide_readback_token",normal)
             captured=self.post("/api/voice/transcribe",{**body,"guide_readback":True})
             token=captured["guide_readback_token"]
-            self.assertEqual(guide_ai.verify_token(token,"en-IN","private"),d["transcript"])
+            message=captured["guide_readback_message"]
+            self.assertTrue(message.startswith(d["transcript"]+" "));self.assertIn("use these words as my task",message)
+            self.assertEqual(guide_ai.verify_token(token,"en-IN","private"),message)
             with self.assertRaises(HTTPError):self.post("/api/guide/speak",{"token":token,"language":"te-IN","consent":True})
-            self.assertEqual(self.post("/api/guide/speak",{"token":token,"language":"en-IN","consent":True})["text"],d["transcript"])
+            self.assertEqual(self.post("/api/guide/speak",{"token":token,"language":"en-IN","consent":True})["text"],message)
             run=self.post("/api/plan",{"goal":d["transcript"],"mode":"demo"})
             option=run["options"][0]
             request={"run":run["id"],"language":"en-IN","consent":True,"review_choice":option["id"],"head":run["head"]}
@@ -839,9 +841,18 @@ class HTTPTests(unittest.TestCase):
             for lang in ("te-IN","hi-IN"):
                 msg,complete=voice.selected_review_summary(run,option["id"],run["head"],lang)
                 self.assertIn(option["title"],msg);self.assertLessEqual(len(msg),350)
+            choice_request={"run":run["id"],"language":"en-IN","consent":True,"work_stage":"choices","head":run["head"]}
+            choices=self.post("/api/voice/speak",choice_request)
+            self.assertTrue(choices["context_read"]);self.assertIn("confirm option one",choices["text"]);self.assertIn(option["title"],choices["text"])
+            with self.assertRaises(HTTPError):self.post("/api/voice/speak",{**choice_request,"head":"stale"})
+            self.assertIsNone(voice.work_task_readback("x"*350,"en-IN"))
+            for lang in ("en-IN","te-IN","hi-IN"):
+                self.assertLessEqual(len(voice.WORK_EXPORT_PROMPTS[lang]),350)
             saved=self.post("/api/execute",{"run":run["id"],"action":option["id"],"approve":True})
             self.assertIsNotNone(saved["receipt"])
             with self.assertRaises(HTTPError):self.post("/api/voice/speak",{**request,"head":saved["head"]})
+            export=self.post("/api/voice/speak",{**choice_request,"work_stage":"result","head":saved["head"]})
+            self.assertTrue(export["context_read"]);self.assertIn("confirm PDF download",export["text"])
     def test_three_language_voice_to_approved_draft_offline(self):
         # Simulated provider outputs only: verify the app preserves the reviewed
         # transcript and artifact bytes without claiming acoustic/model accuracy.
