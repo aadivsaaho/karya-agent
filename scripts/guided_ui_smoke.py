@@ -682,7 +682,11 @@ with tempfile.TemporaryDirectory() as root:
                         expect(page.locator('#contextAcknowledged')).not_to_be_checked()
                         page.locator('#guideWork').click()
                         expect(page.locator('#outcome')).to_be_visible(timeout=20000)
-                        expect(page.locator('#guideWork')).to_have_attribute('aria-pressed','false',timeout=10000)
+                        # A verified result now offers another explicit spoken
+                        # export turn; stop this uncertainty-only scenario here.
+                        page.evaluate('window.hfVadSilent=true')
+                        page.locator('#guideWork').click()
+                        expect(page.locator('#guideWork')).to_have_attribute('aria-pressed','false')
                         assert len(uploads)==3 and len(execs)==1 and execs[0]['context_acknowledged'] is True
                         saved=hf_server.store.get_run(execs[0]['run'])
                         assert saved['valid_chain'] and saved['events'][1]['meta']['context_acknowledged'] is True
