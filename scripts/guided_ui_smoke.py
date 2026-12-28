@@ -527,7 +527,7 @@ with tempfile.TemporaryDirectory() as root:
                     # entry points with synthetic speech/audio interception only.
                     # No real model or transcription call, no natural voice claim.
                     task="Prepare a presentation outline and checklist for a fictional three-student renewable energy class on Friday."
-                    sequence=[task,"use these words as my task","confirm task and create my result","confirm reviewed details and create results","choose first draft","confirm option one","approve and save option one","confirm save option one"]
+                    sequence=[task,"use these words as my task","confirm task and create my result","confirm reviewed details and create results","choose first draft","confirm option one","approve and save option one","confirm save option one","save as pdf","confirm pdf download"]
                     page=browser.new_page(viewport={'width':390,'height':844},accept_downloads=True);errors=[];uploads=[];plans=[];execs=[];reads=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                     def work_stt(r):
@@ -535,7 +535,10 @@ with tempfile.TemporaryDirectory() as root:
                         if len(uploads)>len(sequence):raise AssertionError("Unexpected voice-work capture")
                         value=sequence[len(uploads)-1]
                         result={'transcript':value,'language':'en-IN','reply_language':'en-IN','language_probability':.9,'words':[]}
-                        if payload.get('guide_readback'):result['guide_readback_token']='mock-signed-task'
+                        if payload.get('guide_readback'):
+                            from voice import work_task_readback
+                            result['guide_readback_token']='mock-signed-task'
+                            result['guide_readback_message']=work_task_readback(value,'en-IN')
                         r.fulfill(json=result)
                     def work_read(r):
                         payload=r.request.post_data_json;reads.append(payload)
@@ -546,13 +549,18 @@ with tempfile.TemporaryDirectory() as root:
                             from voice import selected_review_summary
                             message,context_read=selected_review_summary(run,o['id'],run['head'],payload['language'])
                             row.update(text=message,review_choice=o['id'],head=run['head'],context_read=context_read)
+                        elif payload.get('work_stage'):
+                            from voice import work_run_summary
+                            msg,complete=work_run_summary(run,payload['head'],payload['work_stage'],payload['language'])
+                            row.update(text=msg,context_read=complete,work_stage=payload['work_stage'],head=run['head'])
                         else:
                             from voice import summary
                             row['text']=summary(run,payload['language'])
                         r.fulfill(json=row)
                     page.route(hf_base+'/api/voice/transcribe',work_stt)
                     page.route(hf_base+'/api/voice/guide',lambda r:r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'}))
-                    page.route(hf_base+'/api/guide/speak',lambda r:r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg','text':task}))
+                    from voice import work_task_readback
+                    page.route(hf_base+'/api/guide/speak',lambda r:r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg','text':work_task_readback(task,'en-IN')}))
                     page.route(hf_base+'/api/voice/speak',work_read)
                     page.route(hf_base+'/api/plan',lambda r:(plans.append(r.request.post_data_json),r.continue_()))
                     page.route(hf_base+'/api/execute',lambda r:(execs.append(r.request.post_data_json),r.continue_()))
@@ -560,16 +568,17 @@ with tempfile.TemporaryDirectory() as root:
                         page.goto(hf_base);page.locator('#guideToggle').click();expect(page.locator('#guideWork')).to_be_enabled()
                         page.evaluate("document.querySelector('#mode').value='demo';document.querySelector('#mode').dispatchEvent(new Event('change'))")
                         assert not plans and not execs and not uploads
-                        page.locator('#guideWork').click()
-                        hf_wait(page,"hfTracks.length>=4",35000)
-                        expect(page.locator('#goal')).to_have_value(task)
-                        assert not execs
-                        hf_wait(page,"hfTracks.length>=8",45000)
-                        assert len(plans)==1 and not execs
-                        expect(page.locator('#preview')).to_be_visible()
-                        expect(page.locator('#outcome')).to_be_visible(timeout=15000)
-                        expect(page.locator('#guideWork')).to_have_attribute('aria-pressed','false',timeout=10000)
-                        assert len(uploads)==8 and len(plans)==1 and len(execs)==1,(len(uploads),len(plans),len(execs))
+                        with page.expect_download(timeout=90000) as download:
+                            page.locator('#guideWork').click()
+                            hf_wait(page,"hfTracks.length>=4",35000)
+                            expect(page.locator('#goal')).to_have_value(task)
+                            assert not execs
+                            hf_wait(page,"hfTracks.length>=8",45000)
+                            assert len(plans)==1 and not execs
+                            expect(page.locator('#preview')).to_be_visible()
+                            expect(page.locator('#outcome')).to_be_visible(timeout=15000)
+                            expect(page.locator('#guideWork')).to_have_attribute('aria-pressed','false',timeout=25000)
+                        assert len(uploads)==10 and len(plans)==1 and len(execs)==1,(len(uploads),len(plans),len(execs))
                         assert plans[0]['goal']==task and plans[0]['intent_source']=='voice' and plans[0]['transcript_reviewed'] is True
                         assert all(v=='verified' for v in plans[0]['critical_review'].values())
                         saved=hf_server.store.get_run(execs[0]['run'])
@@ -577,11 +586,38 @@ with tempfile.TemporaryDirectory() as root:
                         assert execs[0]['action']==saved['options'][0]['id']
                         assert reads[1]['review_choice']==execs[0]['action']
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and page.evaluate('hfWatch.every(x=>x[1]===true)')
-                        with page.expect_download(timeout=30000) as download:page.locator('#savePdf').click()
                         assert Path(download.value.path()).read_bytes().startswith(b'%PDF-')
                         assert not errors,errors
                         page.locator('#receipt').scroll_into_view_if_needed();capture(page,'VOICE_WORK_RECEIPT')
-                    page.close();print('PASS 390: complete staged voice work, exact task readback, two spoken review/choose/save commands, real local receipt/PDF',flush=True)
+                    page.close();print('PASS 390: staged voice work, signed task readback, exact review/choose/save/export confirmations, real local receipt and spoken-request PDF',flush=True)
+
+                    # First-time user can ask a known product question in the
+                    # same work journey without creating a task; exact second
+                    # phrase confirms only fixed help and re-arms after playback.
+                    page=browser.new_page(viewport={'width':320,'height':500});errors=[];uploads=[];speech=[];plans=[];execs=[]
+                    page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
+                    faq_words=['What is KARYA?','ask this question']
+                    def faq_stt(r):
+                        payload=r.request.post_data_json;uploads.append(payload)
+                        value=faq_words[min(len(uploads)-1,1)]
+                        data={'transcript':value,'language':'en-IN','reply_language':'en-IN','words':[]}
+                        if payload.get('guide_readback'):data.update(guide_readback_token='mock-faq',guide_readback_message=work_task_readback(value,'en-IN'))
+                        r.fulfill(json=data)
+                    page.route(hf_base+'/api/voice/transcribe',faq_stt)
+                    page.route(hf_base+'/api/voice/guide',lambda r:(speech.append(r.request.post_data_json),r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})))
+                    page.route(hf_base+'/api/guide/speak',lambda r:r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg','text':work_task_readback(faq_words[0],'en-IN')}))
+                    page.route(hf_base+'/api/plan',lambda r:(plans.append(r.request),r.abort()))
+                    page.route(hf_base+'/api/execute',lambda r:(execs.append(r.request),r.abort()))
+                    with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-voice-work'}):
+                        page.goto(hf_base);page.locator('#guideToggle').click();expect(page.locator('#guideWork')).to_be_enabled()
+                        page.locator('#guideWork').click()
+                        hf_wait(page,'hfTracks.length>=3',25000)
+                        assert len(uploads)==2 and not plans and not execs
+                        expect(page.locator('#goal')).to_have_value('')
+                        expect(page.locator('#intent')).to_be_hidden()
+                        page.locator('#guideWork').click()
+                        assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and not errors,errors
+                    page.close();print('PASS 320: known voice question answered without creating task; next foreground turn re-armed',flush=True)
 
                     # Localized exact formulas and stale route lock: no save
                     # when a vague second phrase or changed selection follows approval.
@@ -613,6 +649,46 @@ with tempfile.TemporaryDirectory() as root:
                             assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
                             assert not errors,errors
                         page.close();print(f'PASS {w}: localized voice approval, vague/stale second confirmation never saves',flush=True)
+                    # Missing-context approval must be explicit in both distinct
+                    # spoken commands and must pass the existing actual checkbox
+                    # and server audit gate. Ordinary approval is not enough.
+                    from engine import demo_candidates
+                    page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];execs=[];reads=[];utterances=[]
+                    page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.route(hf_base+'/api/voice/guide',lambda r:r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'}))
+                    page.route(hf_base+'/api/voice/speak',work_read)
+                    def uncertain_stt(r):
+                        uploads.append(r.request.post_data_json)
+                        if len(uploads)>len(utterances):raise AssertionError('Unexpected uncertain voice capture')
+                        r.fulfill(json={'transcript':utterances[len(uploads)-1],'language':'en-IN','reply_language':'en-IN','words':[]})
+                    page.route(hf_base+'/api/voice/transcribe',uncertain_stt)
+                    page.route(hf_base+'/api/execute',lambda r:(execs.append(r.request.post_data_json),r.continue_()))
+                    def uncertain_critique(goal,actions,key):
+                        return {o.id:{'goal_fit':.8,'needs_context':.8 if o.id=='0' else .2} for o in actions}
+                    with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-voice-work','KARYA_MAX_CALLS_PER_DAY':'50'}),patch('server.sarvam.plan',side_effect=lambda goal,key:demo_candidates(goal)),patch('server.sarvam.critique',side_effect=uncertain_critique):
+                        page.goto(hf_base);page.locator('#guideToggle').click();expect(page.locator('#guideWork')).to_be_enabled()
+                        page.locator('#guideTypeTask').click();page.locator('#goal').fill('Prepare a realistic fictional study agenda for an exam whose date is unknown.')
+                        page.evaluate("document.querySelector('#mode').value='prism';document.querySelector('#mode').dispatchEvent(new Event('change'))")
+                        page.locator('#typedConfirmed').check()
+                        with page.expect_response(lambda r:r.url.endswith('/api/plan')) as planned:page.locator('#plan').click()
+                        run=planned.value.json();index=next(i for i,o in enumerate(run['options']) if o['id']=='0')
+                        option_word='one' if index==0 else 'two'
+                        page.locator('#cards .option').nth(index).click();expect(page.locator('#contextAcknowledgement')).to_be_visible()
+                        expect(page.locator('#contextAcknowledged')).not_to_be_checked();expect(page.locator('#execute')).to_be_disabled()
+                        utterances.extend(['approve and save option '+option_word,'acknowledge missing context and approve and save option '+option_word,'confirm incomplete draft save option '+option_word])
+                        page.locator('#guideWork').click()
+                        expect(page.locator('#guideWork')).to_have_attribute('aria-pressed','false',timeout=20000)
+                        assert len(uploads)==1 and not execs
+                        expect(page.locator('#contextAcknowledged')).not_to_be_checked()
+                        page.locator('#guideWork').click()
+                        expect(page.locator('#outcome')).to_be_visible(timeout=20000)
+                        expect(page.locator('#guideWork')).to_have_attribute('aria-pressed','false',timeout=10000)
+                        assert len(uploads)==3 and len(execs)==1 and execs[0]['context_acknowledged'] is True
+                        saved=hf_server.store.get_run(execs[0]['run'])
+                        assert saved['valid_chain'] and saved['events'][1]['meta']['context_acknowledged'] is True
+                        expect(page.locator('#receipt .warning')).to_be_visible()
+                        assert not errors,errors
+                    page.close();print('PASS 390: exact spoken missing-context acknowledgment, real server receipt warning, ordinary approval rejected',flush=True)
 
                 finally:
                     hf_server.shutdown();hf_server.server_close();hf_thread.join()
