@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory() as root:
                         expect(page.locator('#editTask')).to_be_visible()
                 page.locator('.hero-cta').click();expect(page.locator('#typedConfirmed')).to_be_checked()
                 page.locator('#plan').click();expect(page.locator('#viewSaved')).to_be_visible();page.locator('#viewSaved').click();expect(page.locator('#execute')).to_have_text('View saved result');page.locator('#execute').click()
-                expect(page.locator('#receipt .final-document')).to_have_text(original);assert not calls,calls
+                assert page.locator('#receipt .final-document').inner_text()==original;assert not calls,calls
                 page.locator('#editTask').click();expect(page.locator('#typedConfirmed')).to_be_checked();page.locator('#introLang').select_option('te');expect(page.locator('#typedConfirmed')).to_be_checked();page.locator('#introLang').select_option('en')
                 page.locator('#goal').fill('A different task');expect(page.locator('#typedConfirmed')).not_to_be_checked();expect(page.locator('#plan')).to_be_disabled()
                 page.locator('#plan').evaluate('(el)=>el.disabled=false');page.locator('#plan').click();assert not calls,calls
