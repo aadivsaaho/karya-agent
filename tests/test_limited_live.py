@@ -44,6 +44,21 @@ class LiveTests(unittest.TestCase):
             self.assertEqual((stt.call_count,planner.call_count,prism.call_count,tts.call_count),(3,3,3,3))
             other=self.req('/')[1]['Set-Cookie'].split(';')[0];self.assertEqual(self.req('/api/artifact/'+rid+'/0',cookie=other)[0],404)
             self.assertNotIn(b'dummy-not-a-real-key',self.req('/api/status',cookie=self.cookie)[2]);self.assertNotEqual(os.getenv('SARVAM_API_KEY'),'dummy-not-a-real-key')
+    def test_fixed_guide_uses_shared_bulbul_reservation_and_origin(self):
+        payload={"answer":"welcome","language":"te-IN","consent":True}
+        with patch("voice.speak_guide",return_value={"audio":"synthetic","mime":"audio/mpeg"}) as tts:
+            before=json.loads(self.req("/api/status",cookie=self.cookie)[2])["remaining"]
+            self.assertEqual(self.req("/api/voice/guide",payload,self.cookie,origin="https://evil.test")[0],403)
+            self.assertEqual(self.req("/api/voice/guide",{**payload,"text":"arbitrary user text"},self.cookie)[0],400)
+            self.assertEqual(self.req("/api/voice/guide",{**payload,"consent":False},self.cookie)[0],400)
+            tts.assert_not_called()
+            self.assertEqual(json.loads(self.req("/api/status",cookie=self.cookie)[2])["remaining"],before)
+            self.assertEqual(self.req("/api/voice/guide",payload,self.cookie)[0],200)
+            tts.assert_called_once()
+            after=json.loads(self.req("/api/status",cookie=self.cookie)[2])["remaining"]
+            self.assertEqual(after["bulbul"],before["bulbul"]-1)
+            other=self.req("/")[1]["Set-Cookie"].split(";")[0]
+            self.assertEqual(json.loads(self.req("/api/status",cookie=other)[2])["remaining"]["bulbul"],after["bulbul"])
     def test_prism_context_acknowledgement_is_scoped_and_does_not_consume_credits(self):
         goal={'goal':'Prepare a study plan with exam date unknown','mode':'prism'}
         with patch('sarvam.plan',side_effect=lambda g,k:demo_candidates(g)) as planner,patch('sarvam.critique',side_effect=lambda g,actions,k:{a.id:{'goal_fit':0.8,'needs_context':0.6 if a.id=='0' else 0.59} for a in actions}) as prism:
