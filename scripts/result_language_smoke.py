@@ -1,5 +1,5 @@
 """Actual result browser/exports with mocked translations, zero provider calls."""
-import hashlib, os, tempfile, threading, json
+import hashlib, os, tempfile, threading, json, base64, re
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from server import make_server
@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
     try:
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,executable_path=os.getenv('KARYA_BROWSER_EXECUTABLE') or None)
-            for w,h in [(390,844),(1366,900)]:
+            for w,h in [(320,500),(390,844),(1366,900)]:
                 page=browser.new_page(viewport={'width':w,'height':h},accept_downloads=True)
                 errors=[];requests=[];plans=[];pending_translations=[];source={};page.on('pageerror',lambda e:errors.append(str(e)))
                 page.route(base+'/api/status',lambda route:route.fulfill(json={'live_available':True,'voice_available':False,'transliteration_available':False,'translation_available':True,'public_demo':False,'limited_live':False,'max_options':4}))
@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                     assert req['run']==source['id'] and req['consent'] is True and set(req)=={'run','language','consent'}
                     if req['language']=='hi-IN':
                         if w==1366:route.fulfill(status=502,json={'error':'Rate limit reached. No automatic retry.','diagnostics':{'category':'http_error','http_status':429}})
+                        elif w==320:route.fulfill(status=502,json={'error':'Translation changed a number, link, currency or document structure; original unchanged.','diagnostics':{'category':'translation_validation'}})
                         else:route.fulfill(status=502,json={'error':'Translation did not preserve explicit uncertainty; original unchanged.','diagnostics':{'category':'translation_validation'}})
                     else:
                         content=TE if req['language']=='te-IN' else 'Unverified wrong-hash fixture'
@@ -44,7 +45,12 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 article=page.locator('#receipt .final-document');original=article.inner_text()
                 expect(page.locator('[data-result-language="auto"]')).to_be_checked()
                 expect(page.locator('.result-language-inline input[type=radio]')).to_have_count(4)
-                expect(page.locator('.result-language-note')).to_have_text('New languages send this saved draft to Sarvam and use live API quota. The original stays saved.')
+                expect(page.locator('.result-language-note')).to_have_text('New language sends saved draft to Sarvam and may use live credits. Original stays unchanged.')
+                expect(page.locator('.result-receipt-heading')).to_be_hidden()
+                expect(page.locator('.result-language-guided-title')).to_be_visible();expect(page.locator('.result-language-guided-title')).to_have_text('Draft saved · Result language')
+                expect(page.locator('.result-language-expert-title')).to_be_hidden()
+                page.locator('.result-language-guided-title').scroll_into_view_if_needed()
+                print(f'KARYA_COMPACT_RECEIPT_EN_{w}_JPEG='+base64.b64encode(page.screenshot(type='jpeg',quality=60,animations='disabled')).decode(),flush=True)
                 expect(page.locator('#receipt .success button')).to_have_count(4)
                 expect(page.locator('#receipt .technical-receipt')).to_be_attached()
                 # Download the canonical PDF before translation; a derivative must
@@ -90,7 +96,26 @@ with tempfile.TemporaryDirectory() as root,patch.dict(os.environ,{'SARVAM_API_KE
                 page.locator('#execute').click();expect(page.locator('#outcome')).to_be_visible()
                 assert article.inner_text()==before and len(requests)==1
                 page.locator('[data-result-language="hi-IN"]').click()
-                expect(page.locator('.result-language-status')).to_contain_text('Live translation quota reached' if w==1366 else 'an unconfirmed detail was not preserved')
+                message='Live translation quota reached.' if w==1366 else 'Translation unavailable or unverified: '+('a number, link, currency or document layout changed' if w==320 else 'an unconfirmed detail was not preserved')+'.'
+                message+=' Your previous draft remains unchanged.'
+                expect(page.locator('.result-language-status')).to_have_text(message)
+                expect(page.locator('.result-language-status')).to_have_attribute('data-error','true')
+                for lang,script,chars in [('te','native',r'[\u0c00-\u0c7f]'),('hi','native',r'[\u0900-\u097f]'),('te','roman',None),('hi','roman',None)]:
+                    page.locator('#introLang').select_option(lang);page.locator('[data-intro-script='+script+']').click()
+                    localized=page.evaluate('KaryaLocale.translated('+json.dumps(message)+')')
+                    assert localized!=message
+                    expect(page.locator('.result-language-status')).to_have_text(localized)
+                    if chars:assert re.search(chars,localized)
+                    else:assert not re.search(r'[\u0900-\u097f\u0c00-\u0c7f]',localized)
+                    expect(page.locator('.result-language-guided-title')).to_have_text(page.evaluate("KaryaLocale.translated('Draft saved · Result language')"))
+                    expect(page.locator('.result-receipt-heading')).to_be_hidden()
+                    expect(page.locator('.result-language-note')).to_have_text(page.evaluate("KaryaLocale.translated('New language sends saved draft to Sarvam and may use live credits. Original stays unchanged.')"))
+                    assert article.inner_text()==before
+                    expect(page.locator('[data-result-language="te-IN"]')).to_be_checked()
+                    expect(page.locator('#receipt .success button')).to_have_count(4)
+                    if lang=='te' and script=='native':
+                        page.locator('.result-language-guided-title').scroll_into_view_if_needed();print(f'KARYA_COMPACT_RECEIPT_TE_{w}_JPEG='+base64.b64encode(page.screenshot(type='jpeg',quality=60,animations='disabled')).decode(),flush=True)
+                page.locator('#introLang').select_option('en');expect(page.locator('.result-language-status')).to_have_text(message)
                 expect(page.locator('[data-result-language="te-IN"]')).to_be_checked()
                 assert article.inner_text()==before
                 expect(page.locator('.result-language-review input')).to_be_checked()
