@@ -327,12 +327,14 @@ class Handler(BaseHTTPRequestHandler):
                 if "work_stage" in b:
                     if set(b)!={"run","language","consent","work_stage","head"}:raise ValueError("Use the current work step")
                     message,complete=voice.work_run_summary(run,b["head"],b["work_stage"],lang)
+                    if not complete:return self.json(200,{"text":message,"audio":None,"mime":None,"work_stage":b["work_stage"],"head":run["head"],"context_read":False,"model_used":False})
                     self.server.store.reserve_call(cap,voice_cap)
                     spoken=voice.synthesize(message,lang,key)
                     return self.json(200,{**spoken,"work_stage":b["work_stage"],"head":run["head"],"context_read":complete})
                 if "review_choice" in b or "head" in b:
                     if set(b)!={"run","language","consent","review_choice","head"}:raise ValueError("Use the current selected draft")
                     reviewed,context_read=voice.selected_review_summary(run,b["review_choice"],b["head"],lang)
+                    if not context_read:return self.json(200,{"text":reviewed,"audio":None,"mime":None,"review_choice":b["review_choice"],"head":run["head"],"context_read":False,"model_used":False})
                     self.server.store.reserve_call(cap,voice_cap)
                     spoken=voice.synthesize(reviewed,lang,key)
                     return self.json(200,{**spoken,"review_choice":b["review_choice"],"head":run["head"],"context_read":context_read})
