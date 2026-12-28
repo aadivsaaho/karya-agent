@@ -1,0 +1,26 @@
+name: KARYA final demo recording (no credits)
+on:
+  push:
+    branches: ['evidence/final-demo-capture-dec28']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      SARVAM_API_KEY: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Browser capture dependencies
+        run: |
+          python3 -m pip install --user playwright
+          python3 -m playwright install --with-deps chromium
+          ffmpeg -version | head -1
+      - name: Record exact no-credit user flow and verify files
+        run: PYTHONPATH=. python3 scripts/record_final_demo.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: karya-final-demo-capture
+          path: final-demo-artifacts/
+          retention-days: 3
