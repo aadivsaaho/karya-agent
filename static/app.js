@@ -383,7 +383,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
  const status=node('p','tiny result-language-status');status.setAttribute('role','status');
  const reviewLine=node('label','result-language-review');const review=node('input');review.type='checkbox';
  reviewLine.append(review,document.createTextNode(' I compared dates, amounts and anything marked unknown with the original.'));reviewLine.hidden=true;const reference=node('details','original-translation-compare');reference.hidden=true;reference.append(node('summary','','Compare with original saved draft'));const referenceDoc=node('article','document-preview original-translation-reference');renderDocument(referenceDoc,original.content);reference.append(referenceDoc);
- const note=node('p','tiny result-language-note','Choosing another language sends only this saved draft to Sarvam and uses the shared live budget. Your original saved file stays unchanged.');
+ const note=node('p','tiny result-language-note','New languages send this saved draft to Sarvam using shared credits. The original stays saved.');
  box.append(choices,note,status,reference,reviewLine);receipt.append(box);
  const runId=source.id,sourceSha=source.receipt.sha256,known=source.events?.[0]?.meta?.output_language;
  const cacheKey=runId+':'+sourceSha;
@@ -394,7 +394,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
  const state=()=>({content:current?.content??original.content,title:current?resultVariantLabels[selected][0]:original.title,filename:current?'karya-translated-'+selected:'karya-draft',translation:current});
  function refresh(){
   for(const [lang,input] of Object.entries(inputs)){input.checked=lang===selected;input.disabled=pending||(lang!=='auto'&&lang!==known&&!variants.has(lang)&&!resultTranslationAvailable);}
-  reviewLine.hidden=!current;reference.hidden=!current;if(!current)reference.open=false;review.checked=reviewed;review.disabled=pending;
+  note.hidden=!resultTranslationAvailable;reviewLine.hidden=!current;reference.hidden=!current;if(!current)reference.open=false;review.checked=reviewed;review.disabled=pending;
   exportButtons.forEach(b=>b.disabled=pending||!!current&&!reviewed||b.dataset.exportBusy==='true');
  }
  function display(lang,variant){
