@@ -475,12 +475,12 @@ async function translationDigest(value){
  return [...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('');
 }
 function attachResultLanguage(receipt,article,source,original,exportButtons){
- const box=node('fieldset','result-language-inline'),legend=node('legend','','Result language');
+ const box=node('fieldset','result-language-inline'),legend=node('legend');legend.append(node('span','result-language-guided-title','Draft saved · Result language'),node('span','result-language-expert-title','Result language'));
  box.append(legend);const choices=node('div','result-language-dots'),inputs={};
  const status=node('p','tiny result-language-status');status.setAttribute('role','status');
  const reviewLine=node('label','result-language-review');const review=node('input');review.type='checkbox';
  reviewLine.append(review,document.createTextNode(' I compared dates, amounts and anything marked unknown with the original.'));reviewLine.hidden=true;const reference=node('details','original-translation-compare');reference.hidden=true;reference.append(node('summary','','Compare with original saved draft'));const referenceDoc=node('article','document-preview original-translation-reference');renderDocument(referenceDoc,original.content);reference.append(referenceDoc);
- const note=node('p','tiny result-language-note','New languages send this saved draft to Sarvam and use live API quota. The original stays saved.');
+ const note=node('p','tiny result-language-note','New language sends saved draft to Sarvam and may use live credits. Original stays unchanged.');
  box.append(choices,note,status,reference,reviewLine);receipt.append(box);
  const runId=source.id,sourceSha=source.receipt.sha256,meta=source.events?.[0]?.meta||{};
  const known=['en-IN','te-IN','hi-IN'].includes(meta.output_language)?meta.output_language:meta.workshop_review?.language;
@@ -498,7 +498,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
   exportButtons.forEach(b=>b.disabled=pending||!!current&&!reviewed||b.dataset.exportBusy==='true');
  }
  function display(lang,variant){
-  selected=lang;current=variant?.kind==='translation_preview'?variant:null;reviewed=false;statusIsDefault=!current;
+  selected=lang;current=variant?.kind==='translation_preview'?variant:null;reviewed=false;statusIsDefault=!current;delete status.dataset.error;
   renderDocument(article,current?.content??original.content);
   if(current){const p=node('p','translated-provenance',resultVariantLabels[selected][1]);article.prepend(p);article.dataset.translationLanguage=selected;text(status,'Review the translated details before using or downloading this draft.');}
   else{delete article.dataset.translationLanguage;text(status,defaultStatus());}
@@ -513,12 +513,12 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
    if(variants.has(lang)){display(lang,variants.get(lang));return;}
    if(tooLong()){text(status,lengthStatus());refresh();return;}
    if(!resultTranslationAvailable){text(status,'Live translation unavailable. Your original saved draft remains available.');refresh();return;}
-   pending=true;resultTranslationPending=true;statusIsDefault=false;text(status,'Preparing a separate translated draft…');refresh();
+   pending=true;resultTranslationPending=true;statusIsDefault=false;delete status.dataset.error;text(status,'Preparing a separate translated draft…');refresh();
    try{
     const d=await post('/api/result/translate',{run:runId,language:lang,consent:true});
     if(!d||d.language!==lang||d.source_sha256!==sourceSha||!['translation_preview','original'].includes(d.kind)||typeof d.content!=='string'||!d.content.trim()||!(/^[a-f0-9]{64}$/).test(d.sha256)||await translationDigest(d.content)!==d.sha256||(d.kind==='original'&&d.sha256!==sourceSha))throw new Error('Could not verify this translated draft. Your original is safe.');
     variants.set(lang,d);if(stillHere())display(lang,d);
-   }catch(e){if(stillHere())text(status,e.resultTranslationSafe===true?e.message:'Translation unavailable or unverified. Your previous draft remains unchanged.');}
+   }catch(e){if(stillHere()){status.dataset.error='true';text(status,e.resultTranslationSafe===true?e.message:'Translation unavailable or unverified. Your previous draft remains unchanged.');}}
    finally{pending=false;resultTranslationPending=false;if(stillHere())refresh();}
   };
  }
@@ -530,7 +530,7 @@ function attachResultLanguage(receipt,article,source,original,exportButtons){
 function renderTrace(){
  show($('#outcome'));text($('#integrity'),run.valid_chain?(expert?'CHAIN VERIFIED':''):'Result check failed');show($('#integrity'),!run.valid_chain||expert);text($('#head'),run.head);$('#auditDownload').href='/api/audit/'+run.id;
  const receipt=$('#receipt');receipt.replaceChildren();
- if(run.receipt){const d=node('div','success');d.append(node('strong','',expert?'Verified local artifact':'Your draft is saved'),node('p','technical-receipt',run.receipt.verification+' · '+run.receipt.bytes+' bytes'));const a=node('a','download-text-secondary',expert?'Download artifact ↓':'Download text ↓');a.href=run.receipt.download;if(expert)d.append(a);d.append(node('p','tiny','SHA-256: '+run.receipt.sha256));if(run.events.some(e=>e.kind==='approved'&&e.meta.context_acknowledged===true))d.append(node('p','warning','Saved as a draft with possible missing information. Verify the remaining details before relying on it.'));if(run.events.some(e=>e.kind==='failed'))d.append(node('p','muted','Recovery artifact only. The failed route produced no verified result; check whether this file meets the original goal.'));const v=run.events.find(x=>x.kind==='verified');const o=run.options.find(x=>x.id===v?.meta.action);if(o){const article=node('article','document-preview final-document');renderDocument(article,o.content);receipt.append(article);const copy=node('button','text-button','Copy text'),print=node('button','text-button','Save as Print PDF'),download=node('button','primary formatted-primary','Download formatted document'),pdf=node('button','text-button','Save as PDF');const controls=[download,pdf,print,copy];controls.forEach(b=>b.type='button');const variant=attachResultLanguage(d,article,run,o,controls);copy.onclick=async()=>{const display=variant.state();try{await navigator.clipboard.writeText(display.content);text(copy,'Copied')}catch(e){text(copy,'Copy unavailable — use download')}};print.onclick=()=>window.print();download.onclick=()=>{const display=variant.state();downloadStyled(display.content,display.title,display.filename+'.html',display.translation)};pdf.onclick=async()=>{const display=variant.state(),snapshot=article.cloneNode(true);pdf.dataset.exportBusy='true';variant.refresh();try{await KaryaPdf.download(snapshot,display.title,display.filename+'.pdf')}catch(e){text(pdf,'PDF could not be saved — try Print PDF')}finally{delete pdf.dataset.exportBusy;variant.refresh()}};d.append(download,pdf,print,copy)}receipt.prepend(d)}
+ if(run.receipt){const d=node('div','success');d.append(node('strong','result-receipt-heading',expert?'Verified local artifact':'Your draft is saved'),node('p','technical-receipt',run.receipt.verification+' · '+run.receipt.bytes+' bytes'));const a=node('a','download-text-secondary',expert?'Download artifact ↓':'Download text ↓');a.href=run.receipt.download;if(expert)d.append(a);d.append(node('p','tiny','SHA-256: '+run.receipt.sha256));if(run.events.some(e=>e.kind==='approved'&&e.meta.context_acknowledged===true))d.append(node('p','warning','Saved as a draft with possible missing information. Verify the remaining details before relying on it.'));if(run.events.some(e=>e.kind==='failed'))d.append(node('p','muted','Recovery artifact only. The failed route produced no verified result; check whether this file meets the original goal.'));const v=run.events.find(x=>x.kind==='verified');const o=run.options.find(x=>x.id===v?.meta.action);if(o){const article=node('article','document-preview final-document');renderDocument(article,o.content);receipt.append(article);const copy=node('button','text-button','Copy text'),print=node('button','text-button','Save as Print PDF'),download=node('button','primary formatted-primary','Download formatted document'),pdf=node('button','text-button','Save as PDF');const controls=[download,pdf,print,copy];controls.forEach(b=>b.type='button');const variant=attachResultLanguage(d,article,run,o,controls);copy.onclick=async()=>{const display=variant.state();try{await navigator.clipboard.writeText(display.content);text(copy,'Copied')}catch(e){text(copy,'Copy unavailable — use download')}};print.onclick=()=>window.print();download.onclick=()=>{const display=variant.state();downloadStyled(display.content,display.title,display.filename+'.html',display.translation)};pdf.onclick=async()=>{const display=variant.state(),snapshot=article.cloneNode(true);pdf.dataset.exportBusy='true';variant.refresh();try{await KaryaPdf.download(snapshot,display.title,display.filename+'.pdf')}catch(e){text(pdf,'PDF could not be saved — try Print PDF')}finally{delete pdf.dataset.exportBusy;variant.refresh()}};d.append(download,pdf,print,copy)}receipt.prepend(d)}
  else {const last=run.events.at(-1),rec=last.kind==='replanned'?run.options.find(o=>o.id===last.meta.recommended):null;receipt.append(node('p','warning',rec?'Action failed. Recommended recovery: '+rec.title+'. Review and approve a remaining route.':'No verified artifact produced.'))}
  coachRender();
  const trace=$('#trace');trace.replaceChildren();
