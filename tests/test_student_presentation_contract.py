@@ -1,5 +1,6 @@
 """No-credit checks for explicit, counted presentation deliverables."""
 import json
+import re
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -140,3 +141,43 @@ class StudentPresentation(unittest.TestCase):
         with patch("sarvam.structured_request") as req:
             plan(_WELCOME_GOALS[0][0],"dummy",output_language="en-IN")
             self.assertEqual(len(req.call_args.args[4](response(rows[0]["content"],rows[1]["content"]))),2)
+
+    def test_auto_native_headings_and_no_speech_guess(self):
+        # Synthetic loanword shape, not a real speech recording/transcript.
+        goal=GOALS[5].replace("ప్రెజెంటేషన్","projection")
+        self.assertEqual(student_presentation_contract(goal),SPEC)
+        self.assertIsNone(student_presentation_contract(goal.replace("అవుట్‌లైన్","ఆన్‌లైన్")))
+        with patch("sarvam.structured_request") as req:
+            plan(goal,"dummy",output_language="auto")
+            prompt=req.call_args.args[2]
+            for label in ("## స్లైడ్ రూపురేఖలు","## బృంద బాధ్యతలు","## చివరి తనిఖీ జాబితా","మొదటి చర్య:","## स्लाइड रूपरेखा","पहला कदम:","First action:"):
+                self.assertIn(label,prompt)
+            self.assertIn("rather than guessing a subject or correcting speech silently",prompt)
+            self.assertNotIn("Write the artifact title, content and caveat in Telugu",prompt)
+            self.assertEqual(req.call_args.args[0],goal)
+    def test_equivalent_valid_native_markdown_forms(self):
+        alternate=TE.replace("## బృంద బాధ్యతలు","## విద్యార్థుల పాత్రలు").replace("## చివరి తనిఖీ జాబితా","## ఫైనల్ చెక్ లిస్ట్")
+        alternate=alternate.replace("మొదటి చర్య: స్లైడ్ 1 శీర్షిక రాయండి.","## మొదటి అడుగు\n- స్లైడ్ 1 శీర్షిక రాయండి.")
+        alternate=re.sub(r"(?m)^(\d+[.])\s+",r"- \1 ",alternate)
+        self.assertEqual(student_presentation_issues(alternate,SPEC),[])
+        for bad,issue in (
+            (alternate.replace("- 5. ఫలితాలను సంక్షిప్తంగా చెప్పండి.","- 4. ఫలితాలను సంక్షిప్తంగా చెప్పండి."),"slide_outline"),
+            (alternate.replace("- 3. మూడవ విద్యార్థి ఆధారాలు ధృవీకరించాలి.\n",""),"team_roles"),
+            (alternate.replace("- స్లైడ్ 1 శీర్షిక రాయండి.","- 3 students practice."),"first_action"),
+            (alternate+"\n## అజెండా\n- 10:00 AM ప్రారంభం\n- 10:30 AM ముగింపు","unconfirmed_duration"),
+            (alternate+"\n## వ్యవధి: 30 నిమిషాలు","unconfirmed_duration"),
+        ):
+            self.assertIn(issue,student_presentation_issues(bad,SPEC))
+        with patch("sarvam.structured_request") as req:
+            plan(GOALS[5],"dummy",output_language="auto")
+            self.assertEqual(len(req.call_args.args[4](response(TE,alternate))),2)
+    def test_numbered_nested_headings_still_require_every_row(self):
+        slide_rows,tail=EN.split("## Team roles\n",1)
+        role_rows,end=tail.split("## Final checklist\n",1)
+        slide_rows=re.sub(r"(?m)^(\d+)[.]\s+(.+)$",r"### Slide \1: \2",slide_rows)
+        role_rows=re.sub(r"(?m)^(\d+)[.]\s+(.+)$",r"### Student \1: \2",role_rows)
+        alternate=slide_rows+"## Team roles\n"+role_rows+"## Final checklist\n"+end
+        self.assertEqual(student_presentation_issues(alternate,SPEC),[])
+        self.assertIn("slide_outline",student_presentation_issues(alternate.replace("### Slide 5: ","### Slide 4: "),SPEC))
+        self.assertIn("team_roles",student_presentation_issues(alternate.replace("### Student 3: ","### Student 2: "),SPEC))
+        self.assertIn("slide_outline",student_presentation_issues(alternate.replace("### Slide 5: Summarize conclusions and questions.","### Slide 5"),SPEC))
