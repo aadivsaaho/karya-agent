@@ -30,6 +30,25 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(validate_preview(table,"te-IN",table_te),table_te)
         with self.assertRaises(SarvamError):validate_preview(table,"te-IN",table_te.replace("| ప్రయాణం |","ప్రయాణం "))
 
+
+    def test_actual_translation_fixture_date_time_reordered(self):
+        # Captured controlled one-call provider output, run 52234941596.
+        actual="# ట్రిప్ చెక్‌లిస్ట్\n- [ ] 29 డిసెంబర్ లోపు 10:30 AM టైమింగ్‌ను నిర్ధారించండి\n- [ ] ₹2,000 బడ్జెట్‌ను సెట్ చేయండి\n- [ ] ఛార్జీని ధృవీకరించండి; తెలియదు\nhttps://example.org/info"
+        self.assertEqual(validate_preview(SRC,"te-IN",actual),actual)
+        for corrupted in (actual.replace("10:30 AM","10:30 PM"),actual.replace("10:30 AM","10:30"),
+                          actual.replace("డిసెంబర్","నవంబర్"),actual.replace("29 డిసెంబర్","30 డిసెంబర్"),
+                          actual.replace("లోపు","నాడు"),actual.replace("10:30","10:31")):
+            with self.subTest(corrupted=corrupted):
+                with self.assertRaises(SarvamError):validate_preview(SRC,"te-IN",corrupted)
+        hindi="# यात्रा सूची\n- [ ] 29 दिसंबर तक 10:30 AM का समय पक्का करें\n- [ ] ₹2,000 का बजट तय करें\n- [ ] किराया जाँचें; अज्ञात है\nhttps://example.org/info"
+        self.assertEqual(validate_preview(SRC,"hi-IN",hindi),hindi)
+        with self.assertRaises(SarvamError):validate_preview(SRC,"hi-IN",hindi.replace("दिसंबर","नवंबर"))
+        with self.assertRaises(SarvamError):validate_preview("Travel budget ₹2,000; meals ₹500","te-IN","ప్రయాణ బడ్జెట్ ₹500; భోజనం ₹2,000")
+        with self.assertRaises(SarvamError):validate_preview("Bring 2 bags for 4 guests","te-IN","4 సంచులు 2 అతిథులకు తీసుకురండి")
+        with self.assertRaises(SarvamError):validate_preview("10:30 AM by 29 December, 4 guests","te-IN","29 డిసెంబర్ లోపు 10:30 AM, 4 అతిథులు")
+        with self.assertRaises(SarvamError):validate_preview("By 29 December and on 30 November","te-IN","30 డిసెంబర్ లోపు మరియు 29 నవంబర్ నాడు")
+        with self.assertRaises(SarvamError):validate_preview("10:30 AM and 6:00 PM","te-IN","6:00 PM మరియు 10:30 AM సమయాలు")
+
     def test_public_session_verified_source_cache_and_budget(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)
