@@ -46,11 +46,11 @@ function error(msg){const target=expert?err:view===2?$('#chooseError'):view===3?
 // Only allowlisted, user-facing result translation reasons are shown. Never
 // display arbitrary provider text or diagnostics in the result view.
 function resultTranslationError(body,status){
- const msg=typeof body?.error==='string'?body.error:'',category=body?.diagnostics?.category;
+ const msg=typeof body?.error==='string'?body.error:'',category=body?.diagnostics?.category,providerStatus=body?.diagnostics?.http_status;
  const unchanged=' Your previous draft remains unchanged.';
  if(status===401)return 'Your session expired. Reload KARYA to continue.'+unchanged;
- if(status===429||/budget reached|daily api call cap reached|insufficient_quota|rate_limit/i.test(msg+' '+(body?.diagnostics?.provider_code||'')))return 'Live translation quota reached.'+unchanged;
- if(status===403)return 'Live translation is currently unavailable.'+unchanged;
+ if(status===429||[402,429].includes(providerStatus)||/budget reached|daily api call cap reached|insufficient credits|insufficient_quota|rate limit reached|rate_limit/i.test(msg+' '+(body?.diagnostics?.provider_code||'')))return 'Live translation quota reached.'+unchanged;
+ if(status===403||[401,403].includes(providerStatus)||category==='missing_key')return 'Live translation is currently unavailable.'+unchanged;
  if(status===400&&msg.startsWith('The saved document is too long for a bounded translation'))return 'This saved document is too long for one bounded live translation.'+unchanged;
  if(category==='translation_validation'){
   const reasons=[
@@ -67,6 +67,7 @@ function resultTranslationError(body,status){
   const found=reasons.find(([prefix])=>msg.startsWith(prefix));
   return 'Translation unavailable or unverified: '+(found?found[1]:'the translated details did not pass verification')+'.'+unchanged;
  }
+ if(category==='transport_error'||[502,503].includes(providerStatus))return 'Live translation is temporarily unavailable.'+unchanged;
  if(['invalid_schema','invalid_envelope','oversized_response'].includes(category))return 'Translation unavailable or unverified: Sarvam returned an incomplete or unreadable result.'+unchanged;
  return 'Translation unavailable or unverified.'+unchanged;
 }
