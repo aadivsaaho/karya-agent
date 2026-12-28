@@ -612,7 +612,7 @@ with tempfile.TemporaryDirectory() as root:
 
                     # Normal-view single-button permission, actual playback-end
                     # auto-mic, stop and late response protection at 320/desktop.
-                    for w,h,lang in [(320,500,'en'),(1366,900,'hi')]:
+                    for w,h,lang in [(320,500,'en'),(390,844,'en'),(1366,900,'hi')]:
                         page=browser.new_page(viewport={'width':w,'height':h});errors=[];uploads=[];held=[];welcomes=[];plans=[];execs=[]
                         page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                         hold=[True]
@@ -637,6 +637,10 @@ with tempfile.TemporaryDirectory() as root:
                             assert main['y']+main['height']<=rail['y']+.5
                             assert cta['y']+cta['height']<=rail['y']+.5
                             assert cta['y']>=main['y']-.5
+                            if w<500:capture(page,f'SINGLE_VOICE_WELCOME_{w}')
+                            page.locator('.hero-cta').click();expect(page.locator('#intent')).to_be_visible()
+                            page.locator('#backToWelcome').click();expect(page.locator('.hero-cta')).to_be_visible()
+                            assert page.locator('main').evaluate('el=>el.scrollTop')==0
                             page.locator('main').evaluate('el=>el.scrollTo(0,0)')
                             page.locator('#aiVoiceToggle').click();expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','true')
                             hf_wait(page,'hfTracks.length>=1')
