@@ -277,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not value.strip() or (b.get("source"),b.get("target")) not in {("te-IN","en-IN"),("hi-IN","en-IN"),("en-IN","te-IN"),("en-IN","hi-IN")} or b.get("consent") is not True:raise ValueError("Review script conversion input and consent")
                 self.server.store.reserve_call(max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10")))))
                 return self.json(200,voice.transliterate(b,key))
-            if self.path in {"/api/voice/transcribe","/api/voice/speak"}:
+            if self.path in {"/api/voice/transcribe","/api/voice/speak","/api/voice/guide"}:
                 key=os.getenv("SARVAM_API_KEY")
                 if not key:raise sarvam.SarvamError("Missing key. No speech API call made.")
                 if b.get("consent") is not True:raise ValueError("Explicit speech API consent required")
@@ -287,6 +287,12 @@ class Handler(BaseHTTPRequestHandler):
                     voice.decode_recording(b)
                     self.server.store.reserve_call(cap,voice_cap)
                     return self.json(200,voice.transcribe(b,key))
+                if self.path=="/api/voice/guide":
+                    if set(b)!={"answer","language","consent"}:raise ValueError("Use a supported KARYA guide answer")
+                    answer,lang=b.get("answer"),b.get("language")
+                    voice.guide_text(answer,lang)
+                    self.server.store.reserve_call(cap,voice_cap)
+                    return self.json(200,voice.speak_guide(answer,lang,key))
                 run=self.server.store.get_run(string(b.get("run"),64))
                 lang=b.get("language","en-IN")
                 voice.summary(run,lang)
