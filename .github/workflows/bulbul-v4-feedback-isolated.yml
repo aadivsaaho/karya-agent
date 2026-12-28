@@ -19,7 +19,7 @@ jobs:
           PYTHONPATH=. python3 scripts/bulbul_v4_feedback_isolated.py --preflight
       - name: Find documented Telugu persona IDs in released official SDK
         run: |
-          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: sarvamai==0.1.53 -d /tmp/sarvam-sdk
+          python3 -m pip download --disable-pip-version-check --no-deps --only-binary=:all: sarvamai==0.1.53a1 -d /tmp/sarvam-sdk
           python3 - <<'PY'
           import pathlib,re,zipfile
           wheel,=pathlib.Path('/tmp/sarvam-sdk').glob('*.whl')
