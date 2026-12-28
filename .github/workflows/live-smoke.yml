@@ -48,3 +48,17 @@ jobs:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
           KARYA_ALLOW_ROMAN_TABLE_LIVE: "yes"
         run: PYTHONPATH=. python3 scripts/roman_table_live_validation.py
+  workshop_result_translation:
+    # Explicit manual synthetic probe, only on this candidate branch; never on push/PR.
+    if: github.ref == 'refs/heads/fix-result-translation-uncertainty-feedback'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify exact fictional workshop EN to TE (one call, no retries)
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          KARYA_APPROVE_WORKSHOP_TRANSLATION_PROBE: "YES"
+        run: PYTHONPATH=. python3 scripts/live_workshop_translation_probe.py
