@@ -444,7 +444,7 @@ def welcome_procurement_issues(content):
             return True
     return False
 
-def travel_example_issues(content):
+def travel_example_issues(content,title=""):
     """Bounded format/fact/arithmetic checks for exact English welcome travel task.
     Not a general travel or semantic verifier; user review remains necessary.
     """
@@ -465,7 +465,6 @@ def travel_example_issues(content):
         ("route",r"hyderabad.*yadadri|yadadri.*hyderabad"),
         ("group",r"\b4\s+(?:people|persons|travellers|travelers|adults)\b|\bfour\s+(?:people|persons|travellers|travelers|adults)\b"),
         ("day",r"\bnext sunday\b"),
-        ("duration",r"\bone[- ]day\b|\b1[- ]day\b"),
         ("individual_budget",r"(?:(?:inr|₹|rs\.?)\s*)?2000\s*(?:each|per person|/person)"),
         ("group_budget",r"(?:(?:inr|₹|rs\.?)\s*)?8000\s*(?:total|group|maximum|cap)|(?:total|group|maximum|cap)\s*(?:budget|maximum)?\s*[:=]?\s*(?:(?:inr|₹|rs\.?)\s*)?8000\b"),
     ):
@@ -475,6 +474,10 @@ def travel_example_issues(content):
     if re.search(r"\b(?:confirmed|verified)\s+(?:live\s+)?(?:fare[s]?|(?:temple\s+)?opening\s+(?:hours?|times?)|temple\s+timings?)\s*[:=]",context):
         issues.append("contradictory_confirmation")
     itinerary=[line.strip() for line in sections.get("itinerary",[]) if re.match(r"^\s*[-*]\s+\S",line)]
+    # Duration may be stated in the candidate title instead of the document body.
+    # The independent itinerary guard below still requires a real chronological same-day return.
+    if not re.search(r"\bone[- ]day\b|\b1[- ]day\b",context+" "+unicodedata.normalize("NFKC",title).casefold()):
+        issues.append("duration")
     if (len(itinerary)<3 or not re.search(r"\b7(?::00)?\s*a\.?m\.?\b",itinerary[0],re.I)
         or not re.search(r"\b(?:leave|depart(?:ure)?)\b.*hyderabad|hyderabad.*\b(?:leave|depart(?:ure)?)\b",itinerary[0],re.I)
         or not _travel_arrival_after_departure(itinerary)):
@@ -503,7 +506,7 @@ def travel_example_pair_distinct(actions):
     for action in actions:
         content=action.content.replace("**","")
         # One clear approach label, with mode-specific planning in the artifact.
-        labels=re.findall(r"^\s*Approach:\s*(Public transit|Hired/shared vehicle)\s*\.?\s*$",content,re.I|re.M)
+        labels=re.findall(r"^\s*(?:#{1,6}\s+)?Approach:\s*(Public transit|Hired/shared vehicle)\s*\.?\s*$",content,re.I|re.M)
         if len(labels)!=1:return False
         approaches.append(labels[0].casefold())
         match=re.search(r"^#{1,6}\s+Estimated budget\s*\n(.*?)(?=^#{1,6}\s+|\Z)",content,re.I|re.M|re.S)
@@ -527,7 +530,7 @@ def parse_with_format_contract(data,contract):
         raise SarvamError("An option asserts decision feasibility despite unconfirmed supplier facts; no action executed.","feasibility_contract")
     if contract.get("welcome_procurement_en") and any(welcome_procurement_issues(a.content) for a in actions):
         raise SarvamError("A procurement example misuses its comparison date as delivery deadline or calls unidentified suppliers; no action executed.","deadline_contract")
-    if contract.get("travel_example_en") and any(travel_example_issues(a.content) for a in actions):
+    if contract.get("travel_example_en") and any(travel_example_issues(a.content,a.title) for a in actions):
         raise SarvamError("A travel example alternative is missing a required fact, itinerary, valid budget allocation or packing item; no action executed.","format_contract")
     if contract.get("travel_example_en") and not travel_example_pair_distinct(actions):
         raise SarvamError("Travel alternatives must contain distinct public-transit and hired/shared-vehicle approaches and different estimated allocations; no action executed.","format_contract")
