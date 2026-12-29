@@ -306,15 +306,21 @@ class Handler(BaseHTTPRequestHandler):
                 cap=max(1,min(50,int(os.getenv("KARYA_MAX_CALLS_PER_DAY","10"))))
                 voice_cap=max(1,min(12,int(os.getenv("KARYA_MAX_VOICE_CALLS_PER_DAY","6"))))
                 if self.path=="/api/voice/transcribe":
+                    # The conversation language may differ from recognition.
+                    # It only controls the exact readback narration/token,
+                    # never the transcript, detection or STT request.
+                    readback_lang=b.get("guide_reply_language")
+                    if "guide_reply_language" in b and (b.get("guide_readback") is not True or not isinstance(readback_lang,str) or readback_lang not in voice.SPOKEN_LANGUAGES):
+                        raise ValueError("Choose a supported guide readback language")
                     voice.decode_recording(b)
                     self.server.store.reserve_call(cap,voice_cap)
                     result=voice.transcribe(b,key)
                     if b.get("guide_readback") is True:
                         transcript=result.get("transcript")
-                        lang=result.get("reply_language")
+                        lang=readback_lang or result.get("reply_language")
                         message=voice.work_task_readback(transcript,lang)
                         if message:
-                            result={**result,"guide_readback_message":message,"guide_readback_token":guide_ai.issue_token(message,lang,getattr(self.server.store,"session","private"))}
+                            result={**result,"guide_readback_message":message,"guide_readback_language":lang,"guide_readback_token":guide_ai.issue_token(message,lang,getattr(self.server.store,"session","private"))}
                     return self.json(200,result)
                 if self.path=="/api/voice/guide":
                     if set(b)!={"answer","language","consent"}:raise ValueError("Use a supported KARYA guide answer")
