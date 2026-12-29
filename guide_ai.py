@@ -18,11 +18,12 @@ BLOCK=re.compile(r"https?://|www\.|<[^>]+>|\x60\x60\x60|(?:system prompt|api[_ -
 # This guide has no external-action tools. These are conservative claim patterns,
 # not a general semantic classifier; ordinary future/negative capability help is allowed.
 _EXTERNAL_CLAIM=re.compile(
-    r"\b(?:i|we|karya)\s+(?:have\s+|already\s+|successfully\s+)*(?:sent|emailed|messaged|booked|scheduled|paid|purchased|submitted|called|contacted|transferred|uploaded|published|approved|saved)\b"
-    r"|\b(?:email|message|booking|appointment|payment|order|file|draft)\s+(?:has\s+been|have\s+been|was|is)\s+(?:successfully\s+)?(?:sent|booked|scheduled|paid|placed|submitted|saved|approved)\b"
-    r"|(?:పంపించాను|పంపాను|బుక్ చేశాను|బుక్ చేసాను|షెడ్యూల్ చేశాను|చెల్లించాను|సమర్పించాను|సేవ్ చేశాను|ఆమోదించాను)"
-    r"|(?:भेज दिया है|भेज दिया|भेज दी है|भेज चुका|बुक कर दिया|बुक कर दी|भुगतान कर दिया|जमा कर दिया|सेव कर दिया|सहेज दिया|मंज़ूर कर दिया)",
+    r"\b(?:i|we|karya)(?:['’]ve|['’]s)?\s+(?:(?:have|has|had|now|already|just|successfully)\s+)*(?:sent|emailed|messaged|booked|scheduled|paid|purchased|submitted|called|contacted|transferred|uploaded|published|approved|saved)\b"
+    r"|\b(?:e-?mail|message|booking|appointment|payment|invoice|bill|order|ticket|reservation|file|draft)\s+(?:(?:has|have|had|been|was|were|is|are|now|already|just|successfully)\s+)+(?:sent|booked|scheduled|paid|placed|submitted|saved|approved|completed|purchased|uploaded|published)\b"
+    r"|(?:పంపించాను|పంపాను|పంపబడింది|పంపించబడింది|పంపించేశాను|బుక్ చేశాను|బుక్ చేసాను|బుక్ అయింది|షెడ్యూల్ చేశాను|చెల్లించాను|చెల్లించబడింది|చెల్లింపు పూర్తయింది|సమర్పించాను|సమర్పించబడింది|సేవ్ చేశాను|ఆమోదించాను)"
+    r"|(?:भेज दिया है|भेज दिया|भेज दी है|भेज चुका|भेजा गया|भेजी गई|बुक कर दिया|बुक कर दी|बुक हो गया|भुगतान कर दिया|भुगतान हो गया|भुगतान किया गया|जमा कर दिया|जमा हो गया|सेव कर दिया|सहेज दिया|मंज़ूर कर दिया)",
     re.I)
+
 def _wrong_script(message,lang):
     # Allow isolated foreign proper names/loanwords, but reject a reply
     # predominantly written in another script (including Hindi-only English).
@@ -30,8 +31,8 @@ def _wrong_script(message,lang):
     telugu=len(re.findall(r"[\u0c00-\u0c7f]",message))
     hindi=len(re.findall(r"[\u0900-\u097f]",message))
     if lang=="en-IN":return telugu+hindi>latin
-    if lang=="te-IN":return telugu==0 or hindi>telugu
-    return hindi==0 or telugu>hindi
+    if lang=="te-IN":return telugu==0 or hindi>telugu or latin>telugu*1.5
+    return hindi==0 or telugu>hindi or latin>hindi*1.5
 
 UNSUPPORTED={"en-IN":"I can help with KARYA and clarify your current task. Choose a guide topic or tell me the details you need for your draft.","te-IN":"కార్య గురించి లేదా మీ పని వివరాలు స్పష్టీకరించడంలో సహాయపడగలను. గైడ్ విషయం ఎంచుకోండి లేదా డ్రాఫ్ట్‌కు కావాల్సిన వివరాలు చెప్పండి.","hi-IN":"कार्य और आपके मौजूदा काम की जानकारी स्पष्ट करने में मदद कर सकता हूँ। गाइड विषय चुनें या मसौदे के लिए ज़रूरी जानकारी बताएं।"}
 FORMAT={"type":"json_schema","json_schema":{"name":"karya_guide","strict":True,"schema":{"type":"object","properties":{"kind":{"type":"string","enum":["help","clarify","unsupported"]},"message":{"type":"string"},"field":{"type":"string","enum":sorted(FIELDS)}},"required":["kind","message","field"],"additionalProperties":False}}}

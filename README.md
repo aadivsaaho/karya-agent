@@ -6,9 +6,9 @@
 
 KARYA helps people stop postponing digital work by turning a spoken or typed intention into a reviewed, usable document and one achievable next action. It is built for Sarvam's **Stop Procrastinating** track. It does not just remind you to work; it helps prepare the work.
 
-**[Try KARYA live](https://aadivsaaho.pythonanywhere.com/) · [Watch the 97-second demo (play in browser)](https://aadivsaaho.pythonanywhere.com/demo) · [Download MP4](https://raw.githubusercontent.com/aadivsaaho/karya-agent/main/evidence/KARYA_Voice_to_Work_Final_Demo.mp4) · [Recording provenance](evidence/KARYA_Voice_to_Work_Final_Demo_Provenance.md) · [Evidence and verification](#evidence-and-verification)**
+**[Try KARYA live](https://aadivsaaho.pythonanywhere.com/) · [Open the fixed workshop (choose Local demo first)](https://aadivsaaho.pythonanywhere.com/?advanced=1) · [Watch the 97-second demonstration (earlier release)](https://aadivsaaho.pythonanywhere.com/demo) · [Download MP4](https://raw.githubusercontent.com/aadivsaaho/karya-agent/main/evidence/KARYA_Voice_to_Work_Final_Demo.mp4) · [Recording provenance](evidence/KARYA_Voice_to_Work_Final_Demo_Provenance.md) · [Evidence and verification](#evidence-and-verification)**
 
-The video includes actual browser footage of the simplified one-button UI, a clearly labeled controlled mobile voice replay and a separate actual Bulbul v3 product welcome generated through the consent-controlled route. The player is a standalone page; no account, API key or model calls are required to watch. [Recording timeline and hashes](evidence/KARYA_Voice_to_Work_Final_Demo_Provenance.md).
+The 97-second video was recorded on an earlier one-button release, before PR59/PR60 voice reliability corrections. It is not a recording of the current release. It includes actual browser footage of the simplified one-button UI, a clearly labeled controlled mobile voice replay and a separate actual Bulbul v3 product welcome generated through the consent-controlled route. The player is a standalone page; no account, API key or model calls are required to watch. [Recording timeline and hashes](evidence/KARYA_Voice_to_Work_Final_Demo_Provenance.md).
 
 ## Judge walkthrough — under two minutes
 
@@ -16,9 +16,9 @@ The video includes actual browser footage of the simplified one-button UI, a cle
 2. Continue to two useful alternative drafts; compare the recommendations and select the one that fits your task. Review the entire proposed result before approving.
 3. After approval, the saved local artifact and verification receipt appear. Export the formatted document, direct PDF, Print PDF, or copy the text. Take the suggested first step.
 
-**Voice to Work:** tap the single round **AI voice** button in the bottom navigation rail. After microphone permission, KARYA speaks a brief welcome and asks what you want to do, then automatically listens when its speech ends. Ask for examples, required details, or output formats; say your task, confirm the recognized words, choose and approve a draft, and request an export using stage-specific spoken confirmations. Tap the same button to stop. English, Telugu and Hindi are supported. No extra FAQ or guide panel crowds the homepage; the original manual workflow remains available. This is turn-based listening and replying, not open-mic or full-duplex. Some browser permissions and downloads still require a tap; no automatic approval.
+**Voice to Work:** tap the single round **KARYA Assistant** button in the bottom navigation rail. After microphone permission, KARYA speaks a brief welcome, asks for the conversation language, then listens when its speech ends. A selected language is retained for the session, including code-mixed speech; switching requires separate confirmation. Ask for examples, required details, or output formats; say your task, confirm the recognized words, choose and approve a draft, and request an export using stage-specific spoken confirmations. Tap the same button to stop. English, Telugu and Hindi are supported. No extra FAQ or guide panel crowds the homepage; the original manual workflow remains available. This is turn-based listening and replying, not open-mic or full-duplex. Some browser permissions and downloads still require a tap; no automatic approval.
 
-**No-credit fallback:** [open the free sample](https://aadivsaaho.pythonanywhere.com/?advanced=1), choose **Local demo (not AI)** under Advanced settings and select **Workshop example**. Confirm the details, choose the 45-minute agenda, approve and download. This is a fixed fictional example, clearly not a live model response. No account or key needed.
+**No-credit fallback (no live provider calls):** [open Advanced settings](https://aadivsaaho.pythonanywhere.com/?advanced=1), explicitly choose **Local demo (not AI)** under Advanced settings, then select **Workshop example**. Opening the link alone does not select Local demo while live mode is available. Confirm the details, choose the 45-minute agenda, approve and download. This is a fixed fictional example, clearly not a live model response. No account or key needed.
 
 **Public trial:** the shared 300-credit reservation ceiling is not an individual allowance or a provider-enforced spending cap. Live calls end at 30 December 2026, 00:00 IST or sooner if the budget is exhausted. The no-key sample remains available. Use fictional, non-sensitive tasks.
 
@@ -34,6 +34,12 @@ The video includes actual browser footage of the simplified one-button UI, a cle
 KARYA's workflow is Understand → Anticipate → Execute → Verify. The execution is limited to reviewed local digital artifacts. A verified receipt establishes byte integrity, not that a school submission, email, booking or other real-world task happened. KARYA never sends, books or buys on a user's behalf.
 
 ## Evidence and verification
+
+**Verified production baseline:** [PR60 deployed merge `07544407c`](https://github.com/aadivsaaho/karya-agent/commit/07544407c6a2ccdcab3e3846368d1d32d420cf83), [exact tested candidate `e81613b63`](https://github.com/aadivsaaho/karya-agent/commit/e81613b63cef772ce104e75bd410b096da2ed450) and [CI 52460575577](https://github.com/aadivsaaho/karya-agent/actions/runs/52460575577): 163 Python/HTTP tests and all 18 verification stages passed, including controlled Chromium voice, manual approval/export and PDF regressions. Production health, byte-identical served JS, a free workshop artifact, audit and unchanged shared quota were checked after deployment. This is controlled verification, not proof of natural Android microphone acceptance.
+
+**Inspect a permanent approved sample:** [331-byte workshop document](https://github.com/aadivsaaho/karya-agent/blob/07544407c/evidence/KARYA_Local_Demo_Agenda.md) · [verification record](https://github.com/aadivsaaho/karya-agent/blob/07544407c/evidence/KARYA_Local_Demo_Audit.json). SHA-256 `066e2c7db4e783a6414fa4fb4cae50181e6c7386d25eb06bf9b578ed0765b0b1` matches the saved sample. This proves artifact integrity, not that the workshop occurred. Judges can use the fixed local demo and recorded video after live AI access ends.
+
+Earlier release evidence:
 
 | Evidence | What it establishes |
 |---|---|
