@@ -1075,6 +1075,46 @@ with tempfile.TemporaryDirectory() as root:
                             assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
                         page.close();print('PASS: normal floating scope recovery and localized display '+language,flush=True)
 
+                    # Recovery is strictly one locally rejected question; a model refusal
+                    # or a Stop during its fixed recovery reply cannot re-arm the microphone.
+                    for recovery_case in ['second_refusal','stop_recovery','model_refusal']:
+                        page=browser.new_page(viewport={'width':390,'height':844});uploads=[];asks=[];speech=[];errors=[];tokens={}
+                        page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
+                        turns=['English','Ask KARYA what is the weather in London?','ask this question','Ask KARYA what is the weather in London?','ask this question']
+                        def bounded_stt(r):
+                            payload=r.request.post_data_json;uploads.append(payload)
+                            assert len(uploads)<=len(turns),'Unexpected recovery capture'
+                            value=turns[len(uploads)-1]
+                            data={'transcript':value,'language':'en-IN','reply_language':'en-IN','words':[]}
+                            if payload.get('guide_readback'):
+                                token='bounded-readback-'+str(len(uploads));tokens[token]=work_task_readback(value,'en-IN')
+                                data.update(guide_readback_token=token,guide_readback_message=tokens[token],guide_readback_language='en-IN')
+                            r.fulfill(json=data)
+                        def bounded_ask(r):
+                            asks.append(r.request.post_data_json)
+                            if recovery_case=='model_refusal':
+                                r.fulfill(json={'kind':'unsupported','message':'I can help with KARYA only.','field':'none','token':None,'model_used':True})
+                            else:r.continue_()
+                        page.route(hf_base+'/api/voice/transcribe',bounded_stt)
+                        page.route(hf_base+'/api/voice/guide',lambda r:(speech.append(r.request.post_data_json),r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})))
+                        page.route(hf_base+'/api/guide/speak',lambda r:r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg','text':tokens[r.request.post_data_json['token']]}))
+                        page.route(hf_base+'/api/guide/ask',bounded_ask)
+                        with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-scoped-recovery','KARYA_MAX_CALLS_PER_DAY':'50','KARYA_MAX_VOICE_CALLS_PER_DAY':'20'}),patch('guide_ai.ask',side_effect=AssertionError('No real model call')) as provider_ask:
+                            page.goto(hf_base);page.locator('#aiVoiceToggle').click()
+                            if recovery_case=='stop_recovery':
+                                expect(page.locator('#voiceCompactAnswer')).to_have_text(guide_text('work_scope_retry','en-IN'),timeout=30000)
+                                page.locator('#aiVoiceToggle').click()
+                            else:
+                                expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=45000)
+                            expect(page.locator('#goal')).to_have_value('')
+                            expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false')
+                            hf_wait(page,'hfTracks.every(t=>t.readyState==="ended")',20000)
+                            assert len(asks)==(2 if recovery_case=='second_refusal' else 1),asks
+                            assert len(uploads)==(5 if recovery_case=='second_refusal' else 3),uploads
+                            assert not errors,errors
+                            provider_ask.assert_not_called()
+                        page.close();print('PASS: normal floating scope recovery boundary '+recovery_case,flush=True)
+
                     # Normal floating high-risk recovery may repeat the prompt,
                     # but never accepts a negated or vague second confirmation.
                     page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];execs=[];reads=[];speech=[]

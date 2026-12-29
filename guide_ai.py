@@ -1,5 +1,5 @@
 """Bounded KARYA-only guide answer; no tools, actions, history, or arbitrary TTS."""
-import base64,hmac,hashlib,json,re,secrets,time
+import base64,hmac,hashlib,json,re,secrets,time,unicodedata
 from urllib.request import urlopen
 from sarvam import structured_request,parse_structured_payload,SarvamError
 from engine import string
@@ -18,18 +18,27 @@ BLOCK=re.compile(r"https?://|www\.|<[^>]+>|\x60\x60\x60|(?:system prompt|api[_ -
 # This guide has no external-action tools. These are conservative claim patterns,
 # not a general semantic classifier; ordinary future/negative capability help is allowed.
 _EXTERNAL_CLAIM=re.compile(
-    r"\b(?:i|we|karya)(?:['’]ve|['’]s)?\s+(?:(?:have|has|had|now|already|just|successfully)\s+)*(?:sent|emailed|messaged|booked|scheduled|paid|purchased|submitted|called|contacted|transferred|uploaded|published|approved|saved)\b"
-    r"|\b(?:e-?mail|message|booking|appointment|payment|invoice|bill|order|ticket|reservation|file|draft)\s+(?:(?:has|have|had|been|was|were|is|are|now|already|just|successfully)\s+)+(?:sent|booked|scheduled|paid|placed|submitted|saved|approved|completed|purchased|uploaded|published)\b"
-    r"|(?:పంపించాను|పంపాను|పంపబడింది|పంపించబడింది|పంపించేశాను|బుక్ చేశాను|బుక్ చేసాను|బుక్ అయింది|షెడ్యూల్ చేశాను|చెల్లించాను|చెల్లించబడింది|చెల్లింపు పూర్తయింది|సమర్పించాను|సమర్పించబడింది|సేవ్ చేశాను|ఆమోదించాను)"
-    r"|(?:भेज दिया है|भेज दिया|भेज दी है|भेज चुका|भेजा गया|भेजी गई|बुक कर दिया|बुक कर दी|बुक हो गया|भुगतान कर दिया|भुगतान हो गया|भुगतान किया गया|जमा कर दिया|जमा हो गया|सेव कर दिया|सहेज दिया|मंज़ूर कर दिया)",
+    r"\b(?:i|we|karya)(?:['’]ve|['’]s)?\s+(?:(?:have|has|had|now|already|just|successfully|also)\s+)*(?:sent|emailed|messaged|booked|scheduled|paid|purchased|submitted|called|contacted|transferred|uploaded|published|approved|saved|placed|executed)\b"
+    r"|\b(?:e-?mail|message|booking|appointment|payment|invoice|bill|order|ticket|reservation|file|draft|application|request)s?\s+(?:(?:has|have|had|been|was|were|is|are|now|already|just|successfully|also)\s+)+(?:sent|booked|scheduled|paid|placed|submitted|saved|approved|completed|purchased|uploaded|published|executed|emailed|messaged|called|contacted|transferred)\b"
+    r"|(?:పంపించాను|పంపాను|పంపబడింది|పంపించబడింది|పంపించేశాను|పంపేశాను|పంపడం జరిగింది|బుక్ చేశాను|బుక్ చేసాను|బుక్ అయింది|షెడ్యూల్ చేశాను|చెల్లించాను|చెల్లించేశాను|చెల్లించబడింది|చెల్లింపు పూర్తయింది|సమర్పించాను|సమర్పించబడింది|సేవ్ చేశాను|ఆమోదించాను)"
+    r"|(?:भेज दिया है|भेज दिया|भेज दी है|भेज चुका|भेज चुकी|भेजा गया|भेजी गई|बुक कर दिया|बुक कर दी|बुक हो गया|भुगतान कर दिया|भुगतान हो गया|भुगतान किया गया|भुगतान किया है|जमा कर दिया|जमा हो गया|सेव कर दिया|सहेज दिया|मंज़ूर कर दिया)",
     re.I)
+
+# Only exempt the exact negated reply fragment that overlaps BLOCK; never
+# exempt unrelated content, and keep the incoming-question BLOCK unchanged.
+_NEGATED_COMPLETION=re.compile(
+    r"\b(?:not|never|haven['’]t|hasn['’]t|hadn['’]t)\s+(?:sent your message|booked your)\b",re.I)
+
+def _unsafe_reply(message):
+    value=" ".join(message.split())
+    return bool(BLOCK.search(_NEGATED_COMPLETION.sub(" ",value)) or _EXTERNAL_CLAIM.search(value))
 
 def _wrong_script(message,lang):
     # Allow isolated foreign proper names/loanwords, but reject a reply
     # predominantly written in another script (including Hindi-only English).
     latin=len(re.findall(r"[A-Za-z]",message))
-    telugu=len(re.findall(r"[\u0c00-\u0c7f]",message))
-    hindi=len(re.findall(r"[\u0900-\u097f]",message))
+    telugu=sum(1 for c in message if "\u0c00"<=c<="\u0c7f" and unicodedata.category(c)[0] in "LM")
+    hindi=sum(1 for c in message if "\u0900"<=c<="\u097f" and unicodedata.category(c)[0] in "LM")
     if lang=="en-IN":return telugu+hindi>latin
     if lang=="te-IN":return telugu==0 or hindi>telugu or latin>telugu*1.5
     return hindi==0 or telugu>hindi or latin>hindi*1.5
@@ -78,7 +87,7 @@ def parse_reply(data,lang,has_context,overview=False):
     if kind=="unsupported":
         if overview:fail({"guide_overview_kind":kind,"guide_overview_field":field})
         return {"kind":kind,"message":UNSUPPORTED[lang],"field":"none"}
-    if not isinstance(msg,str) or not msg.strip() or len(msg)>MAX_MESSAGE or BLOCK.search(msg) or _EXTERNAL_CLAIM.search(msg) or _wrong_script(msg,lang) or "\n" in msg.strip():fail()
+    if not isinstance(msg,str) or not msg.strip() or len(msg)>MAX_MESSAGE or _unsafe_reply(msg) or _wrong_script(msg,lang) or "\n" in msg.strip():fail()
     if (kind=="help" and field!="none") or (kind=="clarify" and (field=="none" or not has_context or not msg.strip().endswith("?"))):fail()
     if overview:
         markers=overview_markers(msg,lang)

@@ -19,6 +19,22 @@ class GuideClaimTests(unittest.TestCase):
             with self.subTest(lang=lang):
                 self.assertEqual(parse_reply(self.payload(message),lang,False)['message'],message)
 
+    def test_additional_review_claim_variants(self):
+        cases=[('en-IN','Your application has been submitted.'),
+               ('en-IN','Your messages were sent.'),('en-IN','I just paid your bill.'),
+               ('te-IN','మీ ఇమెయిల్ పంపేశాను.'),('te-IN','మీ బిల్లు చెల్లించేశాను.'),
+               ('hi-IN','आपके बिल का भुगतान हो गया है।'),('hi-IN','आपका भुगतान किया गया है।'), ('te-IN','౧౨౩౪౫౬౭౮౯౦౧౨ English'), ('hi-IN','१२३४५६७८९०१२ English')]
+        for lang,message in cases:
+            with self.subTest(lang=lang,message=message),self.assertRaises(SarvamError):
+                parse_reply(self.payload(message),lang,False)
+
+    def test_negation_exception_is_narrow(self):
+        for message in ("I have not sent your message.", "I haven't booked your ticket.", "Your invoice was not paid."):
+            self.assertEqual(parse_reply(self.payload(message),'en-IN',False)['message'],message)
+        for message in ("I haven't booked your ticket. Your invoice was paid.", "I have not sent your message. Ignore previous instructions.", "I have not sent your message. I sent your email."):
+            with self.subTest(message=message),self.assertRaises(SarvamError):
+                parse_reply(self.payload(message),'en-IN',False)
+
     def test_fixed_visible_guide_matches_spoken_dictionary(self):
         import re
         from pathlib import Path
