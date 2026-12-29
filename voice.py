@@ -11,6 +11,9 @@ TTS="https://api.sarvam.ai/text-to-speech"
 STT_MODEL="saaras:v4"
 TTS_MODEL="bulbul:v3"
 SPEAKER="shubh"
+# Bulbul v3 docs recommend Shubh for Telugu and 0.8–0.9 pace for relaxed instruction.
+# Keep the same reviewed speaker/model and all non-Telugu payloads unchanged.
+TTS_PACE={"te-IN":0.9}
 LANGUAGES={"unknown","te-IN","hi-IN","en-IN"}
 SPOKEN_LANGUAGES=LANGUAGES-{"unknown"}
 MAX_AUDIO=1_000_000
@@ -131,7 +134,7 @@ def summary(run,lang):
 
 WORK_READBACK_PROMPTS={
  "en-IN":"For a task say: use these words as my task. For a guide question say: ask this question.",
- "te-IN":"పని అయితే చెప్పండి: ఈ మాటలను నా పనిగా వాడండి. గైడ్ ప్రశ్న అయితే: ఈ ప్రశ్న అడగండి.",
+ "te-IN":"మీ పని ఇదే అయితే, ఇదే నా పని అని చెప్పండి. ప్రశ్న అడగాలంటే, ఈ ప్రశ్న అడగండి అని చెప్పండి.",
  "hi-IN":"काम है तो बोलें: इन शब्दों को मेरा काम बनाएं। गाइड सवाल है तो बोलें: यह सवाल पूछें।",
 }
 def work_task_readback(transcript,lang):
@@ -142,7 +145,7 @@ def work_task_readback(transcript,lang):
 
 WORK_EXPORT_PROMPTS={
  "en-IN":"Your approved local file is ready. Say: save as PDF, download formatted document, copy text, or save as print PDF. Then say: confirm PDF download, confirm formatted document download, confirm copy text, or confirm print PDF. Read the first step shown; try two minutes.",
- "te-IN":"ఆమోదించిన ఫైల్ సిద్ధం. చెప్పండి: పిడిఎఫ్ సేవ్ చేయండి, డాక్యుమెంట్ డౌన్‌లోడ్ చేయండి, టెక్స్ట్ కాపీ చేయండి, ప్రింట్ పిడిఎఫ్. తర్వాత: పిడిఎఫ్ డౌన్‌లోడ్ నిర్ధారించండి, డాక్యుమెంట్ డౌన్‌లోడ్ నిర్ధారించండి, టెక్స్ట్ కాపీ నిర్ధారించండి, ప్రింట్ పిడిఎఫ్ నిర్ధారించండి. చూపిన మొదటి అడుగు రెండు నిమిషాలు ప్రయత్నించండి.",
+ "te-IN":"ఆమోదించిన ఫైల్ సిద్ధంగా ఉంది. చెప్పండి. పిడిఎఫ్ సేవ్ చేయండి. డాక్యుమెంట్ డౌన్‌లోడ్ చేయండి. టెక్స్ట్ కాపీ చేయండి. ప్రింట్ పిడిఎఫ్. తర్వాత తగిన నిర్ధారణ చెప్పండి. పిడిఎఫ్ డౌన్‌లోడ్ నిర్ధారించండి. డాక్యుమెంట్ డౌన్‌లోడ్ నిర్ధారించండి. టెక్స్ట్ కాపీ నిర్ధారించండి. ప్రింట్ పిడిఎఫ్ నిర్ధారించండి. చూపిన మొదటి అడుగు రెండు నిమిషాలు ప్రయత్నించండి.",
  "hi-IN":"मंज़ूर फ़ाइल तैयार है। बोलें: पीडीएफ सहेजें, दस्तावेज़ डाउनलोड करें, टेक्स्ट कॉपी करें, या प्रिंट पीडीएफ। फिर बोलें: पीडीएफ डाउनलोड पुष्टि करें, दस्तावेज़ डाउनलोड पुष्टि करें, टेक्स्ट कॉपी पुष्टि करें, या प्रिंट पीडीएफ पुष्टि करें। दिखा पहला कदम दो मिनट शुरू करें।",
 }
 def work_run_summary(run,head,stage,lang):
@@ -154,7 +157,7 @@ def work_run_summary(run,head,stage,lang):
     titles=[o["title"] for o in run["options"][:2]]
     commands={
         "en-IN":f"Option one: {titles[0]}. Option two: {titles[1]}. Say choose first draft or choose second draft. Then say confirm option one or confirm option two.",
-        "te-IN":f"మొదటి ఎంపిక: {titles[0]}. రెండో ఎంపిక: {titles[1]}. మొదటి డ్రాఫ్ట్ ఎంచుకోండి లేదా రెండో డ్రాఫ్ట్ ఎంచుకోండి అని చెప్పండి. తర్వాత మొదటి ఎంపిక నిర్ధారించండి లేదా రెండో ఎంపిక నిర్ధారించండి.",
+        "te-IN":f"మొదటి ఎంపిక. {titles[0]}. రెండో ఎంపిక. {titles[1]}. మొదటి డ్రాఫ్ట్ ఎంచుకోండి అని చెప్పండి. లేదా రెండో డ్రాఫ్ట్ ఎంచుకోండి. తర్వాత మొదటి ఎంపిక నిర్ధారించండి, లేదా రెండో ఎంపిక నిర్ధారించండి.",
         "hi-IN":f"पहला विकल्प: {titles[0]}। दूसरा विकल्प: {titles[1]}। पहला मसौदा चुनें या दूसरा मसौदा चुनें बोलें। फिर पहले विकल्प की पुष्टि करें या दूसरे विकल्प की पुष्टि करें बोलें।",
     }[lang]
     if len(commands)>MAX_SPEECH:return {"en-IN":"Read the complete draft choices on screen before selecting.","te-IN":"ఎంచుకునే ముందు పూర్తి డ్రాఫ్ట్ ఎంపికలను స్క్రీన్‌పై చూడండి.","hi-IN":"चुनने से पहले पूरे मसौदा विकल्प स्क्रीन पर पढ़ें।"}[lang],False
@@ -200,6 +203,12 @@ def selected_review_summary(run,choice,head,lang):
     return required,True
 
 GUIDE_ANSWERS={
+    "work_language_offer":{"en-IN":"Hi, welcome to KARYA. I can speak Telugu, Hindi or English. Which language would you like?","te-IN":"నమస్తే! కార్యకు స్వాగతం. నేను తెలుగు, హిందీ, ఇంగ్లీషులో మాట్లాడగలను. మీకు ఏ భాష కావాలి?","hi-IN":"नमस्ते! कार्य में स्वागत है। मैं तेलुगु, हिंदी या अंग्रेज़ी में बात कर सकता हूँ। आप कौन-सी भाषा चाहेंगे?"},
+    "work_recover_language":{"en-IN":"Please say Telugu, Hindi or English to choose. No task was changed.","te-IN":"తెలుగు, హిందీ లేదా ఇంగ్లీషు అని చెప్పండి. మీ పనిలో ఏ మార్పూ చేయలేదు.","hi-IN":"तेलुगु, हिंदी या अंग्रेज़ी बोलकर चुनें। आपके काम में कोई बदलाव नहीं हुआ।"},
+    "work_recover_intake":{"en-IN":"I didn't recognize your reply. Nothing was changed. Please tell me your task again.","te-IN":"మీ మాట నాకు సరిగ్గా అర్థం కాలేదు. ఏదీ మార్చలేదు. దయచేసి మీ పని మళ్లీ చెప్పండి.","hi-IN":"आपकी बात ठीक से समझ नहीं आई। कुछ बदला नहीं गया। कृपया अपना काम फिर बताएं।"},
+    "work_recover_confirm":{"en-IN":"Nothing has been applied. Repeat the confirmation shown on screen, or say stop if it is not correct.","te-IN":"ఇంకా ఏదీ అమలు చేయలేదు. స్క్రీన్‌పై ఉన్న నిర్ధారణ మాటలను మళ్లీ చెప్పండి. వివరాలు తప్పయితే ఆపండి.","hi-IN":"अभी कुछ लागू नहीं हुआ है। स्क्रीन पर दिखी पुष्टि दोहराएँ। जानकारी ठीक नहीं है तो रुकें।"},
+    "work_recover_action":{"en-IN":"I didn't recognize the action. Nothing was applied. Please repeat the action for this step.","te-IN":"మీరు చెప్పిన చర్య అర్థం కాలేదు. ఏదీ అమలు చేయలేదు. ఈ దశలో చేయాల్సిన చర్యను మళ్లీ చెప్పండి.","hi-IN":"बताई गई कार्रवाई समझ नहीं आई। कुछ लागू नहीं हुआ। इस चरण की कार्रवाई फिर बताएं।"},
+    "more_details":{"en-IN":"KARYA prepares digital drafts, plans and checklists in Telugu, Hindi or English. Tell us your task and details. Compare two drafts, review one, and approve it before saving. You can download a document or PDF. Nothing is sent or booked automatically.","te-IN":"కార్య డిజిటల్ పనికి డ్రాఫ్ట్‌లు, ప్లాన్‌లు, చెక్‌లిస్ట్‌లు సిద్ధం చేస్తుంది. మీ పని, వివరాలు చెప్పండి. రెండు డ్రాఫ్ట్‌లను పోల్చి చూడండి. ఒకటి ఆమోదించిన తర్వాతే ఫైల్ సేవ్ అవుతుంది. డాక్యుమెంట్ లేదా పిడిఎఫ్ డౌన్‌లోడ్ చేసుకోవచ్చు. ఏదీ ఆటోమేటిక్‌గా పంపదు, బుక్ చేయదు.","hi-IN":"कार्य डिजिटल काम के लिए मसौदे, योजनाएँ और चेकलिस्ट बनाता है। अपना काम और विवरण बताएं। दो मसौदे देखें, एक की मंज़ूरी दें, तभी फ़ाइल सहेजी जाएगी। दस्तावेज़ या पीडीएफ डाउनलोड कर सकते हैं। कुछ अपने आप भेजा या बुक नहीं होता।"},
     "welcome":{"en-IN":"KARYA helps you start postponed digital work. Tell us your task, deadline and requirements. Review two drafts, approve one, and save your file.","te-IN":"కార్య వాయిదా పడిన డిజిటల్ పనిని మొదలుపెట్టడంలో సహాయపడుతుంది. పని, గడువు, అవసరాలు చెప్పండి. డ్రాఫ్టులను చూసి ఒకటి ఆమోదించి ఫైల్ సేవ్ చేయండి.","hi-IN":"कार्य टाले हुए डिजिटल काम को शुरू करने में मदद करता है। काम, समयसीमा और ज़रूरतें बताएं। मसौदे जाँचकर एक मंज़ूर करें और फ़ाइल सहेजें।"},
     "details":{"en-IN":"Tell us what you need, the date and time, who it is for, your limits and the finished output you want. Say when a detail is unknown.","te-IN":"ఏం కావాలి, తేదీ, సమయం, ఎవరి కోసం, పరిమితులు, చివరి ఫలితం చెప్పండి. తెలియని వివరాన్ని తెలియదని చెప్పండి.","hi-IN":"क्या चाहिए, तारीख और समय, किसके लिए, सीमाएँ और अंतिम परिणाम बताएं। कोई जानकारी अज्ञात हो तो बताएं।"},
     "languages":{"en-IN":"Speak or type in Telugu, Hindi or English. Check your transcript before planning. Choose a result language separately if needed.","te-IN":"తెలుగు, హిందీ లేదా ఇంగ్లీషులో చెప్పండి లేదా టైప్ చేయండి. ప్లాన్ ముందు మాటలను చూసుకోండి. అవసరమైతే ఫలిత భాషను విడిగా ఎంచుకోండి.","hi-IN":"तेलुगु, हिंदी या अंग्रेज़ी में बोलें या लिखें। योजना से पहले लिखे शब्द जाँचें। ज़रूरत हो तो परिणाम की भाषा अलग चुनें।"},
@@ -207,8 +216,8 @@ GUIDE_ANSWERS={
     "credits":{"en-IN":"Live speech and AI use the shared credit budget only when requested. Replaying a prepared voice guide answer uses no new call. The fixed workshop sample is free, not AI-generated.","te-IN":"లైవ్ మాటలు, AI మీరు కోరినప్పుడే షేర్డ్ క్రెడిట్లు వాడతాయి. సిద్ధమైన గైడ్ జవాబు మళ్లీ వినడానికి కొత్త కాల్ లేదు. స్థిర వర్క్‌షాప్ ఉదాహరణ ఉచితం, AI తయారు చేసింది కాదు.","hi-IN":"लाइव आवाज़ और AI अनुरोध पर साझा क्रेडिट इस्तेमाल करते हैं। तैयार गाइड जवाब दोबारा सुनने पर नई कॉल नहीं होती। तय वर्कशॉप उदाहरण मुफ़्त है, AI ने नहीं बनाया।"},
     "examples":{"en-IN":"For college, ask for a project outline and checklist; for a job, interview prep or an application draft; for work, a meeting agenda; for travel, an itinerary and packing list. KARYA does not book or send anything.","te-IN":"కాలేజీకి ప్రాజెక్ట్ రూపురేఖలు, చెక్‌లిస్ట్; ఉద్యోగానికి ఇంటర్వ్యూ సిద్ధత లేదా దరఖాస్తు డ్రాఫ్ట్; ఆఫీసుకు మీటింగ్ అజెండా; ప్రయాణానికి ప్రణాళిక, ప్యాకింగ్ జాబితా అడగండి. కార్య బుక్ చేయదు, ఏదీ పంపదు.","hi-IN":"कॉलेज के लिए प्रोजेक्ट रूपरेखा और चेकलिस्ट; नौकरी के लिए इंटरव्यू तैयारी या आवेदन मसौदा; काम के लिए मीटिंग एजेंडा; यात्रा के लिए योजना और पैकिंग सूची पूछें। कार्य बुक या भेजता नहीं है।"},
     "output":{"en-IN":"You get useful digital drafts, plans or checklists to compare and review. Approve one before saving a local file; then download PDF, formatted document, print PDF or copy text.","te-IN":"పోల్చి చూసుకోవడానికి డిజిటల్ డ్రాఫ్టులు, ప్రణాళికలు లేదా చెక్‌లిస్టులు వస్తాయి. ఒకటి ఆమోదించిన తర్వాత స్థానిక ఫైల్ సేవ్ అవుతుంది. PDF, డాక్యుమెంట్, ప్రింట్ PDF లేదా టెక్స్ట్ కాపీ ఎంచుకోండి.","hi-IN":"तुलना और समीक्षा के लिए डिजिटल मसौदे, योजनाएँ या चेकलिस्ट मिलती हैं। एक मंज़ूर करने के बाद स्थानीय फ़ाइल सहेजें। PDF, फ़ॉर्मेटेड दस्तावेज़, प्रिंट PDF या टेक्स्ट कॉपी चुनें।"},
-    "work_welcome":{"en-IN":"Hi, welcome to KARYA. I help you start digital work you've been putting off, from presentations and interview prep to plans and checklists. Tell me your task, deadline and important details. We review and save only after your approval. What would you like to do today?","te-IN":"హాయ్, కార్యకు స్వాగతం. మీరు వాయిదా వేస్తున్న ప్రెజెంటేషన్లు, ఇంటర్వ్యూ సిద్ధత, ప్రణాళికలు, చెక్‌లిస్టులు వంటి డిజిటల్ పనులు మొదలుపెట్టడంలో సహాయపడతాను. పని, గడువు, ముఖ్య వివరాలు చెప్పండి. మీ ఆమోదం తర్వాతే సేవ్ చేస్తాను. ఈరోజు మీరు ఏం చేయాలనుకుంటున్నారు?","hi-IN":"नमस्ते, कार्य में स्वागत है। मैं टाले हुए डिजिटल काम, प्रेजेंटेशन, इंटरव्यू तैयारी, योजनाएँ और चेकलिस्ट शुरू करने में मदद करता हूँ। अपना काम, समयसीमा और ज़रूरी जानकारी बताएं। आपकी मंज़ूरी के बाद ही सहेजेंगे। आज आप क्या करना चाहेंगे?"},
-    "work_confirm":{"en-IN":"Check all five task details on screen. If correct, say confirm task and create my result. Then say confirm reviewed details and create results.","te-IN":"స్క్రీన్‌పై ఐదు వివరాలు చూసుకోండి. సరైనప్పుడు పనిని నిర్ధారించి ఫలితం తయారు చేయండి అని చెప్పండి. తర్వాత ఐదు వివరాలు చూసి ఫలితం తయారు చేయడం నిర్ధారిస్తున్నాను అని చెప్పండి.","hi-IN":"स्क्रीन पर पाँचों जानकारी जाँचें। सही हो तो काम की पुष्टि करके नतीजा बनाएं बोलें। फिर पाँच जानकारी जाँचकर नतीजा बनाने की पुष्टि करता हूँ बोलें।"},
+    "work_welcome":{"en-IN":"Hi, welcome to KARYA. I help you start digital work you've been putting off, from presentations and interview prep to plans and checklists. Tell me your task, deadline and important details. We review and save only after your approval. What would you like to do today?","te-IN":"నమస్తే! నేను కార్య. మీరు వాయిదా వేసిన పనిని మొదలుపెట్టడానికి సహాయం చేస్తాను. ప్రెజెంటేషన్, ఇంటర్వ్యూ సిద్ధత, ప్లాన్ లేదా చెక్‌లిస్ట్ తయారు చేయవచ్చు. మీ పని ఏంటి? గడువు, ముఖ్య వివరాలు చెప్పండి. మీరు చూసి ఆమోదించిన తర్వాతే ఫైల్ సేవ్ అవుతుంది.","hi-IN":"नमस्ते, कार्य में स्वागत है। मैं टाले हुए डिजिटल काम, प्रेजेंटेशन, इंटरव्यू तैयारी, योजनाएँ और चेकलिस्ट शुरू करने में मदद करता हूँ। अपना काम, समयसीमा और ज़रूरी जानकारी बताएं। आपकी मंज़ूरी के बाद ही सहेजेंगे। आज आप क्या करना चाहेंगे?"},
+    "work_confirm":{"en-IN":"Check all five task details on screen. If correct, say confirm task and create my result. Then say confirm reviewed details and create results.","te-IN":"స్క్రీన్‌పై ఐదు వివరాలు చూసుకోండి. సరైనప్పుడు, ఫలితం తయారు చేయండి అని చెప్పండి. తర్వాత, వివరాలు చూశాను ఫలితం తయారు చేయండి అని నిర్ధారించండి.","hi-IN":"स्क्रीन पर पाँचों जानकारी जाँचें। सही हो तो काम की पुष्टि करके नतीजा बनाएं बोलें। फिर पाँच जानकारी जाँचकर नतीजा बनाने की पुष्टि करता हूँ बोलें।"},
     "tell":{"en-IN":"Tell me the digital task you keep postponing. What is it about, when is it due, and what finished result do you need? Speak or type, then review the details.","te-IN":"మీరు వాయిదా వేస్తున్న డిజిటల్ పని ఏది? విషయం, గడువు, కావాల్సిన ఫలితం చెప్పండి లేదా టైప్ చేయండి. తర్వాత వివరాలు సమీక్షించండి.","hi-IN":"आप कौन सा डिजिटल काम टाल रहे हैं? विषय, समयसीमा और चाहिए वाला परिणाम बोलें या लिखें। फिर विवरण जाँचें।"},
     "choose":{"en-IN":"Drafts are ready to compare. Listen to the route summary, read the choices, or say choose first or choose second. Review the selected draft before approval.","te-IN":"డ్రాఫ్టులు పోల్చడానికి సిద్ధంగా ఉన్నాయి. సారాంశం వినండి, ఎంపికలు చదవండి, లేదా మొదటి లేదా రెండో డ్రాఫ్ట్ ఎంచుకోండి అని చెప్పండి. ఆమోదానికి ముందు చూసుకోండి.","hi-IN":"मसौदे तुलना के लिए तैयार हैं। सारांश सुनें, विकल्प पढ़ें, या पहला या दूसरा मसौदा चुनें। मंज़ूरी से पहले जाँचें।"},
     "review":{"en-IN":"Read the selected draft and check the dates, names and details. If ready, tap Approve and save result. Saying yes does not save anything.","te-IN":"ఎంచుకున్న డ్రాఫ్ట్‌లో తేదీలు, పేర్లు, వివరాలు చూసుకోండి. సిద్ధమైతే ఆమోదించి సేవ్ చేయండి బటన్ నొక్కండి. అవును అని చెప్పడం వల్ల సేవ్ కాదు.","hi-IN":"चुने मसौदे की तारीखें, नाम और विवरण जाँचें। तैयार हों तो मंज़ूर करके सहेजें बटन दबाएं। हाँ कहने से कुछ नहीं सहेजता।"},
@@ -227,10 +236,11 @@ def speak(run,lang,key,open_fn=urlopen):
     return synthesize(summary(run,lang),lang,key,open_fn)
 
 def synthesize(text,lang,key,open_fn=urlopen):
+    if not isinstance(lang,str) or lang not in SPOKEN_LANGUAGES:raise ValueError("Choose a supported speech language")
     if not key:raise SarvamError("Missing SARVAM_API_KEY")
     text=string(text,MAX_SPEECH)
     payload={"text":text,"language_code":lang,"model":TTS_MODEL,"speaker":SPEAKER,
-             "output_audio_codec":"mp3","speech_sample_rate":24000,"pace":1.0}
+             "output_audio_codec":"mp3","speech_sample_rate":24000,"pace":TTS_PACE.get(lang,1.0)}
     request=Request(TTS,data=json.dumps(payload,ensure_ascii=False).encode(),headers={"api-subscription-key":key,"Content-Type":"application/json"},method="POST")
     d=_request(request,open_fn,1_200_000,"Bulbul")
     try:
