@@ -44,6 +44,35 @@ class LiveTests(unittest.TestCase):
             self.assertEqual((stt.call_count,planner.call_count,prism.call_count,tts.call_count),(3,3,3,3))
             other=self.req('/')[1]['Set-Cookie'].split(';')[0];self.assertEqual(self.req('/api/artifact/'+rid+'/0',cookie=other)[0],404)
             self.assertNotIn(b'dummy-not-a-real-key',self.req('/api/status',cookie=self.cookie)[2]);self.assertNotEqual(os.getenv('SARVAM_API_KEY'),'dummy-not-a-real-key')
+    def test_selected_readback_language_scope_and_exact_reservations(self):
+        import sqlite3
+        import guide_ai,voice
+        transcript="Maa college presentation, 3 students, budget ₹600."
+        detected={"transcript":transcript,"language":"en-IN","reply_language":"en-IN","words":[]}
+        def rows():
+            with sqlite3.connect(self.root/"quota.sqlite") as c:return c.execute("SELECT model,cost FROM reservations").fetchall()
+        with patch("voice.transcribe",return_value=detected) as stt,patch("voice.synthesize",side_effect=lambda text,lang,key:{"audio":"synthetic","mime":"audio/mpeg","text":text}) as tts:
+            base=wav()
+            for bad in ({**base,"guide_reply_language":"te-IN"},{**base,"guide_readback":True,"guide_reply_language":"xx"},{**base,"guide_readback":True,"guide_reply_language":0}):
+                self.assertEqual(self.req("/api/voice/transcribe",bad,self.cookie)[0],400)
+            stt.assert_not_called();tts.assert_not_called();self.assertEqual(rows(),[])
+            status,_,raw=self.req("/api/voice/transcribe",{**base,"guide_readback":True,"guide_reply_language":"te-IN"},self.cookie)
+            self.assertEqual(status,200);reply=json.loads(raw)
+            for k,v in detected.items():self.assertEqual(reply[k],v)
+            self.assertEqual(reply["guide_readback_language"],"te-IN")
+            self.assertEqual(reply["guide_readback_message"],transcript+" "+voice.WORK_READBACK_PROMPTS["te-IN"])
+            stt.assert_called_once();self.assertEqual(rows(),[("saaras",RESERVE["saaras"])])
+            token=reply["guide_readback_token"];other=self.req("/")[1]["Set-Cookie"].split(";")[0]
+            speech={"token":token,"language":"te-IN","consent":True}
+            self.assertEqual(self.req("/api/guide/speak",{**speech,"language":"en-IN"},self.cookie)[0],400)
+            self.assertEqual(self.req("/api/guide/speak",speech,other)[0],400)
+            self.assertEqual(self.req("/api/guide/speak",{**speech,"consent":False},self.cookie)[0],400)
+            tts.assert_not_called();self.assertEqual(rows(),[("saaras",RESERVE["saaras"])])
+            status,_,raw=self.req("/api/guide/speak",speech,self.cookie)
+            self.assertEqual(status,200);self.assertEqual(json.loads(raw)["text"],reply["guide_readback_message"])
+            tts.assert_called_once();self.assertEqual(rows(),[("saaras",RESERVE["saaras"]),("bulbul",RESERVE["bulbul"])])
+            self.assertNotIn(b"receipt",raw);self.assertNotIn(b"dummy-not-a-real-key",raw)
+
     def test_fixed_guide_uses_shared_bulbul_reservation_and_origin(self):
         payload={"answer":"welcome","language":"te-IN","consent":True}
         with patch("voice.speak_guide",return_value={"audio":"synthetic","mime":"audio/mpeg"}) as tts:
