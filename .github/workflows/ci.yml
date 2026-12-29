@@ -32,7 +32,9 @@ jobs:
         run: PYTHONPATH=. python3 scripts/public_demo_smoke.py
 
       - name: Guided first-visit usability and download
-        run: PYTHONPATH=. python3 scripts/guided_ui_smoke.py
+        run: |
+          PYTHONPATH=. python3 scripts/page_guide_smoke.py
+          PYTHONPATH=. python3 scripts/guided_ui_smoke.py
       - name: Inline context guidance tests
         run: node tests/test_context.js
       - name: Multilingual guided-flow continuity

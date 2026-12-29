@@ -16,7 +16,7 @@ The 97-second video was recorded on an earlier one-button release, before PR59/P
 2. Continue to two useful alternative drafts; compare the recommendations and select the one that fits your task. Review the entire proposed result before approving.
 3. After approval, the saved local artifact and verification receipt appear. Export the formatted document, direct PDF, Print PDF, or copy the text. Take the suggested first step.
 
-**Voice to Work:** tap the single round **KARYA Assistant** button in the bottom navigation rail. After microphone permission, KARYA speaks a brief welcome, asks for the conversation language, then listens when its speech ends. A selected language is retained for the session, including code-mixed speech; switching requires separate confirmation. Ask for examples, required details, or output formats; say your task, confirm the recognized words, choose and approve a draft, and request an export using stage-specific spoken confirmations. Tap the same button to stop. English, Telugu and Hindi are supported. No extra FAQ or guide panel crowds the homepage; the original manual workflow remains available. This is turn-based listening and replying, not open-mic or full-duplex. Some browser permissions and downloads still require a tap; no automatic approval.
+**Page audio guide.** Tap the speaker at the bottom for instructions in the language selected at the top. Tap again to stop. If a matching local voice is unavailable, read the same instructions in the navigation area. The speaker never requests a microphone, calls a model or performs a task. To dictate, choose **Speak your task** in task entry and check the transcript before continuing.
 
 **No-credit fallback (no live provider calls):** [open Advanced settings](https://aadivsaaho.pythonanywhere.com/?advanced=1), explicitly choose **Local demo (not AI)** under Advanced settings, then select **Workshop example**. Opening the link alone does not select Local demo while live mode is available. Confirm the details, choose the 45-minute agenda, approve and download. This is a fixed fictional example, clearly not a live model response. No account or key needed.
 
@@ -29,7 +29,7 @@ The 97-second video was recorded on an earlier one-button release, before PR59/P
 | **Saaras v4** | Transcribes voice to text for the user to review and correct. |
 | **Sarvam 105B** | Builds distinct, usable draft options from reviewed task facts; answers scoped KARYA onboarding questions on request. |
 | **Prism** | Offers independent advisory goal-fit and missing-context judgments for draft comparison; a human selects and approves. |
-| **Bulbul v3** | Speaks onboarding answers, signed task read-back, options, review context and result guidance in supported languages. |
+| **Bulbul v3** | Provides optional live result summaries and advanced voice replies. Page guides use local device speech. |
 
 KARYA's workflow is Understand → Anticipate → Execute → Verify. The execution is limited to reviewed local digital artifacts. A verified receipt establishes byte integrity, not that a school submission, email, booking or other real-world task happened. KARYA never sends, books or buys on a user's behalf.
 
@@ -56,7 +56,7 @@ Earlier release evidence:
 | Founder natural speech pilot (Dec 28) | Three spoken-language tests: Telugu reviewed result and translated download; Hindi and English transcript retests preserved important details after correction. No claim of population-level speech accuracy. |
 | Day 3 usability feedback | A novice needed help understanding the original interface; subsequent UI simplification, direct examples and optional voice onboarding address this first-use confusion. |
 
-The controlled CI microphone and replies are simulated; that replay is not a recording of a natural end-to-end Android voice conversation. The separate real-provider tests use synthetic speech and the new actual fixed welcome is authentic Bulbul audio obtained through the isolated consent-controlled WSGI route. These evidence layers are distinct. Fully hands-free natural speech across every stage, including browser permission handling, is not yet independently verified.
+The earlier microphone and Bulbul evidence above describes the previous companion. Its controlled regression fixture is separate from the current page guide. Browser speech fixtures cannot establish which local voices a particular Android device offers.
 
 
 ## Run locally
@@ -82,7 +82,7 @@ GitHub Actions runs the normal free **KARYA no-credit verification** workflow wi
 
 - **Task scope:** KARYA produces plans, agendas, checklists, draft messages, research preparation and other supported local documents. It asks for important missing context before creating results. It does not perform external work or guarantee factual accuracy.
 - **Review:** the user's language and task facts are preserved; voice transcripts are editable and must be confirmed. Unknown information is not invented. Result translations are reviewed separately and do not overwrite the saved original.
-- **Voice:** the single AI voice button is opt-in. Explicit spoken confirmation pairs govern actions. Voice-led work is limited to ten foreground work turns plus at most two fixed-help turns, with a three-minute hard wall; the KARYA-only dynamic guide has a three-question limit. No listening while KARYA speaks, no background mic, cancellation on stop or stale state. Long or uncertain inputs move to visible controls. Voice can request an existing export, not guarantee that a browser or OS completes a download automatically.
+- **Voice.** Task dictation and advanced voice tools are separate opt-in controls that can use live credits. The page speaker uses fixed instructions and requires a matching local browser voice. Changing task or result language does not select the guide language.
 - **Artifact integrity:** actual local file creation and SHA-256 readback, linked planned/approved/verified audit events, visitor isolation, a bounded shared trial and no client-side keys. A separately trusted ledger head is needed for external authenticity; a hash alone does not prove real-world work or correctness.
 - **Foresight:** bounded strategy scores and uncertainty sensitivity support comparison and recovery. Model ratings are advisory; synthetic benchmark values are not measured productivity gains. Optional tab-local Momentum records only user-reported progress.
 - **Presentation:** native Telugu/Hindi and Roman-script controls; English-first interface. Direct A4 PDF is visual (not selectable-text), editable HTML and copy preserve text. The brand uses black, warm ivory and khaki, an original mark, and bundled Manrope (SIL Open Font License).

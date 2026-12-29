@@ -5,10 +5,23 @@ from server import make_server
 from unittest.mock import patch
 from pathlib import Path
 
+def legacy_companion_page(browser, **options):
+    """Mount retired controls only in historical companion tests. Use real app.js."""
+    page = browser.new_page(**options)
+    old_controls = "<div id=\"voiceCompact\" class=\"voice-compact\" hidden><p id=\"voiceCompactStatus\" role=\"status\"></p><p id=\"voiceCompactWords\" data-guide-model-answer hidden></p><p id=\"voiceCompactPrompt\" hidden></p><p id=\"voiceCompactAnswer\" data-guide-model-answer hidden></p></div><button id=\"aiVoiceToggle\" type=\"button\" aria-pressed=\"false\" aria-label=\"Start KARYA Assistant\" class=\"ai-voice-toggle\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z\"/><path d=\"M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6\"/></svg><span id=\"aiVoiceLabel\">KARYA Assistant</span><span class=\"ai-voice-dot\" aria-hidden=\"true\"></span></button>"
+    def mount(route):
+        response = route.fetch()
+        original = response.text()
+        start = original.index('<div id="voiceCompact"')
+        end = original.index('<button id="backToWelcome"', start)
+        route.fulfill(response=response, body=original[:start] + old_controls + original[end:])
+    page.route(hf_base + '/', mount)
+    return page
+
 def reveal_legacy_guide_for_regression(page):
     # Legacy guide controls are now advanced-only. Reveal their DOM solely
     # for the preexisting state-machine regression cases in guided layout;
-    # separate tests below drive the real normal-view single-button path.
+    # The page guide has its own smoke test against unmodified markup.
     page.locator('#guideShell').evaluate("el=>el.style.setProperty('display','block','important')")
 
 def capture(page,label):
@@ -359,7 +372,9 @@ with tempfile.TemporaryDirectory() as root:
             page=browser.new_page(viewport={'width':320,'height':500});no_key_calls=[]
             page.route(base+'/api/status',lambda r:r.fulfill(json={'live_available':False,'voice_available':False,'translation_available':False,'transliteration_available':False,'max_options':4}))
             page.route(base+'/api/guide/**',lambda r:(no_key_calls.append(r.request.url),r.abort()))
-            page.goto(base);expect(page.locator('#guideShell')).to_be_hidden();page.locator('#aiVoiceToggle').click();expect(page.locator('#voiceCompact')).to_be_visible();assert not no_key_calls
+            page.route(base+'/api/voice/**',lambda r:(no_key_calls.append(r.request.url),r.abort()))
+            page.add_init_script("Object.defineProperty(window,'speechSynthesis',{value:undefined,configurable:true});window.pageGuideMicRequests=0;Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:()=>{window.pageGuideMicRequests++;return Promise.reject(new Error('unexpected microphone'))},configurable:true});")
+            page.goto(base);expect(page.locator('#guideShell')).to_be_hidden();expect(page.locator('#aiVoiceToggle')).to_have_count(0);page.locator('#pageGuide').click();expect(page.locator('#voiceCompact')).to_be_visible();expect(page.locator('#pageGuideText')).to_contain_text('Welcome to Karya');assert not no_key_calls and page.evaluate('window.pageGuideMicRequests')==0
             reveal_legacy_guide_for_regression(page);page.locator('#guideToggle').click();expect(page.locator('#guideAnswer')).to_be_visible()
             expect(page.locator('#guideMic')).to_be_disabled();expect(page.locator('#guideListen')).to_be_disabled()
             page.locator('#guideWords').fill('What can KARYA do?');page.locator('#guideConfirm').click()
@@ -531,12 +546,12 @@ with tempfile.TemporaryDirectory() as root:
                             assert page.evaluate('hfWatch.every(x=>x[1]===true)'),page.evaluate('hfWatch')
                             assert not plans and not execs and not errors,errors
                         page.close();print(f'PASS {w}: bounded foreground hands-free guide, audio/mic exclusion, explicit confirmation, no save',flush=True)
-                    # Optional staged voice work: actual existing plan/execute/PDF
+                    # Historical companion fixture, staged voice work: actual existing plan/execute/PDF
                     # entry points with synthetic speech/audio interception only.
                     # No real model or transcription call, no natural voice claim.
                     task="Prepare a presentation outline and checklist for a fictional three-student renewable energy class on Friday."
                     sequence=["English","switch to Telugu","keep current language","Give me some examples","What will I get?",task,"use these words as my task","confirm task and create my result","confirm reviewed details and create results","choose first draft","confirm option one","approve and save option one","confirm save option one","save as pdf","confirm pdf download"]
-                    page=browser.new_page(viewport={'width':390,'height':844},accept_downloads=True);errors=[];uploads=[];plans=[];execs=[];reads=[]
+                    page=legacy_companion_page(browser,viewport={'width':390,'height':844},accept_downloads=True);errors=[];uploads=[];plans=[];execs=[];reads=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                     def work_stt(r):
                         payload=r.request.post_data_json;uploads.append(payload)
@@ -613,13 +628,13 @@ with tempfile.TemporaryDirectory() as root:
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and page.evaluate('hfWatch.every(x=>x[1]===true)')
                         assert Path(download.value.path()).read_bytes().startswith(b'%PDF-')
                         assert not errors,errors
-                        page.locator('#receipt').scroll_into_view_if_needed();capture(page,'VOICE_WORK_RECEIPT')
-                    page.close();print('PASS 390: normal single AI voice button, two natural help questions then task, permission preflight, signed task readback, exact review/choose/save/export, real local receipt and spoken-request PDF',flush=True)
+                        page.locator('#receipt').scroll_into_view_if_needed();capture(page,'LEGACY_VOICE_WORK_RECEIPT')
+                    page.close();print('PASS legacy fixture 390: normal single AI voice button, two natural help questions then task, permission preflight, signed task readback, exact review/choose/save/export, real local receipt and spoken-request PDF',flush=True)
 
                     # Normal-view single-button permission, actual playback-end
                     # auto-mic, stop and late response protection at 320/desktop.
                     for w,h,lang in [(320,500,'en'),(390,844,'en'),(1366,900,'hi')]:
-                        page=browser.new_page(viewport={'width':w,'height':h});errors=[];uploads=[];held=[];welcomes=[];plans=[];execs=[]
+                        page=legacy_companion_page(browser,viewport={'width':w,'height':h});errors=[];uploads=[];held=[];welcomes=[];plans=[];execs=[]
                         page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                         hold=[True]
                         def welcome(r):
@@ -644,7 +659,7 @@ with tempfile.TemporaryDirectory() as root:
                             assert main['y']+main['height']<=rail['y']+.5
                             assert cta['y']+cta['height']<=rail['y']+.5
                             assert cta['y']>=main['y']-.5
-                            if w<500:capture(page,f'SINGLE_VOICE_WELCOME_{w}')
+                            if w<500:capture(page,f'LEGACY_SINGLE_VOICE_WELCOME_{w}')
                             page.locator('.hero-cta').click();expect(page.locator('#intent')).to_be_visible()
                             page.locator('#backToWelcome').click();expect(page.locator('.hero-cta')).to_be_visible()
                             assert page.locator('main').evaluate('el=>el.scrollTop')==0
@@ -673,9 +688,9 @@ with tempfile.TemporaryDirectory() as root:
                             expect(page.locator('#aiVoiceLabel')).to_have_text('KARYA Assistant')
                             assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and not uploads and not plans and not execs and not errors
                             expect(page.locator('#guideShell')).to_be_hidden()
-                        page.close();print(f'PASS {w}: single normal AI voice control, permission before welcome, playback-end auto-listen, same-button stop/late response discard',flush=True)
+                        page.close();print(f'PASS legacy fixture {w}: single normal AI voice control, permission before welcome, playback-end auto-listen, same-button stop/late response discard',flush=True)
                     # Denied permission never makes a paid welcome or microphone request.
-                    page=browser.new_page(viewport={'width':390,'height':844});calls=[];errors=[]
+                    page=legacy_companion_page(browser,viewport={'width':390,'height':844});calls=[];errors=[]
                     page.add_init_script("MediaDevices.prototype.getUserMedia=()=>Promise.reject(new DOMException('denied','NotAllowedError'))")
                     page.on('pageerror',lambda e:errors.append(str(e)))
                     page.route(hf_base+'/api/voice/**',lambda r:(calls.append(r.request.url),r.abort()))
@@ -688,12 +703,12 @@ with tempfile.TemporaryDirectory() as root:
                         expect(page.locator('#guideShell')).to_be_hidden()
                         page.locator('.hero-cta').click();page.locator('#goal').fill('Prepare a simple fictional study agenda.')
                         expect(page.locator('#typedConfirmed')).to_be_visible()
-                    page.close();print('PASS 390: denied permission preserves normal typed fallback; zero voice calls',flush=True)
+                    page.close();print('PASS legacy fixture 390: denied permission preserves normal typed fallback; zero voice calls',flush=True)
 
                     # Same normal floating session naturally answers a clear
                     # product example question without an extra tap or command.
                     for w,h,lang,question,answer in [(320,500,'en','Can you give me some examples?','examples'),(390,844,'te','ఉదాహరణలు చెప్పండి','examples'),(1366,900,'hi','उदाहरण बताएं','examples'),(390,844,'te','నాకు సరే దీని గురించి ఇంకా అర్థం కాలేదు. ఒకసారి full details-గా చెప్తావా కార్య గురించి?','more_details'),(320,500,'hi','Karya kaise kaam karta hai?','welcome'),(1366,900,'en','When can I use KARYA?','welcome')]:
-                        page=browser.new_page(viewport={'width':w,'height':h});errors=[];uploads=[];speech=[];actions=[]
+                        page=legacy_companion_page(browser,viewport={'width':w,'height':h});errors=[];uploads=[];speech=[];actions=[]
                         page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                         def spoken_help(r):
                             uploads.append(r.request.post_data_json)
@@ -716,14 +731,14 @@ with tempfile.TemporaryDirectory() as root:
                             page.locator('#aiVoiceToggle').click();expect(page.locator('#voiceCompact')).to_be_hidden()
                             page.wait_for_timeout(1000)
                             assert len(uploads)==2 and page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and not errors
-                        page.close();print(f'PASS {w}: natural {lang} examples question answered and listening resumes with one visible control, no extra action',flush=True)
+                        page.close();print(f'PASS legacy fixture {w}: natural {lang} examples question answered and listening resumes with one visible control, no extra action',flush=True)
 
 
                     # Founder-style Telugu intake from the normal Tell us screen.
                     # Actual browser mic controls, synthetic transcript fixture,
                     # wrong language reply, explicit natural task alias after
                     # vague yes, no mutation before the reviewed readback.
-                    page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];speech=[];readbacks=[];plans=[];execs=[];reads=[]
+                    page=legacy_companion_page(browser,viewport={'width':390,'height':844});errors=[];uploads=[];speech=[];readbacks=[];plans=[];execs=[];reads=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                     task_te='నాకు Friday presentation ఉంది, 3 మంది students, 5 slides, budget 600 rupees. Outline, team roles and checklist కావాలి.'
                     turns=['Telugu Hindi','తెలుగు తెలుగు',task_te,'అవును','అవును, ఇదే నా పని','రిజల్ట్ ఇవ్వండి','వివరాలు చూశాను, ఫలితం తయారు చేయండి']
@@ -776,12 +791,12 @@ with tempfile.TemporaryDirectory() as root:
                         page.locator('#aiVoiceToggle').click()
                         expect(page.locator('#voiceCompact')).to_be_hidden()
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and not errors
-                    page.close();print('PASS 390: ambiguous mixed-language reply rejected then repeated Telugu accepted; Telugu code-mix task and generic yes recovery, natural explicit task adoption + reviewed local plan, selected spoken language preserved without changing UI',flush=True)
+                    page.close();print('PASS legacy fixture 390: ambiguous mixed-language reply rejected then repeated Telugu accepted; Telugu code-mix task and generic yes recovery, natural explicit task adoption + reviewed local plan, selected spoken language preserved without changing UI',flush=True)
 
 
                     # Language switch is explicit, session-local and cannot
                     # alter the current task. Read-only help stays in scope.
-                    page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];speech=[];actions=[]
+                    page=legacy_companion_page(browser,viewport={'width':390,'height':844});errors=[];uploads=[];speech=[];actions=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                     words_switch=['English','switch to Telugu','తెలుగు తెలుగు','మరిన్ని వివరాలు చెప్పండి','switch to Hindi']
                     def switched_stt(r):
@@ -800,11 +815,11 @@ with tempfile.TemporaryDirectory() as root:
                         expect(page.locator('#goal')).to_have_value('')
                         assert page.locator('#introLang').input_value()=='en'
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
-                    page.close();print('PASS 390: explicit one-time conversation language switch requested and separately confirmed before native more-details answer, second switch safely stops; no task or action',flush=True)
+                    page.close();print('PASS legacy fixture 390: explicit one-time conversation language switch requested and separately confirmed before native more-details answer, second switch safely stops; no task or action',flush=True)
 
 
                     # Explicit decline must not change conversation language or task.
-                    page=browser.new_page(viewport={'width':390,'height':844});uploads=[];speech=[];actions=[];errors=[]
+                    page=legacy_companion_page(browser,viewport={'width':390,'height':844});uploads=[];speech=[];actions=[];errors=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                     decline=['English, English','switch to Hindi','keep current language','Can you give me some examples?']
                     def decline_stt(r):
@@ -821,11 +836,11 @@ with tempfile.TemporaryDirectory() as root:
                         assert [(x['answer'],x['language']) for x in speech]==[('work_language_offer','en-IN'),('work_welcome','en-IN'),('work_confirm_language_switch','en-IN'),('examples','en-IN')],speech # same-language welcome is replayed from the session cache
                         expect(page.locator('#goal')).to_have_value('')
                         page.locator('#aiVoiceToggle').click()
-                    page.close();print('PASS 390: declined language switch preserves original language and empty task',flush=True)
+                    page.close();print('PASS legacy fixture 390: declined language switch preserves original language and empty task',flush=True)
 
                     # An actual empty STT response is not converted to a goal
                     # or replayed automatically; user may speak once more.
-                    page=browser.new_page(viewport={'width':390,'height':844});uploads=[];speech=[];actions=[];errors=[]
+                    page=legacy_companion_page(browser,viewport={'width':390,'height':844});uploads=[];speech=[];actions=[];errors=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                     def empty_stt(r):
                         uploads.append(r.request.post_data_json)
@@ -846,11 +861,11 @@ with tempfile.TemporaryDirectory() as root:
                         assert len(uploads)==len(provider)==2 and [x['answer'] for x in speech]==['work_language_offer','work_recover_language','work_welcome']
                         expect(page.locator('#goal')).to_have_value('')
                         page.locator('#aiVoiceToggle').click();assert not actions and not errors
-                    page.close();print('PASS 390: successful blank provider response through actual HTTP handler prompts fresh speech only, no task or automatic plan',flush=True)
+                    page.close();print('PASS legacy fixture 390: successful blank provider response through actual HTTP handler prompts fresh speech only, no task or automatic plan',flush=True)
 
                     # One narrow contextual follow-up for a sparse task. Its
                     # separate signed readback and explicit addition preserve Task A.
-                    page=browser.new_page(viewport={'width':390,'height':844});uploads=[];speech=[];actions=[];errors=[];readbacks=[]
+                    page=legacy_companion_page(browser,viewport={'width':390,'height':844});uploads=[];speech=[];actions=[];errors=[];readbacks=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                     sparse='I need a college presentation'
                     extra='Renewable energy'
@@ -885,10 +900,10 @@ with tempfile.TemporaryDirectory() as root:
                         expect(page.locator('#voiceConfirmed')).not_to_be_checked()
                         page.locator('#aiVoiceToggle').click()
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
-                    page.close();print('PASS 390: one localized missing-topic question, separately read-back details added only after explicit confirmation; original task preserved',flush=True)
+                    page.close();print('PASS legacy fixture 390: one localized missing-topic question, separately read-back details added only after explicit confirmation; original task preserved',flush=True)
 
                     # An old recorder's late error or stop cannot cancel a new voice session.
-                    page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[]
+                    page=legacy_companion_page(browser,viewport={'width':390,'height':844});errors=[];uploads=[]
                     page.add_init_script(hf_vad+";window.hfRecorders=[];const NativeRecorder=window.MediaRecorder;window.MediaRecorder=class extends NativeRecorder{constructor(...a){super(...a);hfRecorders.push(this)}};")
                     page.on('pageerror',lambda e:errors.append(str(e)))
                     page.route(hf_base+'/api/voice/transcribe',lambda r:(uploads.append(r.request),r.abort()))
@@ -905,7 +920,7 @@ with tempfile.TemporaryDirectory() as root:
                         assert page.evaluate('hfRecorders[1].state==="recording"&&hfTracks.at(-1).readyState==="live"')
                         page.locator('#aiVoiceToggle').click()
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and not uploads and not errors
-                    page.close();print('PASS: stale recorder error/stop cannot cancel newer voice session',flush=True)
+                    page.close();print('PASS legacy fixture: stale recorder error/stop cannot cancel newer voice session',flush=True)
 
                     # Pending manual permission result after navigation must be disposed.
                     page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[]
@@ -924,7 +939,7 @@ with tempfile.TemporaryDirectory() as root:
                     page.close();print('PASS 390: late manual permission never records or transcribes after pagehide',flush=True)
 
                     # Force continuous speech at the bounded recording ceiling.
-                    page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];speech=[]
+                    page=legacy_companion_page(browser,viewport={'width':390,'height':844});errors=[];uploads=[];speech=[]
                     page.add_init_script(hf_vad+";const create=AudioContext.prototype.createAnalyser;AudioContext.prototype.createAnalyser=function(){const n=create.call(this);n.getFloatTimeDomainData=v=>v.fill(.1);return n};const nativeTimeout=window.setTimeout;window.setTimeout=(f,ms,...a)=>nativeTimeout(f,ms===12000?1200:ms,...a);")
                     page.on('pageerror',lambda e:errors.append(str(e)))
                     page.route(hf_base+'/api/voice/transcribe',lambda r:(uploads.append(r.request),r.abort()))
@@ -934,11 +949,11 @@ with tempfile.TemporaryDirectory() as root:
                         expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=15000)
                         expect(page.locator('#voiceCompactStatus')).to_contain_text('Recording reached the time limit')
                         assert [x['answer'] for x in speech]==['work_language_offer','work_recover_duration'] and not uploads and not errors
-                    page.close();print('PASS: continuous speech duration distinguished from silence; no partial upload',flush=True)
+                    page.close();print('PASS legacy fixture: continuous speech duration distinguished from silence; no partial upload',flush=True)
 
                     # Silence is not uploaded; exactly one bounded recovery,
                     # then safe stop if still no speech. No plan or save.
-                    page=browser.new_page(viewport={'width':320,'height':500});speech=[];uploads=[];errors=[]
+                    page=legacy_companion_page(browser,viewport={'width':320,'height':500});speech=[];uploads=[];errors=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                     page.route(hf_base+'/api/voice/transcribe',lambda r:(uploads.append(r.request),r.abort()))
                     page.route(hf_base+'/api/voice/guide',lambda r:(speech.append(r.request.post_data_json),r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})))
@@ -959,7 +974,7 @@ with tempfile.TemporaryDirectory() as root:
                         hf_wait(page,'hfTracks.length>=7',20000)
                         assert speech[-1]['answer']=='work_welcome' and speech[-1]['language']=='te-IN' and not uploads
                         page.locator('#aiVoiceToggle').click();assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
-                    page.close();print('PASS 320: silence sends no audio, one bounded recovery then stop; existing language menu provides explicit fallback without new control',flush=True)
+                    page.close();print('PASS legacy fixture 320: silence sends no audio, one bounded recovery then stop; existing language menu provides explicit fallback without new control',flush=True)
 
                     # First-time user can ask a known product question in the
                     # same work journey without creating a task; exact second
@@ -1032,14 +1047,14 @@ with tempfile.TemporaryDirectory() as root:
                     page.close();print('PASS 390: explicit native scoped voice Q&A uses signed answer route, no task context, out-of-scope no model call',flush=True)
 
 
-                    # Rejected local guide questions can recover once in the actual floating
+                    # Rejected local guide questions can recover once in the retired floating
                     # assistant, without a model call, language switch, or implicit task adoption.
                     from voice import guide_text
                     for language,say_language,confirm_question,faq_text,task_text,confirm_task in [
                         ('en-IN','English','ask this question','Give me some examples','Can you draft a slide on how KARYA works for my class of 20 students on Friday?','use these words as my task'),
                         ('te-IN','తెలుగు','ఈ ప్రశ్న అడగండి','ఉదాహరణలు చెప్పండి','శుక్రవారం నాలుగు విద్యార్థులకు presentation checklist తయారు చేయండి','ఇదే నా పని'),
                         ('hi-IN','हिंदी','यह सवाल पूछें','Give me some examples','शुक्रवार को चार छात्रों के लिए presentation checklist बनाएं','इन शब्दों को मेरा काम बनाएं')]:
-                        page=browser.new_page(viewport={'width':390,'height':844});uploads=[];speech=[];asks=[];plans=[];execs=[];errors=[];tokens={}
+                        page=legacy_companion_page(browser,viewport={'width':390,'height':844});uploads=[];speech=[];asks=[];plans=[];execs=[];errors=[];tokens={}
                         page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                         turns=[say_language,'Ask KARYA what is the weather in London?',confirm_question,faq_text,task_text,confirm_task]
                         def scope_stt(r):
@@ -1073,11 +1088,11 @@ with tempfile.TemporaryDirectory() as root:
                             provider_ask.assert_not_called()
                             page.locator('#aiVoiceToggle').click()
                             assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
-                        page.close();print('PASS: normal floating scope recovery and localized display '+language,flush=True)
+                        page.close();print('PASS legacy fixture: normal floating scope recovery and localized display '+language,flush=True)
 
                     # A caller may explicitly correct task-versus-question.
                     # Never adopt the discarded readback or invoke the planner/provider.
-                    page=browser.new_page(viewport={'width':390,'height':844});uploads=[];speech=[];actions=[];errors=[];tokens={}
+                    page=legacy_companion_page(browser,viewport={'width':390,'height':844});uploads=[];speech=[];actions=[];errors=[];tokens={}
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                     final_task='శుక్రవారం నాలుగు విద్యార్థులకు presentation checklist తయారు చేయండి'
                     seq=['తెలుగు','నా కాలేజ్ ప్రాజెక్ట్ కోసం ప్లాన్ తయారు చేయండి','ఈ ప్రశ్న అడగండి','అసలు నీ పని ఏంది?',final_task,'ఇదే నా పని']
@@ -1105,12 +1120,12 @@ with tempfile.TemporaryDirectory() as root:
                         assert len(uploads)==6 and not actions and not errors,errors
                         page.locator('#aiVoiceToggle').click()
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
-                    page.close();print('PASS: opposite spoken confirmation clears proposed task; natural FAQ returns to actual reviewed task',flush=True)
+                    page.close();print('PASS legacy fixture: opposite spoken confirmation clears proposed task; natural FAQ returns to actual reviewed task',flush=True)
 
                     # Recovery is strictly one locally rejected question; a model refusal
                     # or a Stop during its fixed recovery reply cannot re-arm the microphone.
                     for recovery_case in ['second_refusal','stop_recovery','model_refusal']:
-                        page=browser.new_page(viewport={'width':390,'height':844});uploads=[];asks=[];speech=[];errors=[];tokens={}
+                        page=legacy_companion_page(browser,viewport={'width':390,'height':844});uploads=[];asks=[];speech=[];errors=[];tokens={}
                         page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                         turns=['English','Ask KARYA what is the weather in London?','ask this question','Ask KARYA what is the weather in London?','ask this question']
                         def bounded_stt(r):
@@ -1145,11 +1160,11 @@ with tempfile.TemporaryDirectory() as root:
                             assert len(uploads)==(5 if recovery_case=='second_refusal' else 3),uploads
                             assert not errors,errors
                             provider_ask.assert_not_called()
-                        page.close();print('PASS: normal floating scope recovery boundary '+recovery_case,flush=True)
+                        page.close();print('PASS legacy fixture: normal floating scope recovery boundary '+recovery_case,flush=True)
 
                     # Normal floating high-risk recovery may repeat the prompt,
                     # but never accepts a negated or vague second confirmation.
-                    page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];execs=[];reads=[];speech=[]
+                    page=legacy_companion_page(browser,viewport={'width':390,'height':844});errors=[];uploads=[];execs=[];reads=[];speech=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                     approve_words=['English','approve and save option one','do not save option one']
                     def normal_approve_stt(r):
@@ -1180,11 +1195,11 @@ with tempfile.TemporaryDirectory() as root:
                         expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=18000)
                         assert len(uploads)==2 and not execs and not errors
                         expect(page.locator('#goal')).to_have_value(task);expect(page.locator('#preview')).to_be_visible()
-                    page.close();print('PASS 390: negated approval and unrelated new task never save or replace prior task; explicit restart pauses safely',flush=True)
+                    page.close();print('PASS legacy fixture 390: negated approval and unrelated new task never save or replace prior task; explicit restart pauses safely',flush=True)
 
                     # Accelerate only the existing 180-second session wall
                     # timer, not speech timing. Late welcome cannot re-arm.
-                    page=browser.new_page(viewport={'width':320,'height':500});held=[];uploads=[];errors=[]
+                    page=legacy_companion_page(browser,viewport={'width':320,'height':500});held=[];uploads=[];errors=[]
                     page.add_init_script(hf_vad+";const origTimeout=window.setTimeout;window.setTimeout=(f,ms,...args)=>origTimeout(f,ms===180000?1500:ms,...args);")
                     page.on('pageerror',lambda e:errors.append(str(e)))
                     page.route(hf_base+'/api/voice/guide',lambda r:held.append(r))
@@ -1196,7 +1211,7 @@ with tempfile.TemporaryDirectory() as root:
                         held.pop().fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})
                         page.wait_for_timeout(1500)
                         assert page.evaluate('hfTracks.length===1&&hfTracks.every(t=>t.readyState==="ended")') and not uploads and not errors
-                    page.close();print('PASS 320: existing hard wall timer cancels pending welcome; late result never reopens mic',flush=True)
+                    page.close();print('PASS legacy fixture 320: existing hard wall timer cancels pending welcome; late result never reopens mic',flush=True)
 
                     # Localized exact formulas and stale route lock: no save
                     # when a vague second phrase or changed selection follows approval.
