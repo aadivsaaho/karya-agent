@@ -7,7 +7,8 @@ const panels=['#intent','#strategy','#approval','#outcome'];
 function scrollStageTop(){$('main').scrollTo({top:0,behavior:'auto'});window.scrollTo({top:0,behavior:'auto'})}
 function syncStageViewport(){const vv=window.visualViewport;if(vv&&Math.abs(vv.scale-1)<.01)document.documentElement.style.setProperty('--stage-viewport-height',Math.round(vv.height)+'px');else document.documentElement.style.removeProperty('--stage-viewport-height')}
 window.visualViewport?.addEventListener('resize',syncStageViewport);syncStageViewport();
-function setView(v,scroll=true){const changed=view!==v;view=v;document.body.dataset.view=String(v);if(changed){cancelManualRecording();window.KaryaGuide?.stage(v);}if(changed&&!expert&&v>0){const panel=$(panels[v-1]);panel?.classList.remove('page-enter');requestAnimationFrame(()=>panel?.classList.add('page-enter'))}show($('#flowNav'),true);if(scroll&&!expert){scrollStageTop();if(v>0)window.setTimeout(()=>$(panels[v-1])?.querySelector('h2')?.focus({preventScroll:true}),0)}}
+let stopPageGuide=()=>{};
+function setView(v,scroll=true){const changed=view!==v;view=v;document.body.dataset.view=String(v);if(changed){stopPageGuide();cancelManualRecording();window.KaryaGuide?.stage(v);}if(changed&&!expert&&v>0){const panel=$(panels[v-1]);panel?.classList.remove('page-enter');requestAnimationFrame(()=>panel?.classList.add('page-enter'))}show($('#flowNav'),true);if(scroll&&!expert){scrollStageTop();if(v>0)window.setTimeout(()=>$(panels[v-1])?.querySelector('h2')?.focus({preventScroll:true}),0)}}
 function setInputSource(source){document.body.dataset.inputSource=source;$('#typeTask').setAttribute('aria-pressed',String(source==='text'));$('#voiceTask').setAttribute('aria-pressed',String(source==='voice'))}
 function openDetail(id){const el=$(id);if(el)el.open=true}
 function expertMode(v){expert=v;document.body.classList.toggle('expert',v);$('#expertView').checked=v;if(v){['.advancedSettings','#reviewDetails','#voiceAdvanced','#failureDetails'].forEach(openDetail);document.querySelectorAll('#strategy details').forEach(el=>el.open=true)}if(run&&$('#cards').children.length)renderOptions()}
@@ -657,10 +658,11 @@ refreshTypedReview();
  const localizedGuideAnswers={"voice_limit":{"en-IN":"Keep each voice turn under 12 seconds. A pause ends the turn. Type longer tasks to keep all the details.","te-IN":"ఒక్కసారి 12 సెకన్ల లోపు మాట్లాడండి. కాసేపు ఆగితే రికార్డింగ్ ఆగుతుంది. పెద్ద పని అయితే వివరాలు టైప్ చేయండి.","hi-IN":"हर बार 12 सेकंड से कम बोलें। थोड़ा रुकने पर रिकॉर्डिंग बंद होती है। लंबे काम के लिए विवरण टाइप करें।"},"work_detail_topic":{"en-IN":"What is the topic of your presentation or project? If you don't know, say skip detail.","te-IN":"మీ ప్రెజెంటేషన్ లేదా ప్రాజెక్ట్ ఏ విషయం గురించి? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"आपकी प्रस्तुति या प्रोजेक्ट का विषय क्या है? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},"work_detail_date":{"en-IN":"When is it due? If you don't know, say skip detail.","te-IN":"మీ పని ఎప్పటిలోపు పూర్తి కావాలి? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"यह काम कब तक पूरा होना चाहिए? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},"work_detail_format":{"en-IN":"What should the final result include? If you don't know, say skip detail.","te-IN":"చివరికి మీకు ఏ రూపంలో ఫలితం కావాలి? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"अंतिम नतीजे में क्या चाहिए? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},"work_detail_group":{"en-IN":"Which course, year or group is it for? If you don't know, say skip detail.","te-IN":"ఇది ఏ కోర్సు, సంవత్సరం లేదా బృందం కోసం? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"यह किस कोर्स, वर्ष या समूह के लिए है? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},"work_detail_place":{"en-IN":"Which place, and where are you starting from? If you don't know, say skip detail.","te-IN":"ఏ ప్రదేశానికి వెళ్తున్నారు? ఎక్కడి నుంచి బయలుదేరుతారు? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"किस जगह जाना है, और कहाँ से निकलेंगे? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},"work_detail_budget":{"en-IN":"What budget or limit should I keep in mind? If you don't know, say skip detail.","te-IN":"మీ బడ్జెట్ లేదా పరిమితి ఎంత? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"आपका बजट या सीमा क्या है? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},"work_detail_purpose":{"en-IN":"What is the purpose or main requirement? If you don't know, say skip detail.","te-IN":"ఇది ఎందుకు కావాలి? ముఖ్యమైన అవసరం ఏంటి? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"इसका उद्देश्य या मुख्य ज़रूरत क्या है? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},"work_detail_recipient":{"en-IN":"Who should receive the draft? If you don't know, say skip detail.","te-IN":"ఈ డ్రాఫ్ట్ ఎవరికి పంపాలి? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"यह मसौदा किसके लिए है? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},"work_detail_output":{"en-IN":"What result would help you: a draft, plan or checklist? If you don't know, say skip detail.","te-IN":"మీకు ఏది ఉపయోగపడుతుంది? డ్రాఫ్ట్, ప్లాన్ లేదా చెక్‌లిస్ట్? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"कौन-सा नतीजा मदद करेगा: मसौदा, योजना या चेकलिस्ट? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},"work_language_offer":{"en-IN":"Hi, welcome to KARYA. I can speak Telugu, Hindi or English. Which language would you like?","te-IN":"నమస్తే! కార్యకు స్వాగతం. నేను తెలుగు, హిందీ, ఇంగ్లీషులో మాట్లాడగలను. మీకు ఏ భాష కావాలి?","hi-IN":"नमस्ते! कार्य में स्वागत है। मैं तेलुगु, हिंदी या अंग्रेज़ी में बात कर सकता हूँ। आप कौन-सी भाषा चाहेंगे?"},"work_confirm_language_switch":{"en-IN":"Do you want to change the conversation language? Repeat the language you requested to confirm, or say keep current language.","te-IN":"మీరు మాట్లాడే భాష మార్చాలనుకుంటున్నారా? నిర్ధారించడానికి మళ్లీ ఆ భాష పేరు చెప్పండి. లేదంటే ఇదే భాష అని చెప్పండి.","hi-IN":"क्या आप बातचीत की भाषा बदलना चाहते हैं? पुष्टि करने के लिए वही भाषा फिर बोलें, या कहें यही भाषा रखें।"},"work_recover_duration":{"en-IN":"Recording reached the time limit. Nothing was sent. Try a shorter phrase.","te-IN":"రికార్డింగ్ సమయం ముగిసింది. ఏదీ పంపలేదు. చిన్న వాక్యంతో మళ్లీ ప్రయత్నించండి.","hi-IN":"रिकॉर्डिंग की समय सीमा पूरी हुई। कुछ नहीं भेजा गया। छोटा वाक्य बोलकर फिर कोशिश करें।"},"work_scope_retry":{"en-IN":"I can help only with KARYA or your digital task. Nothing was changed. Ask another KARYA question or tell me your task.","te-IN":"నేను కార్య గురించి లేదా మీ డిజిటల్ పని గురించి మాత్రమే సహాయం చేయగలను. ఏదీ మార్చలేదు. కార్య గురించి మరో ప్రశ్న అడగండి లేదా మీ పని చెప్పండి.","hi-IN":"मैं केवल कार्य या आपके डिजिटल काम के बारे में मदद कर सकता हूँ। कुछ नहीं बदला है। कार्य के बारे में दूसरा सवाल पूछें या अपना काम बताएं।"},"work_recover_language":{"en-IN":"Please say Telugu, Hindi or English to choose. No task was changed.","te-IN":"తెలుగు, హిందీ లేదా ఇంగ్లీషు అని చెప్పండి. మీ పనిలో ఏ మార్పూ చేయలేదు.","hi-IN":"तेलुगु, हिंदी या अंग्रेज़ी बोलकर चुनें। आपके काम में कोई बदलाव नहीं हुआ।"},"work_recover_intake":{"en-IN":"I didn't recognize your reply. Nothing was changed. Please tell me your task again.","te-IN":"మీ మాట నాకు సరిగ్గా అర్థం కాలేదు. ఏదీ మార్చలేదు. దయచేసి మీ పని మళ్లీ చెప్పండి.","hi-IN":"आपकी बात ठीक से समझ नहीं आई। कुछ बदला नहीं गया। कृपया अपना काम फिर बताएं।"},"work_recover_confirm":{"en-IN":"Nothing has been applied. Repeat the confirmation shown on screen, or say stop if it is not correct.","te-IN":"ఇంకా ఏదీ అమలు చేయలేదు. స్క్రీన్‌పై ఉన్న నిర్ధారణ మాటలను మళ్లీ చెప్పండి. వివరాలు తప్పయితే ఆపండి.","hi-IN":"अभी कुछ लागू नहीं हुआ है। स्क्रीन पर दिखी पुष्टि दोहराएँ। जानकारी ठीक नहीं है तो रुकें।"},"work_recover_action":{"en-IN":"I didn't recognize the action. Nothing was applied. Please repeat the action for this step.","te-IN":"మీరు చెప్పిన చర్య అర్థం కాలేదు. ఏదీ అమలు చేయలేదు. ఈ దశలో చేయాల్సిన చర్యను మళ్లీ చెప్పండి.","hi-IN":"बताई गई कार्रवाई समझ नहीं आई। कुछ लागू नहीं हुआ। इस चरण की कार्रवाई फिर बताएं।"},"more_details":{"en-IN":"KARYA prepares digital drafts, plans and checklists in Telugu, Hindi or English. Tell us your task and details. Compare two drafts, review one, and approve it before saving. You can download a document or PDF. Nothing is sent or booked automatically.","te-IN":"కార్య డిజిటల్ పనికి డ్రాఫ్ట్‌లు, ప్లాన్‌లు, చెక్‌లిస్ట్‌లు సిద్ధం చేస్తుంది. మీ పని, వివరాలు చెప్పండి. రెండు డ్రాఫ్ట్‌లను పోల్చి చూడండి. ఒకటి ఆమోదించిన తర్వాతే ఫైల్ సేవ్ అవుతుంది. డాక్యుమెంట్ లేదా పిడిఎఫ్ డౌన్‌లోడ్ చేసుకోవచ్చు. ఏదీ ఆటోమేటిక్‌గా పంపదు, బుక్ చేయదు.","hi-IN":"कार्य डिजिटल काम के लिए मसौदे, योजनाएँ और चेकलिस्ट बनाता है। अपना काम और विवरण बताएं। दो मसौदे देखें, एक की मंज़ूरी दें, तभी फ़ाइल सहेजी जाएगी। दस्तावेज़ या पीडीएफ डाउनलोड कर सकते हैं। कुछ अपने आप भेजा या बुक नहीं होता।"},"welcome":{"en-IN":"KARYA helps you start postponed digital work. Tell us your task, deadline and requirements. Review two drafts, approve one, and save your file.","te-IN":"కార్య వాయిదా పడిన డిజిటల్ పనిని మొదలుపెట్టడంలో సహాయపడుతుంది. పని, గడువు, అవసరాలు చెప్పండి. డ్రాఫ్టులను చూసి ఒకటి ఆమోదించి ఫైల్ సేవ్ చేయండి.","hi-IN":"कार्य टाले हुए डिजिटल काम को शुरू करने में मदद करता है। काम, समयसीमा और ज़रूरतें बताएं। मसौदे जाँचकर एक मंज़ूर करें और फ़ाइल सहेजें।"},"details":{"en-IN":"Tell us what you need, the date and time, who it is for, your limits and the finished output you want. Say when a detail is unknown.","te-IN":"ఏం కావాలి, తేదీ, సమయం, ఎవరి కోసం, పరిమితులు, చివరి ఫలితం చెప్పండి. తెలియని వివరాన్ని తెలియదని చెప్పండి.","hi-IN":"क्या चाहिए, तारीख और समय, किसके लिए, सीमाएँ और अंतिम परिणाम बताएं। कोई जानकारी अज्ञात हो तो बताएं।"},"languages":{"en-IN":"Speak or type in Telugu, Hindi or English. Check your transcript before planning. Choose a result language separately if needed.","te-IN":"తెలుగు, హిందీ లేదా ఇంగ్లీషులో చెప్పండి లేదా టైప్ చేయండి. ప్లాన్ ముందు మాటలను చూసుకోండి. అవసరమైతే ఫలిత భాషను విడిగా ఎంచుకోండి.","hi-IN":"तेलुगु, हिंदी या अंग्रेज़ी में बोलें या लिखें। योजना से पहले लिखे शब्द जाँचें। ज़रूरत हो तो परिणाम की भाषा अलग चुनें।"},"approve":{"en-IN":"You choose and review a draft. Only your explicit approval saves a local file. You can download the document or PDF; nothing is sent or scheduled automatically.","te-IN":"డ్రాఫ్ట్ ఎంచుకుని చూసుకోండి. మీ స్పష్టమైన ఆమోదంతోనే స్థానిక ఫైల్ సేవ్ అవుతుంది. డాక్యుమెంట్ లేదా PDF డౌన్‌లోడ్ చేసుకోవచ్చు; ఏదీ ఆటోమేటిక్‌గా పంపదు లేదా షెడ్యూల్ చేయదు.","hi-IN":"मसौदा चुनकर जाँचें। केवल आपकी स्पष्ट मंज़ूरी से स्थानीय फ़ाइल सहेजी जाती है। दस्तावेज़ या PDF डाउनलोड करें; कुछ अपने आप भेजा या तय नहीं होता।"},"credits":{"en-IN":"Live speech and AI use the shared credit budget only when requested. Replaying a prepared voice guide answer uses no new call. The fixed workshop sample is free, not AI-generated.","te-IN":"లైవ్ మాటలు, AI మీరు కోరినప్పుడే షేర్డ్ క్రెడిట్లు వాడతాయి. సిద్ధమైన గైడ్ జవాబు మళ్లీ వినడానికి కొత్త కాల్ లేదు. స్థిర వర్క్‌షాప్ ఉదాహరణ ఉచితం, AI తయారు చేసింది కాదు.","hi-IN":"लाइव आवाज़ और AI अनुरोध पर साझा क्रेडिट इस्तेमाल करते हैं। तैयार गाइड जवाब दोबारा सुनने पर नई कॉल नहीं होती। तय वर्कशॉप उदाहरण मुफ़्त है, AI ने नहीं बनाया।"},"examples":{"en-IN":"For college, ask for a project outline and checklist; for a job, interview prep or an application draft; for work, a meeting agenda; for travel, an itinerary and packing list. KARYA does not book or send anything.","te-IN":"కాలేజీకి ప్రాజెక్ట్ రూపురేఖలు, చెక్‌లిస్ట్; ఉద్యోగానికి ఇంటర్వ్యూ సిద్ధత లేదా దరఖాస్తు డ్రాఫ్ట్; ఆఫీసుకు మీటింగ్ అజెండా; ప్రయాణానికి ప్రణాళిక, ప్యాకింగ్ జాబితా అడగండి. కార్య బుక్ చేయదు, ఏదీ పంపదు.","hi-IN":"कॉलेज के लिए प्रोजेक्ट रूपरेखा और चेकलिस्ट; नौकरी के लिए इंटरव्यू तैयारी या आवेदन मसौदा; काम के लिए मीटिंग एजेंडा; यात्रा के लिए योजना और पैकिंग सूची पूछें। कार्य बुक या भेजता नहीं है।"},"output":{"en-IN":"You get useful digital drafts, plans or checklists to compare and review. Approve one before saving a local file; then download PDF, formatted document, print PDF or copy text.","te-IN":"పోల్చి చూసుకోవడానికి డిజిటల్ డ్రాఫ్టులు, ప్రణాళికలు లేదా చెక్‌లిస్టులు వస్తాయి. ఒకటి ఆమోదించిన తర్వాత స్థానిక ఫైల్ సేవ్ అవుతుంది. PDF, డాక్యుమెంట్, ప్రింట్ PDF లేదా టెక్స్ట్ కాపీ ఎంచుకోండి.","hi-IN":"तुलना और समीक्षा के लिए डिजिटल मसौदे, योजनाएँ या चेकलिस्ट मिलती हैं। एक मंज़ूर करने के बाद स्थानीय फ़ाइल सहेजें। PDF, फ़ॉर्मेटेड दस्तावेज़, प्रिंट PDF या टेक्स्ट कॉपी चुनें।"},"work_welcome":{"en-IN":"Hi, welcome to KARYA. I help you start digital work you've been putting off, from presentations and interview prep to plans and checklists. Tell me your task, deadline and important details. We review and save only after your approval. What would you like to do today?","te-IN":"నమస్తే! నేను కార్య. మీరు వాయిదా వేసిన పనిని మొదలుపెట్టడానికి సహాయం చేస్తాను. ప్రెజెంటేషన్, ఇంటర్వ్యూ సిద్ధత, ప్లాన్ లేదా చెక్‌లిస్ట్ తయారు చేయవచ్చు. మీ పని ఏంటి? గడువు, ముఖ్య వివరాలు చెప్పండి. మీరు చూసి ఆమోదించిన తర్వాతే ఫైల్ సేవ్ అవుతుంది.","hi-IN":"नमस्ते, कार्य में स्वागत है। मैं टाले हुए डिजिटल काम, प्रेजेंटेशन, इंटरव्यू तैयारी, योजनाएँ और चेकलिस्ट शुरू करने में मदद करता हूँ। अपना काम, समयसीमा और ज़रूरी जानकारी बताएं। आपकी मंज़ूरी के बाद ही सहेजेंगे। आज आप क्या करना चाहेंगे?"},"work_confirm":{"en-IN":"Check all five task details on screen. If correct, say confirm task and create my result. Then say confirm reviewed details and create results.","te-IN":"స్క్రీన్‌పై ఐదు వివరాలు చూసుకోండి. సరైనప్పుడు, ఫలితం తయారు చేయండి అని చెప్పండి. తర్వాత, వివరాలు చూశాను ఫలితం తయారు చేయండి అని నిర్ధారించండి.","hi-IN":"स्क्रीन पर पाँचों जानकारी जाँचें। सही हो तो काम की पुष्टि करके नतीजा बनाएं बोलें। फिर पाँच जानकारी जाँचकर नतीजा बनाने की पुष्टि करता हूँ बोलें।"},"tell":{"en-IN":"Tell me the digital task you keep postponing. What is it about, when is it due, and what finished result do you need? Speak or type, then review the details.","te-IN":"మీరు వాయిదా వేస్తున్న డిజిటల్ పని ఏది? విషయం, గడువు, కావాల్సిన ఫలితం చెప్పండి లేదా టైప్ చేయండి. తర్వాత వివరాలు సమీక్షించండి.","hi-IN":"आप कौन सा डिजिटल काम टाल रहे हैं? विषय, समयसीमा और चाहिए वाला परिणाम बोलें या लिखें। फिर विवरण जाँचें।"},"choose":{"en-IN":"Drafts are ready to compare. Listen to the route summary, read the choices, or say choose first or choose second. Review the selected draft before approval.","te-IN":"డ్రాఫ్టులు పోల్చడానికి సిద్ధంగా ఉన్నాయి. సారాంశం వినండి, ఎంపికలు చదవండి, లేదా మొదటి లేదా రెండో డ్రాఫ్ట్ ఎంచుకోండి అని చెప్పండి. ఆమోదానికి ముందు చూసుకోండి.","hi-IN":"मसौदे तुलना के लिए तैयार हैं। सारांश सुनें, विकल्प पढ़ें, या पहला या दूसरा मसौदा चुनें। मंज़ूरी से पहले जाँचें।"},"review":{"en-IN":"Read the selected draft and check the dates, names and details. If ready, tap Approve and save result. Saying yes does not save anything.","te-IN":"ఎంచుకున్న డ్రాఫ్ట్‌లో తేదీలు, పేర్లు, వివరాలు చూసుకోండి. సిద్ధమైతే ఆమోదించి సేవ్ చేయండి బటన్ నొక్కండి. అవును అని చెప్పడం వల్ల సేవ్ కాదు.","hi-IN":"चुने मसौदे की तारीखें, नाम और विवरण जाँचें। तैयार हों तो मंज़ूर करके सहेजें बटन दबाएं। हाँ कहने से कुछ नहीं सहेजता।"},"result":{"en-IN":"Your approved local file is ready. Choose PDF, formatted document, print PDF or copy text. Review any translated draft before exporting. Take the first action from your approved file.","te-IN":"మీరు ఆమోదించిన ఫైల్ సిద్ధంగా ఉంది. PDF, డాక్యుమెంట్, ప్రింట్ PDF లేదా టెక్స్ట్ కాపీ ఎంచుకోండి. అనువాదాన్ని ఎగుమతి ముందు చూసుకోండి. మొదటి చర్య మొదలుపెట్టండి.","hi-IN":"मंज़ूर फ़ाइल तैयार है। PDF, दस्तावेज़, प्रिंट PDF या टेक्स्ट कॉपी चुनें। अनुवाद निर्यात से पहले जाँचें। पहला कदम शुरू करें।"},"simple":{"en-IN":"In simple terms: tell KARYA one postponed digital task. Check the two draft choices, approve the one you want, save it and take one small step.","te-IN":"సులభంగా చెప్పాలంటే: వాయిదా పడిన ఒక డిజిటల్ పని చెప్పండి. రెండు డ్రాఫ్టులను చూసి కావాల్సినది ఆమోదించండి, సేవ్ చేసి చిన్న అడుగు వేయండి.","hi-IN":"आसान शब्दों में: एक टाला हुआ डिजिटल काम बताएं। दो मसौदे देखें, पसंद वाला मंज़ूर करें, सहेजें और एक छोटा कदम लें।"}};
  const shell=$('#guideShell'),body=$('#guideBody'),toggle=$('#guideToggle'),words=$('#guideWords'),mic=$('#guideMic'),confirm=$('#guideConfirm'),apply=$('#guideApply'),useTask=$('#guideUseTask'),listen=$('#guideListen'),listenCurrent=$('#guideListenCurrent'),audio=$('#guideAudio'),status=$('#guideStatus');
  let on=false,stageView=0,epoch=0,stream=null,capture=null,starting=false,pending=false,timer=null,chosen=null,heard=null,command=null,cache=new Map();
- const floatButton=$('#aiVoiceToggle'),floatLabel=$('#aiVoiceLabel'),floatPanel=$('#voiceCompact'),floatStatus=$('#voiceCompactStatus'),floatWords=$('#voiceCompactWords'),floatPrompt=$('#voiceCompactPrompt'),floatAnswer=$('#voiceCompactAnswer');
+ const floatButton=$('#pageGuide')?null:$('#aiVoiceToggle'),floatLabel=$('#aiVoiceLabel'),floatPanel=$('#voiceCompact'),floatStatus=$('#voiceCompactStatus'),floatWords=$('#voiceCompactWords'),floatPrompt=$('#voiceCompactPrompt'),floatAnswer=$('#voiceCompactAnswer');
  let floating=false,floatMessage=false,floatNoticeTimer=null,languageFallbackNeeded=false,manualLanguageChoice=null;
  function showFloatNotice(){floatMessage=true;clearTimeout(floatNoticeTimer);floatNoticeTimer=setTimeout(()=>{floatMessage=false;renderFloating()},6500)}
  function renderFloating(){
+  if(!floatButton)return;
   floatButton.setAttribute('aria-pressed',String(floating));floatButton.setAttribute('aria-label',floating?'Stop KARYA Assistant':'Start KARYA Assistant');text(floatLabel,floating?'Stop':'KARYA Assistant');
   const visible=floating||(floatMessage&&!!status.textContent.trim());show(floatPanel,visible);
   if(!visible)return;
@@ -677,7 +679,7 @@ refreshTypedReview();
  function stopFloating(message='Voice stopped. Use your screen controls to continue.'){
   const was=floating;cancel();if(was){floating=false;floatMessage=false;clearTimeout(floatNoticeTimer);on=false;note(message);show(body,false);shell.dataset.guideOn='false'}refresh();
  }
- floatButton.onclick=async()=>{
+ if(floatButton)floatButton.onclick=async()=>{
   if(floating){stopFloating();return}
   if(handsfree||active()||blocked()||!foreground()){showFloatNotice();note('Another voice or task step is in progress.');refresh();return}
   if(!voiceAvailable||saarasExhausted||!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder||!(window.AudioContext||window.webkitAudioContext)){showFloatNotice();note('Live voice is unavailable. Type or use the existing task controls.');refresh();return}
@@ -1119,4 +1121,440 @@ refreshTypedReview();
  window.addEventListener('pagehide',()=>{cancel();cache.forEach(url=>URL.revokeObjectURL(url));cache.clear()});
  new MutationObserver(()=>{if(floating)renderFloating()}).observe(handsfreeState,{childList:true,characterData:true,subtree:true});
  window.KaryaGuide={stage,refresh,busy:()=>active()||!!handsfree&&!handsfree.suspended,token:()=>epoch,isOn:()=>on};stage(view);
+})();
+
+/* Page narration is built only from fixed copy. Never pass a task or draft to TTS. */
+(function pageNarration(){
+  const button=$('#pageGuide');
+  if(!button)return;
+  const main=$('main'), panel=$('#voiceCompact'), state=$('#pageGuideState');
+  const copy={
+    welcome:{
+      en:"Welcome to Karya. Turn a task you’ve put off into a draft you can check and save. Students can plan six slides or organise research. At work, try a meeting agenda, an email draft or a checklist. You decide what to use. Nothing is sent or booked. At the top, choose English, Telugu or Hindi. Native and Roman change the writing for Telugu and Hindi. This speaker follows the language. Open Know more for ideas. Swipe through five examples, use the arrows or dots, or tap See more examples. Use this example opens a task you can edit. For your own task, tap Let’s get started.",
+      te:"కార్యకు స్వాగతం. వాయిదా వేస్తున్న పనిని చెప్పండి. మీరు చూసి సేవ్ చేసుకునేలా ముసాయిదా సిద్ధమవుతుంది. చదువుకునే వాళ్లు ఆరు స్లైడ్లకు రూపరేఖలు లేదా పరిశోధనకు ప్రణాళిక అడగవచ్చు. ఆఫీసు పనికి మీటింగ్ ఎజెండా, ఈమెయిల్ ముసాయిదా లేదా చెక్‌లిస్ట్ అడగండి. కార్య మీ తరఫున ఏదీ పంపదు, బుక్ చేయదు. పైన ఇంగ్లీష్, తెలుగు, హిందీల్లో ఒక భాష ఎంచుకోండి. తెలుగుకీ హిందీకీ నేటివ్ అంటే సొంత లిపి, రోమన్ అంటే ఇంగ్లీష్ అక్షరాలు. లిపి మార్చినా వినిపించే భాష మారదు. మరిన్ని వివరాల కోసం కార్య గురించి తెరవండి. ఐదు ఉదాహరణలను స్వైప్ చేసి చూడండి. బాణాలు, చుక్కలు లేదా మరిన్ని ఉదాహరణల బటన్ కూడా వాడొచ్చు. నచ్చిన ఉదాహరణను ఎంచుకుని మార్చండి. మీ సొంత పనికి ప్రారంభిద్దాం నొక్కండి.",
+      hi:"कार्य में आपका स्वागत है। जिस काम को टाल रहे हैं, उसका मसौदा बनवाइए, जाँचिए और सहेजिए। छात्र छह स्लाइड की रूपरेखा या रिसर्च की योजना माँग सकते हैं। दफ़्तर के लिए मीटिंग का एजेंडा, ईमेल का मसौदा या चेकलिस्ट बनवाइए। कार्य आपकी ओर से कुछ भेजता या बुक नहीं करता। ऊपर अंग्रेज़ी, तेलुगु या हिन्दी चुनिए। तेलुगु और हिन्दी में नेटिव का मतलब अपनी लिपि है और रोमन का मतलब अंग्रेज़ी अक्षर। आवाज़ चुनी हुई भाषा में रहेगी। और जानने के लिए कार्य के बारे में पढ़िए। पाँच उदाहरण देखने के लिए स्वाइप कीजिए, तीर या बिंदु दबाइए, या और उदाहरण देखिए। कोई उदाहरण चुनकर उसे बदल सकते हैं। अपने काम के लिए शुरू करें दबाइए।"
+    },
+    task:{
+      en:"What have you been putting off? Open How to describe your task for a sample. Choose Type your task and write in the box, or use Speak your task if available. Include the audience, date, time, budget and what you need back. For example, four students need six slides by Friday at ten in the morning, with no budget. Ask for an outline and divide the work. If shown, use Helpful details for prompts. Say which facts are unknown.",
+      te:"ఏ పని వాయిదా వేస్తున్నారు? ఎలా చెప్పాలో తెలుసుకోవడానికి పైన ఉన్న ఉదాహరణ తెరవండి. టైప్ చేయాలంటే టాస్క్ బాక్సులో రాయండి. అందుబాటులో ఉంటే మాట్లాడి కూడా చెప్పొచ్చు. ఎవరి కోసం, ఏ తేదీకి, ఎన్ని గంటలకు, ఎంత బడ్జెట్‌లో, ఏం కావాలో చెప్పండి. ఉదాహరణకు, మా నలుగురికీ శుక్రవారం ఉదయం పదికల్లా ఆరు స్లైడ్లు కావాలి. బడ్జెట్ లేదు. రూపరేఖలు ఇచ్చి పని పంచండి. అవసరమైతే అదనపు వివరాల సూచనలు చూడండి. తెలియని విషయాలు తెలియవని రాయండి.",
+      hi:"कौन सा काम टाल रहे हैं? काम कैसे बताना है, इसका उदाहरण ऊपर खोलिए। टाइप करने का विकल्प चुनकर बॉक्स में लिखिए। अगर बोलने का विकल्प उपलब्ध है, तो उसका भी इस्तेमाल कर सकते हैं। बताइए काम किसके लिए है, किस तारीख और समय तक चाहिए, बजट कितना है और क्या बनवाना है। जैसे, हम चार छात्रों को शुक्रवार सुबह दस बजे तक छह स्लाइड चाहिए। बजट शून्य है। रूपरेखा बनाकर काम बाँट दीजिए। ज़रूरत हो तो अतिरिक्त जानकारी के सुझाव देखिए। जो पता नहीं है, उसे साफ़ लिखिए।"
+    },
+    dictate:{
+      en:"Speak your task asks for microphone access and starts recording. Use a short sentence in English, Telugu or Hindi. Tap Stop before the limit to send audio to Sarvam for transcription. If a clip is waiting, Show text sends it. Check the ending of a timed out clip. You can always type instead.",
+      te:"మాట్లాడే ఆప్షన్ నొక్కి మైక్ అనుమతి ఇస్తే రికార్డింగ్ మొదలవుతుంది. తెలుగు, హిందీ లేదా ఇంగ్లీష్‌లో క్లుప్తంగా చెప్పండి. సమయం ముగిసేలోపు స్టాప్ నొక్కితే ఆడియోను అక్షరాల్లోకి మార్చడానికి సర్వంకు పంపుతాం. క్లిప్ సిద్ధంగా ఉంటే టెక్స్ట్ చూపించు నొక్కండి. సమయం దాటితే చివరి మాటలు వచ్చాయో చూడండి. కావాలంటే టైప్ చేయొచ్చు.",
+      hi:"बोलने का विकल्प चुनकर माइक की अनुमति देंगे तो रिकॉर्डिंग शुरू होगी। हिन्दी, तेलुगु या अंग्रेज़ी में थोड़े शब्दों में बोलिए। समय पूरा होने से पहले स्टॉप दबाने पर आवाज़ लिखने के लिए सर्वम को भेजी जाती है। क्लिप तैयार हो तो टेक्स्ट दिखाएँ दबाइए। समय पूरा हुआ हो तो आखिरी शब्द जाँचिए। चाहें तो टाइप कीजिए।"
+    },
+    typed:{
+      en:"Check your words and tick Review your task. After any edit, check again.",
+      te:"మీరు రాసింది చదివి పని సరిచూసినట్టు టిక్ పెట్టండి. ఏదైనా మార్చితే మళ్లీ సరిచూడండి.",
+      hi:"लिखा हुआ पढ़कर काम की समीक्षा वाले खाने पर टिक लगाइए। बदलाव के बाद फिर जाँचिए।"
+    },
+    transcript:{
+      en:"Review what you said. Correct missing words, especially names and negatives. For example, check that a zero budget still says zero. If the language is wrong, expand the review and choose the right language to record again. Check people and quantities, dates and times, limits, uncertain details and requested outputs. Mark only unrelated items as not relevant. Fix anything marked for correction.",
+      te:"మీరు చెప్పిన మాటలు సరిగ్గా వచ్చాయో చూడండి. పేర్లు, వద్దు, లేదు లాంటి మాటలు తప్పితే సరిచేయండి. ఉదాహరణకు బడ్జెట్ లేదు అన్నది ఒక మొత్తంగా మారలేదని చూసుకోండి. భాష తప్పితే సమీక్ష వివరాలు తెరిచి సరైన భాషలో మళ్లీ రికార్డ్ చేయండి. మనుషుల సంఖ్య, పరిమాణాలు, తేదీలు, సమయాలు, ఖర్చు పరిమితి, అనిశ్చిత విషయాలు, కావాల్సిన ఫలితం సరిచూడండి. వర్తించని వాటికే ఆ గుర్తు పెట్టండి. సవరణ అవసరమని గుర్తించినవి మార్చండి.",
+      hi:"आपने जो कहा था उससे लिखे हुए शब्द मिलाइए। नाम और नहीं जैसे छूटे शब्द ठीक कीजिए। मसलन, बजट नहीं है की जगह कोई रकम तो नहीं आ गई। भाषा गलत हो तो समीक्षा का विवरण खोलकर सही भाषा में दोबारा रिकॉर्ड कीजिए। लोगों की संख्या, मात्रा, तारीख, समय, खर्च की सीमा, अनिश्चित बातें और माँगे गए नतीजे जाँचिए। सिर्फ़ गैरज़रूरी श्रेणियों में लागू नहीं चुनिए। जहाँ सुधार चाहिए वहाँ शब्द ठीक कीजिए।"
+    },
+    letters:{
+      en:"English letters change spelling, not meaning. If you edit them, use the edited letters, sync back if available, or discard those edits. Converting back can use live credits.",
+      te:"ఇంగ్లీష్ అక్షరాల్లో రాస్తే లిపి మారుతుంది, అర్థం అలాగే ఉంటుంది. అక్షరాలు మార్చితే వాటినే వాడండి, వీలైతే సొంత లిపికి మార్చండి లేదా ఆ మార్పులు తీసేయండి. తిరిగి మార్చడానికి క్రెడిట్లు ఖర్చవచ్చు.",
+      hi:"अंग्रेज़ी अक्षरों में लिखने से लिपि बदलती है, अर्थ वही रहता है। बदलाव के बाद बदले हुए अक्षर अपनाइए, सुविधा हो तो वापस अपनी लिपि में बदलिए या बदलाव हटा दीजिए। वापस बदलने पर क्रेडिट लग सकते हैं।"
+    },
+    confirm:{
+      en:"Only tap Confirm task after checking every detail. That shortcut marks all five categories accurate. It does not save a draft.",
+      te:"అన్ని వివరాలూ చూసిన తర్వాతే పనిని నిర్ధారించండి. ఆ బటన్ ఐదు వర్గాలూ సరైనవని గుర్తిస్తుంది. దాంతో ముసాయిదా సేవ్ కాదు.",
+      hi:"हर बात जाँचकर ही काम की पुष्टि दबाइए। इससे पाँचों श्रेणियाँ सही मान ली जाती हैं। अभी मसौदा सहेजा नहीं जाएगा।"
+    },
+    research:{
+      en:"Need sources? Enter a public topic without personal details. Choose Wikipedia background or Crossref paper details and consent to the lookup. Verify live prices and hours yourself.",
+      te:"ఆధారాలు కావాలా? వ్యక్తిగత వివరాలు లేకుండా పబ్లిక్ టాపిక్ ఇవ్వండి. వికీపీడియా నేపథ్యం లేదా క్రాస్‌రెఫ్ పరిశోధనా పత్రాల వివరాలు ఎంచుకుని వెతకడానికి అనుమతి ఇవ్వండి. ప్రస్తుత ధరలు, వేళలు మీరే సరిచూసుకోండి.",
+      hi:"स्रोत चाहिए तो निजी जानकारी के बिना सार्वजनिक विषय लिखिए। विकिपीडिया से पृष्ठभूमि या क्रॉसरेफ़ से शोधपत्रों का विवरण चुनकर खोज की सहमति दीजिए। मौजूदा दाम और खुलने के समय खुद जाँचिए।"
+    },
+    plan:{
+      en:"Where enabled, keep the result in the task language or choose English, Telugu or Hindi. This is separate from the language at the top. Tap Continue, create my result, to see drafts for review. Live planning uses credits. Back returns to the welcome page.",
+      te:"ఫలితం కోసం ఎంపిక వీలైతే పని చెప్పిన భాషనే ఉంచండి లేదా ఇంగ్లీష్, తెలుగు, హిందీల్లో ఒకటి ఎంచుకోండి. ఇది పైన ఎంచుకున్న భాషకు వేరు. కొనసాగించు నొక్కితే సరిచూడడానికి ముసాయిదాలు వస్తాయి. లైవ్ ప్లానింగ్‌కి క్రెడిట్లు వాడతాం. వెనక్కి వెళ్తే మొదటి పేజీ వస్తుంది.",
+      hi:"जहाँ सुविधा मिले, नतीजे के लिए काम वाली भाषा रखिए या अंग्रेज़ी, तेलुगु या हिन्दी चुनिए। यह ऊपर की भाषा से अलग है। आगे बढ़ने पर जाँच के लिए विकल्प बनेंगे। लाइव योजना में क्रेडिट लगते हैं। पीछे जाने पर स्वागत पेज खुलेगा।"
+    },
+    sample:{
+      en:"The free sample uses a fixed template. Check the example details before continuing. It does not use AI planning.",
+      te:"ఉచిత నమూనా ముందే తయారైనది. కొనసాగే ముందు ఉదాహరణ వివరాలు చూడండి. దీనికి ఏఐ ప్లానింగ్ వాడరు.",
+      hi:"मुफ़्त नमूना पहले से तय है। आगे बढ़ने से पहले उदाहरण का विवरण जाँचिए। इसमें एआई से योजना नहीं बनती।"
+    },
+    correction:{
+      en:"Read the message beside Continue. Add any missing details or correct the problem before trying again. An older draft may still be visible.",
+      te:"కొనసాగించు దగ్గర ఉన్న సందేశం చదవండి. మళ్లీ ప్రయత్నించే ముందు తప్పు సరిచేయండి, లోటు వివరాలు చేర్చండి. పాత ముసాయిదా ఇంకా కనిపించవచ్చు.",
+      hi:"आगे बढ़ने के पास का संदेश पढ़िए। दोबारा कोशिश से पहले कमी पूरी कीजिए या गलती सुधारिए। पुराना मसौदा अभी भी दिख सकता है।"
+    },
+    choose:{
+      en:"Choose what you want to create. Compare each title and preview with your goal. The recommendation is a starting point. For a meeting, you might prefer an agenda before the meeting and a checklist afterwards. Read any warnings. Help explains the choice. Select an available card to see the full draft before saving. Back or Edit task lets you change the request and create fresh options.",
+      te:"ఏం తయారు చేయాలో ఇక్కడ ఎంచుకోండి. ప్రతి శీర్షిక, దాని కింద ఉన్న భాగం చదివి మీ పనితో పోల్చండి. సిఫార్సు ఒక సూచన మాత్రమే. ఉదాహరణకు మీటింగ్ ముందు ఎజెండా, తర్వాత చేయాల్సిన పనులకు చెక్‌లిస్ట్ ఉపయోగపడవచ్చు. హెచ్చరికలు చదవండి. సందేహముంటే సహాయం తెరవండి. నచ్చిన కార్డు నొక్కి పూర్తి ముసాయిదా చూడండి. ఇంకా ఏదీ సేవ్ కాదు. వెనక్కి వెళ్లి లేదా పని మార్చు నొక్కి వివరాలు మార్చి కొత్త ముసాయిదాలు తీసుకోవచ్చు.",
+      hi:"यहाँ चुनिए कि क्या बनवाना है। हर शीर्षक और उसकी झलक अपने काम से मिलाइए। सुझाव सिर्फ़ शुरुआत है। मसलन, मीटिंग से पहले एजेंडा और बाद में कामों की चेकलिस्ट ज़्यादा उपयोगी हो सकती है। चेतावनियाँ पढ़िए। मदद में चुनाव का तरीका मिलेगा। उपलब्ध कार्ड दबाकर पूरा मसौदा देखिए। अभी कुछ सहेजा नहीं जाएगा। पीछे जाकर या काम बदलें दबाकर नई जानकारी के साथ फिर से विकल्प बनवा सकते हैं।"
+    },
+    prism:{
+      en:"Sarvam drafted the options. Prism gives a second opinion about fit and missing information. You make the decision.",
+      te:"సర్వం ముసాయిదాలు తయారు చేసింది. మీ పనికి ఎంతవరకు సరిపోతాయో, ఏ వివరాలు తక్కువగా ఉన్నాయో ప్రిజమ్ సూచిస్తుంది. నిర్ణయం మీదే.",
+      hi:"सर्वम ने मसौदे बनाए हैं। प्रिज़्म बताता है कि वे काम से कितने मिलते हैं और क्या जानकारी छूटी हो सकती है। फ़ैसला आपका है।"
+    },
+    sources:{
+      en:"Open the public source links to check the evidence. A paper listing alone cannot confirm a claim.",
+      te:"పబ్లిక్ లింకులు తెరిచి ఆధారాలు చూడండి. పరిశోధనా పత్రం పేరు కనిపించినంత మాత్రాన విషయం నిజమని తేలదు.",
+      hi:"सार्वजनिक लिंक खोलकर स्रोत जाँचिए। सिर्फ़ शोधपत्र का नाम दिखने से किसी दावे की पुष्टि नहीं होती।"
+    },
+    recovery:{
+      en:"The last attempt failed. A tried card is locked. Check the remaining suggestion against your original request and approve it separately if it fits.",
+      te:"గత ప్రయత్నం విఫలమైంది. ఇప్పటికే ప్రయత్నించిన కార్డును మళ్లీ ఎంచుకోలేరు. మిగిలిన దాన్ని మీ అసలు పనితో పోల్చి సరిపోతే విడిగా ఆమోదించండి.",
+      hi:"पिछला प्रयास विफल हुआ। आज़माया गया कार्ड बंद है। बचे हुए सुझाव को मूल काम से मिलाइए और सही लगे तो अलग से मंज़ूरी दीजिए।"
+    },
+    empty:{
+      en:"No draft choices remain. No verified file was produced. Go back to edit the task and create a new plan.",
+      te:"ఎంచుకోవడానికి ముసాయిదాలు మిగల్లేదు. ధృవీకరించిన ఫైలు రాలేదు. వెనక్కి వెళ్లి పని సవరించి కొత్త ప్లాన్ తయారు చేయండి.",
+      hi:"कोई विकल्प नहीं बचा है। सत्यापित फ़ाइल नहीं बनी। पीछे जाकर काम में सुधार कीजिए और नई योजना बनाइए।"
+    },
+    review:{
+      en:"Review the selected draft. Read the full preview and the note above it. Check names, numbers, deadlines, missing facts and anything you excluded. For example, make sure an unconfirmed venue hasn’t become a booking. Other options takes you to the cards on this page. Choose another to compare. To correct the wording, use Edit task or Back, update your request, confirm and plan again.",
+      te:"ఎంచుకున్న ముసాయిదా మొత్తం, దాని పైన ఉన్న గమనిక చదవండి. పేర్లు, సంఖ్యలు, గడువు, తెలియని వివరాలు, మీరు వద్దన్న విషయాలు సరిచూడండి. ఉదాహరణకు ఇంకా నిర్ణయించని వేదికను బుక్ చేసినట్టు రాసిందేమో చూడండి. ఇతర ఎంపికలు నొక్కితే ఈ పేజీలోని కార్డులు కనిపిస్తాయి. మరో కార్డు ఎంచుకుని పోల్చండి. తప్పులుంటే పని మార్చు నొక్కండి లేదా వెనక్కి వెళ్లండి. వివరాలు సరిచేసి నిర్ధారించాక మళ్లీ ప్లాన్ చేయండి.",
+      hi:"चुना हुआ मसौदा और उसके ऊपर की टिप्पणी पूरी पढ़िए। नाम, गिनती, समय सीमा, अधूरी बातें और जो शामिल नहीं करना था, सब जाँचिए। जैसे, तय न हुई जगह को बुक तो नहीं बता दिया। दूसरे विकल्प दबाने पर इसी पेज के कार्ड दिखेंगे। तुलना के लिए दूसरा कार्ड चुनिए। सुधार के लिए काम बदलें दबाइए या पीछे जाइए। अनुरोध ठीक करके पुष्टि कीजिए और योजना फिर बनाइए।"
+    },
+    context:{
+      en:"Important information may be missing. Correct the task if possible. Tick the acknowledgement only if you understand you are keeping an incomplete draft.",
+      te:"ముఖ్యమైన వివరాలు తక్కువగా ఉండొచ్చు. వీలైతే పని సవరించండి. అసంపూర్ణ ముసాయిదానే ఉంచుకుంటున్నారని అర్థమైతేనే ఆ పెట్టెలో టిక్ పెట్టండి.",
+      hi:"ज़रूरी जानकारी छूटी हो सकती है। हो सके तो काम सुधारिए। अधूरा मसौदा रखने की बात समझने पर ही उस खाने में टिक लगाइए।"
+    },
+    approve:{
+      en:"When satisfied, press Approve and save result yourself. This saves a local file. It never sends an email, books anything or pays anyone.",
+      te:"అన్నీ సరిపోతే మీరే ఆమోదించి ఫలితాన్ని సేవ్ చేయండి. దీంతో స్థానికంగా ఫైలు తయారవుతుంది. ఈమెయిల్ పంపడం, బుకింగ్ చేయడం, డబ్బు చెల్లించడం జరగవు.",
+      hi:"संतुष्ट होने पर खुद मंज़ूरी देकर नतीजा सहेजें दबाइए। इससे स्थानीय फ़ाइल बनेगी। कोई ईमेल, बुकिंग या भुगतान नहीं होगा।"
+    },
+    saved:{
+      en:"You are looking at the saved choice. Read the preview if shown. The cards are locked. View saved result reopens it without another approval or save. Use Edit task to prepare a different draft.",
+      te:"సేవ్ చేసిన ఎంపికను చూస్తున్నారు. కనిపిస్తే ప్రివ్యూ చదవండి. కార్డులు ఇప్పుడు మార్చలేరు. సేవ్ చేసిన ఫలితం చూడండి నొక్కితే మళ్లీ ఆమోదించకుండా అదే తెరుచుకుంటుంది. మరో ముసాయిదా కావాలంటే పని మార్చు నొక్కండి.",
+      hi:"आप सहेजा हुआ विकल्प देख रहे हैं। झलक दिखे तो पढ़िए। कार्ड अब बंद हैं। सहेजा नतीजा देखें दबाने पर वही फिर खुलेगा। दोबारा मंज़ूरी या सेव की ज़रूरत नहीं है। नया मसौदा चाहिए तो काम बदलें दबाइए।"
+    },
+    unverified:{
+      en:"This result has no confirmed file and audit check together. Do not rely on it as verified. Inspect Integrity details. Return to the task or review any remaining option before trying again.",
+      te:"ఈ ఫైలు, ఆడిట్ రెండూ సరిగ్గా ఉన్నట్టు నిర్ధారణ కాలేదు. దీన్ని ధృవీకరించిన ఫలితంగా వాడకండి. తనిఖీ వివరాలు చూడండి. మళ్లీ ప్రయత్నించే ముందు పనికి తిరిగి వెళ్లండి లేదా మిగిలిన ఎంపికను సరిచూడండి.",
+      hi:"फ़ाइल और ऑडिट दोनों की पुष्टि नहीं मिली। इसे सत्यापित न मानिए। जाँच का विवरण देखिए। दोबारा कोशिश से पहले काम पर लौटिए या बचे हुए विकल्प की समीक्षा कीजिए।"
+    },
+    result:{
+      en:"Your result is ready. The receipt confirms the original local file was saved and checked. The record chain passed its check. You still need to verify the facts and do any outside work. For example, copy a meeting draft, check the attendees and send it yourself.",
+      te:"మీ ఫలితం సిద్ధంగా ఉంది. అసలు ఫైలు స్థానికంగా సేవ్ చేసి తనిఖీ చేసినట్టు రసీదు చెబుతోంది. రికార్డుల వరుస కూడా తనిఖీలో సరిపోయింది. అందులోని విషయాలు మీరే సరిచూడాలి. బయటి పని మీరే చేయాలి. ఉదాహరణకు మీటింగ్ ముసాయిదా కాపీ చేసి, ఎవరికి పంపాలో చూసుకుని మీరే పంపండి.",
+      hi:"आपका नतीजा तैयार है। रसीद से पुष्टि होती है कि मूल फ़ाइल स्थानीय रूप से सहेजकर जाँची गई। रिकॉर्ड की कड़ी भी जाँच में सही मिली। तथ्यों की जाँच और बाहर का काम आपको करना है। जैसे, मीटिंग का मसौदा कॉपी करके लोगों के नाम जाँचिए और खुद भेजिए।"
+    },
+    warning:{
+      en:"This draft followed a failed attempt or a missing information warning. Check it against the original request before relying on it.",
+      te:"ఈ ముసాయిదాకు ముందు ప్రయత్నం విఫలమైంది లేదా వివరాల లోటుపై హెచ్చరిక వచ్చింది. వాడే ముందు అసలు అభ్యర్థనతో పోల్చండి.",
+      hi:"इस मसौदे से पहले कोई प्रयास विफल हुआ था या अधूरी जानकारी की चेतावनी थी। इस्तेमाल से पहले मूल अनुरोध से मिलाइए।"
+    },
+    languages:{
+      en:"Result language is separate from the top language and script controls. Keep the original, or where enabled choose English, Telugu or Hindi. A new translation sends the saved draft to Sarvam and may use credits. The original stays unchanged.",
+      te:"ఫలితం భాషకు, పైన ఉన్న భాష, లిపి ఎంపికలకు సంబంధం లేదు. అసలు ముసాయిదా ఉంచుకోండి లేదా వీలైతే ఇంగ్లీష్, తెలుగు, హిందీల్లో ఒకటి ఎంచుకోండి. కొత్త అనువాదానికి సేవ్ చేసిన ముసాయిదా సర్వంకు వెళ్తుంది. క్రెడిట్లు ఖర్చవచ్చు. అసలు ఫైలు మారదు.",
+      hi:"नतीजे की भाषा ऊपर की भाषा और लिपि से अलग है। मूल रखिए या सुविधा मिले तो अंग्रेज़ी, तेलुगु या हिन्दी चुनिए। नए अनुवाद के लिए सहेजा मसौदा सर्वम को जाएगा और क्रेडिट लग सकते हैं। मूल फ़ाइल नहीं बदलती।"
+    },
+    translated:{
+      en:"You are viewing a translation. Open Compare with original saved draft. Check dates, amounts and unknowns. Tick the comparison box only after checking, to enable copying and downloads.",
+      te:"మీరు అనువాదం చూస్తున్నారు. అసలు ముసాయిదాతో పోల్చే వివరాలు తెరవండి. తేదీలు, మొత్తాలు, తెలియని విషయాలు సరిచూడండి. పోల్చిన తర్వాతే టిక్ పెట్టండి. అప్పుడు కాపీ, డౌన్‌లోడ్ చేయొచ్చు.",
+      hi:"अभी अनुवाद दिख रहा है। मूल मसौदे से तुलना खोलिए। तारीख, रकम और अनिश्चित बातें मिलाइए। जाँच के बाद ही खाने में टिक लगाइए। फिर कॉपी और डाउनलोड कर सकते हैं।"
+    },
+    exports:{
+      en:"Download formatted document saves an HTML file. Save as PDF downloads directly. Save as Print PDF opens print preview, where you can choose PDF if offered. Copy text copies the displayed wording for editing.",
+      te:"ఫార్మాట్ చేసిన డాక్యుమెంట్ డౌన్‌లోడ్ చేస్తే హెచ్ టీ ఎం ఎల్ ఫైలు వస్తుంది. పీడీఎఫ్‌గా సేవ్ చేస్తే నేరుగా దిగుతుంది. ప్రింట్ పీడీఎఫ్ నొక్కితే ప్రింట్ ప్రివ్యూ తెరుచుకుంటుంది. అక్కడ వీలైతే పీడీఎఫ్ ఎంచుకోండి. టెక్స్ట్ కాపీ చేస్తే కనిపిస్తున్న మాటలను వేరే చోట మార్చుకోవచ్చు.",
+      hi:"फ़ॉर्मैट वाला दस्तावेज़ डाउनलोड करने पर एच टी एम एल फ़ाइल मिलेगी। पीडीएफ़ सहेजें से सीधा डाउनलोड होता है। प्रिंट पीडीएफ़ से प्रिंट प्रीव्यू खुलेगा। वहाँ उपलब्ध हो तो पीडीएफ़ चुनिए। टेक्स्ट कॉपी से दिख रहे शब्द दूसरी जगह बदल सकते हैं।"
+    },
+    summary:{
+      en:"Listen to result summary is a separate, optional Bulbul status update. Replay uses the cached audio. A new summary may use credits and does not read the full file.",
+      te:"ఫలితం సారాంశం వినడం వేరే సదుపాయం. బుల్‌బుల్ క్లుప్తంగా స్థితి చెబుతుంది. కొత్త సారాంశానికి క్రెడిట్లు ఖర్చవచ్చు. మళ్లీ వినడానికి పాత ఆడియో వాడుతుంది. మొత్తం ఫైలు చదవదు.",
+      hi:"नतीजे का सार सुनना अलग सुविधा है। बुलबुल सिर्फ़ स्थिति का छोटा सा अपडेट देता है। पहली बार क्रेडिट लग सकते हैं। दोबारा वही आवाज़ चलेगी। पूरी फ़ाइल नहीं पढ़ी जाती।"
+    },
+    next:{
+      en:"Under Next step, mark when you start or choose a blocker for suggestions. Optional progress tracking keeps timing and your own updates in this tab. Set your goal status, view the record or clear it. Integrity details lets you export the audit record. Back shows the saved review. Download what you need before starting another task.",
+      te:"తర్వాతి అడుగు దగ్గర పని ప్రారంభించినట్టు గుర్తించండి లేదా ఇబ్బంది ఏంటో ఎంచుకుని సూచనలు చూడండి. కావాలంటే ప్రగతి నమోదు మొదలుపెట్టండి. సమయం, మీరు చెప్పిన స్థితి ఈ ట్యాబ్‌లో ఉంటాయి. పని ఎంతవరకు అయిందో ఎంచుకుని రికార్డు చూడొచ్చు, చెరిపేయొచ్చు. తనిఖీ వివరాల్లో ఆడిట్ రికార్డు తీసుకోవచ్చు. వెనక్కి వెళ్తే సేవ్ చేసిన ముసాయిదా సమీక్ష కనిపిస్తుంది. మరో పని మొదలుపెట్టే ముందు అవసరమైనవి డౌన్‌లోడ్ చేయండి.",
+      hi:"अगले कदम में काम शुरू करना दर्ज कीजिए या रुकावट चुनकर सुझाव लीजिए। चाहें तो प्रगति दर्ज करना शुरू कीजिए। समय और आपके बताए अपडेट इसी टैब में रहेंगे। काम की स्थिति चुनिए, रिकॉर्ड देखिए या मिटा दीजिए। जाँच के विवरण से ऑडिट रिकॉर्ड निकाल सकते हैं। पीछे जाने पर सहेजे मसौदे की समीक्षा खुलेगी। दूसरा काम शुरू करने से पहले ज़रूरी फ़ाइलें डाउनलोड कर लीजिए।"
+    },
+    advancedVoice:{
+      en:"In this workspace, choose automatic mixed speech or a spoken language. Add up to twelve comma separated terms if needed, never expected numbers or negatives. Use Record, then Stop and Show text to transcribe. Check timing only as a reference. Optional spoken replies use live calls.",
+      te:"ఇక్కడ మిశ్రమ భాషను ఆటోగా గుర్తించనివ్వండి లేదా మాట్లాడే భాష ఎంచుకోండి. అవసరమైతే పన్నెండు పదాల వరకు కామాలతో విడదీసి సూచనలుగా ఇవ్వండి. సంఖ్యలు, లేదనే మాటలు ముందే ఇవ్వకండి. రికార్డ్ చేసి ఆపండి. టెక్స్ట్ చూపించు నొక్కండి. సమయ సూచనలు ఒక అంచనా మాత్రమే. మాటల్లో సమాధానాలు ఎంచుకుంటే లైవ్ కాల్స్ వాడతాం.",
+      hi:"यहाँ मिली जुली बोली की अपने आप पहचान या बोलने की भाषा चुनिए। चाहें तो बारह तक शब्द कॉमा से अलग करके दीजिए। अनुमानित आँकड़े या नहीं जैसे शब्द संकेतों में मत दीजिए। रिकॉर्ड करके रोकिए और टेक्स्ट दिखाएँ दबाइए। समय के निशान सिर्फ़ संदर्भ हैं। बोलकर जवाब देने के विकल्प में लाइव कॉल लगती हैं।"
+    },
+    advanced:{
+      en:"Advanced settings has a sample goal and a workshop example. Check the engine. Local demo uses fixed templates without AI. Live options use Sarvam credits, with Prism for an extra review where supported. For the free workshop example, explicitly select Local demo. Use the reviewed workshop planner only for a free event with an unconfirmed venue. Check the weekday, one to five hundred people, fifteen to one hundred eighty minutes and draft language. Confirm only if the details match your task.",
+      te:"అడ్వాన్స్‌డ్ సెట్టింగ్స్‌లో నమూనా పని, వర్క్‌షాప్ ఉదాహరణ ఉన్నాయి. ఇంజిన్ చూడండి. లోకల్ డెమోలో ఏఐ లేకుండా ముందే తయారైన నమూనాలు వాడతారు. లైవ్‌కి సర్వం క్రెడిట్లు అవసరం. అందుబాటులో ఉంటే ప్రిజమ్ అదనపు సమీక్ష ఇస్తుంది. ఉచిత ఉదాహరణకు లోకల్ డెమో మీరే ఎంచుకోండి. వేదిక ఖరారు కాని ఉచిత వర్క్‌షాప్‌కే ప్రత్యేక ప్లానర్ వాడండి. వారంలో ఏ రోజో, ముసాయిదా భాష ఏదో చూడండి. ఒకరి నుంచి ఐదొందల మంది వరకు, పదిహేను నుంచి నూట ఎనభై నిమిషాల వరకు ఎంచుకోవచ్చు. ఇవన్నీ మీ పనితో సరిపోతేనే నిర్ధారించండి.",
+      hi:"अतिरिक्त सेटिंग में नमूना काम और कार्यशाला का उदाहरण है। इंजन जाँचिए। लोकल डेमो में बिना एआई के तय नमूने मिलते हैं। लाइव में सर्वम क्रेडिट लगते हैं। जहाँ सुविधा हो, प्रिज़्म से अतिरिक्त समीक्षा मिलती है। मुफ़्त उदाहरण के लिए लोकल डेमो खुद चुनिए। विशेष योजना सिर्फ़ ऐसी मुफ़्त कार्यशाला के लिए है जिसकी जगह तय नहीं है। दिन, एक से पाँच सौ प्रतिभागी, पंद्रह से एक सौ अस्सी मिनट और मसौदे की भाषा जाँचिए। काम से मेल होने पर ही पुष्टि कीजिए।"
+    },
+    expertConfirm:{
+      en:"Resolve all five categories and tick the box confirming the edited goal. Recheck after edits.",
+      te:"ఐదు వర్గాలూ సరిచూసి మార్చిన పని సరైనదని టిక్ పెట్టండి. సవరణ తర్వాత మళ్లీ చూడండి.",
+      hi:"पाँचों श्रेणियाँ जाँचकर बदले हुए काम की पुष्टि वाले खाने में टिक लगाइए। बदलाव के बाद फिर जाँचिए।"
+    },
+    scores:{
+      en:"Compare estimated usefulness, review time and risk. Scores and sensitivity tests are estimates. File history describes past writes only.",
+      te:"ఉపయోగం, సమీక్ష సమయం, రిస్క్ పోల్చండి. స్కోర్లు, పరిస్థితులు మారితే వచ్చే ఫలితాలు అంచనాలు మాత్రమే. ఫైలు చరిత్ర గతంలో సేవ్ చేసిన వివరాలే చెబుతుంది.",
+      hi:"उपयोगिता, समीक्षा का समय और जोखिम मिलाइए। स्कोर और बदलती परिस्थितियों की जाँच अनुमान हैं। फ़ाइल का इतिहास केवल पिछले प्रयास बताता है।"
+    },
+    simulate:{
+      en:"Leave Simulate a tool failure off unless testing recovery in the local demo.",
+      te:"లోకల్ డెమోలో వైఫల్యం తర్వాత ఏం జరుగుతుందో పరీక్షించాలంటేనే టూల్ వైఫల్యం ఆప్షన్ ఎంచుకోండి.",
+      hi:"लोकल डेमो में विफलता के बाद की जाँच करनी हो तभी नकली विफलता का विकल्प चुनिए।"
+    },
+    artifact:{
+      en:"Download artifact retrieves the original saved file. The audit hash can be compared with a trusted copy.",
+      te:"ఆర్టిఫాక్ట్ డౌన్‌లోడ్ చేస్తే అసలు సేవ్ చేసిన ఫైలు వస్తుంది. ఆడిట్ హ్యాష్‌ను నమ్మకమైన కాపీతో పోల్చవచ్చు.",
+      hi:"आर्टिफ़ैक्ट डाउनलोड करने पर मूल फ़ाइल मिलती है। ऑडिट हैश किसी भरोसेमंद प्रति से मिला सकते हैं।"
+    },
+    tools:{
+      en:"This advanced section contains separate, optional voice tools. Turn the voice guide on to read common answers or switch to a typed or spoken task. For a question, record, stop, check the words and confirm them before asking for an explanation or applying a command. Include the reviewed task only if you want to share it. You can add a clarification or skip it. Hands free and voice led work can activate the microphone. Listening to replies, live questions and speech can use credits. Check each confirmation. To use the ordinary task form, leave these tools off and go to the task box.",
+      te:"ఇది అదనపు వాయిస్ సదుపాయాల భాగం. వీటిని విడిగా ఆన్ చేస్తే సాధారణ ప్రశ్నల సమాధానాలు చదవచ్చు. పని టైప్ చేయొచ్చు లేదా చెప్పొచ్చు. ప్రశ్న రికార్డ్ చేసి ఆపండి. వివరణ అడిగే ముందు లేదా కమాండ్ అమలు చేసే ముందు మాటలు సరిచూసి నిర్ధారించండి. సమీక్షించిన పని పంచుకోవాలంటేనే దాన్ని జోడించండి. అదనపు వివరాన్ని చేర్చొచ్చు లేదా వదిలేయొచ్చు. హ్యాండ్స్ ఫ్రీ, వాయిస్‌తో పని చేసే ఆప్షన్లు మైక్ వాడతాయి. ప్రత్యక్ష ప్రశ్నలు, రికార్డింగ్‌ను టెక్స్ట్ చేయడం, జవాబులు వినడం క్రెడిట్లు వాడవచ్చు. ప్రతి నిర్ధారణ జాగ్రత్తగా చూడండి. మామూలుగా పని ఇవ్వాలంటే వీటిని ఆఫ్‌లో ఉంచి టాస్క్ బాక్సుకు వెళ్లండి.",
+      hi:"यहाँ आवाज़ के अलग वैकल्पिक साधन हैं। वॉइस गाइड चालू करके आम सवालों के जवाब पढ़ सकते हैं या काम टाइप करके या बोलकर बता सकते हैं। सवाल रिकॉर्ड करके रोकिए, शब्द जाँचिए और पुष्टि के बाद ही स्पष्टीकरण माँगिए या कमांड लागू कीजिए। जाँचा हुआ काम तभी जोड़िए जब उसे साझा करना चाहें। अतिरिक्त बात जोड़ सकते हैं या छोड़ सकते हैं। हैंड्स फ़्री और आवाज़ से काम करने के विकल्प माइक चालू कर सकते हैं। सवाल, आवाज़ लिखने और जवाब सुनने में क्रेडिट लग सकते हैं। हर पुष्टि जाँचिए। साधारण फ़ॉर्म के लिए इन्हें बंद रखिए और काम वाले बॉक्स पर जाइए।"
+    },
+    busy:{
+      en:"Another step is in progress. Finish it first, then tap the speaker. You can read the guide below.",
+      te:"మరో పని జరుగుతోంది. అది పూర్తయ్యాక స్పీకర్ నొక్కండి. ఈలోగా కింద సూచనలు చదవండి.",
+      hi:"अभी दूसरा चरण चल रहा है। उसके बाद स्पीकर दबाइए। तब तक नीचे दिए निर्देश पढ़ सकते हैं।"
+    },
+    unavailable:{
+      en:"Audio unavailable. Read this guide or tap the speaker to retry with a local voice.",
+      te:"ఆడియో అందుబాటులో లేదు. ఇక్కడ చదవండి లేదా ఫోన్‌లోని స్వరంతో మళ్లీ ప్రయత్నించడానికి స్పీకర్ నొక్కండి.",
+      hi:"आवाज़ उपलब्ध नहीं है। निर्देश पढ़िए या डिवाइस की आवाज़ से फिर कोशिश करने के लिए स्पीकर दबाइए।"
+    },
+    label:{
+      en:"Page audio guide",
+      te:"ఈ పేజీకి ఆడియో సూచనలు",
+      hi:"इस पेज की ऑडियो गाइड"
+    },
+    idle:{
+      en:"Stopped. Tap to play.",
+      te:"ఆగింది. వినడానికి నొక్కండి.",
+      hi:"बंद है। सुनने के लिए दबाइए।"
+    },
+    loading:{
+      en:"Loading. Tap to stop.",
+      te:"సిద్ధమవుతోంది. ఆపడానికి నొక్కండి.",
+      hi:"तैयार हो रही है। रोकने के लिए दबाइए।"
+    },
+    playing:{
+      en:"Playing. Tap to stop.",
+      te:"వినిపిస్తోంది. ఆపడానికి నొక్కండి.",
+      hi:"चल रही है। रोकने के लिए दबाइए।"
+    },
+    offline:{
+      en:"Live voice is unavailable here. Type the task to continue.",
+      te:"ప్రస్తుతం మాట్లాడే సదుపాయం లేదు. కొనసాగించడానికి పని టైప్ చేయండి.",
+      hi:"अभी बोलने की सुविधा उपलब्ध नहीं है। आगे बढ़ने के लिए काम टाइप कीजिए।"
+    },
+    loadingTask:{
+      en:"Wait for the current step to finish. Check the new page or the message on screen before continuing.",
+      te:"ఇప్పటి పని పూర్తయ్యే వరకు ఆగండి. తర్వాత పేజీ లేదా తెరపై సందేశం చూసి కొనసాగించండి.",
+      hi:"इस चरण के पूरा होने तक रुकिए। अगला पेज या स्क्रीन का संदेश जाँचकर आगे बढ़िए।"
+    },
+    recording:{
+      en:"The task microphone is in use or waiting for permission. Stop recording before listening. Check the clip and the transcribed words before continuing.",
+      te:"పని చెప్పే మైక్ వాడుకలో ఉంది లేదా అనుమతి కోసం వేచి ఉంది. వినడానికి ముందు రికార్డింగ్ ఆపండి. కొనసాగే ముందు క్లిప్, రాసిన మాటలు సరిచూడండి.",
+      hi:"काम का माइक चालू है या अनुमति का इंतज़ार है। सुनने से पहले रिकॉर्डिंग रोकिए। आगे बढ़ने से पहले क्लिप और लिखे शब्द जाँचिए।"
+    },
+    blocked:{
+      en:"Read the error before trying again. If the request changed, edit it, check it and plan again.",
+      te:"మళ్లీ ప్రయత్నించే ముందు లోపం ఏమిటో చదవండి. పని మారితే వివరాలు సవరించి, సరిచూసి, మళ్లీ ప్లాన్ చేయండి.",
+      hi:"दोबारा कोशिश करने से पहले गलती का संदेश पढ़िए। काम बदला है तो उसे सुधारिए, जाँचिए और फिर से योजना बनाइए।"
+    },
+  };
+  const ui=()=>introLang.value;
+  const phrase=id=>copy[id][ui()];
+  const visible=selector=>!!$(selector)?.getClientRects().length;
+
+  // Advanced mode stacks the panels. Use the largest visible section, even
+  // after a manual scroll. Guided Review includes the cards on the same page.
+  const sections=['.hero','#intent','#strategy','#approval','#outcome','#guideShell'];
+  function section(){
+    if(!expert)return view;
+    const frame=main.getBoundingClientRect();
+    let best=0,index=view;
+    sections.forEach((selector,i)=>{
+      const r=$(selector).getBoundingClientRect();
+      const height=Math.min(r.bottom,frame.bottom)-Math.max(r.top,frame.top);
+      if(height>best){best=height;index=i}
+    });
+    return index;
+  }
+  function parts(n){
+    if(manualStarting||recorder)return ['recording'];
+    if(busy||resultTranslationPending||speechBusy)return ['loadingTask'];
+    if(n===0)return ['welcome'];
+    if(n===5)return ['tools'];
+    if(n===1){
+      const a=['task'];
+      if(!voiceAvailable||saarasExhausted)a.push('offline');
+      else if(expert)a.push('advancedVoice');
+      else if(!voicePending||document.body.dataset.input==='voice')a.push('dictate');
+      if(voicePending){
+        a.push('transcript');
+        if(scriptLang)a.push('letters');
+        a.push(expert?'expertConfirm':'confirm');
+      }else a.push('typed');
+      if(expert)a.push('advanced');
+      if(visible('#researchDetails'))a.push('research');
+      if(visible('#fallbackDemo')||visible('#budgetEmptyNotice'))a.push('sample');
+      if(visible('#error')||$('#clarifyHint').textContent.trim())a.push('correction');
+      return a.concat('plan');
+    }
+    if(n===2){
+      if(run?.receipt)return ['saved'];
+      if(!run||!recommendation())return ['empty'];
+      const a=['choose'];
+      if(run.mode==='demo')a.push('sample');
+      if(visible('#prismProof'))a.push('prism');
+      if(visible('#researchSources'))a.push('sources');
+      if(expert)a.push('scores');
+      if(run.attempted.length)a.push('recovery');
+      if(visible('#chooseError'))a.push('blocked');
+      return a;
+    }
+    if(n===3){
+      if(run?.receipt)return ['saved'];
+      const a=['review'];
+      if(visible('#contextAcknowledgement'))a.push('context');
+      if(expert&&visible('#failWrap'))a.push('simulate');
+      return a.concat(visible('#reviewError')?'blocked':'approve');
+    }
+    if(!run?.receipt||!run.valid_chain||!$('#receipt .final-document'))return ['unverified'];
+    const a=['result'];
+    if(run.events.some(e=>e.kind==='failed'||(e.kind==='approved'&&e.meta?.context_acknowledged)))a.push('warning');
+    if(visible('.result-language-inline'))a.push('languages');
+    if(visible('.result-language-review'))a.push('translated');
+    a.push('exports');
+    if(visible('#resultSpeech'))a.push('summary');
+    if(expert)a.push('artifact');
+    return a.concat('next');
+  }
+  function snapshot(){
+    const n=section(), ids=parts(n);
+    return {key:[view,n,ui(),...ids].join('/'),script:ids.map(phrase).join(' ')};
+  }
+
+  let session=null, fallbackKey='';
+  function paint(kind,reason){
+    const message=phrase(reason||kind);
+    const label=phrase('label');
+    for(const el of [button,state,panel])el.lang=ui();
+    button.dataset.state=kind;
+    button.setAttribute('aria-label',label);
+    button.setAttribute('aria-pressed',String(kind==='loading'||kind==='playing'));
+    button.title=label+' — '+message;
+    if((kind!=='idle'||state.textContent)&&state.textContent!==message)state.textContent=message;
+  }
+  function stop(){
+    const old=session;
+    session=null; // invalidate before cancel(), which may fire an error synchronously
+    if(old){
+      clearTimeout(old.timer);
+      old.unlisten?.();
+      if(old.utterance){try{old.engine.cancel()}catch(_){}}
+    }
+    fallbackKey='';
+    panel.hidden=true;
+    $('#pageGuideText').textContent='';
+    paint('idle');
+  }
+  function fail(s,reason='unavailable'){
+    if(session!==s)return;
+    stop();
+    fallbackKey=s.key;
+    $('#voiceCompactStatus').textContent=phrase(reason);
+    $('#pageGuideText').textContent=s.script;
+    panel.hidden=false;
+    panel.scrollTop=0;
+    paint('error',reason);
+  }
+  function otherAudio(){
+    return manualStarting||recorder||speechBusy||busy||resultTranslationPending||
+      window.KaryaGuide?.busy()||Array.from(document.querySelectorAll('audio,video')).some(a=>!a.paused&&!a.ended);
+  }
+  function changed(){
+    const key=session?.key||fallbackKey;
+    if(key&&(document.hidden||snapshot().key!==key))stop();
+  }
+  function current(s){
+    if(session!==s)return false;
+    changed();
+    if(session!==s)return false;
+    if(otherAudio()){fail(s,'busy');return false}
+    return true;
+  }
+  function watch(s,ms){
+    clearTimeout(s.timer);
+    s.timer=setTimeout(()=>{if(current(s))fail(s)},ms);
+  }
+  function speak(s){
+    if(!current(s))return;
+    if(!s.queue.length){stop();return}
+    try{
+      const u=new SpeechSynthesisUtterance(s.queue.shift());
+      u.voice=s.voice;
+      u.lang=s.voice.lang;
+      s.utterance=u;
+      const active=()=>session===s&&s.utterance===u&&current(s);
+      let started=false;
+      u.onstart=()=>{if(active()){started=true;paint('playing');watch(s,30000)}};
+      u.onpause=()=>{if(active())fail(s)};
+      u.onerror=()=>{if(active())fail(s)};
+      u.onend=()=>{
+        if(!active())return;
+        if(!started){fail(s);return}
+        clearTimeout(s.timer);
+        s.utterance=null;
+        speak(s);
+      };
+      watch(s,5000);
+      s.engine.speak(u);
+    }catch(_){fail(s)}
+  }
+  function findVoice(s,final=false){
+    if(!current(s)||s.voice)return;
+    try{
+      const tag=v=>v.lang.toLowerCase().replaceAll('_','-');
+      const voices=s.engine.getVoices().filter(v=>v.localService===true&&tag(v).split('-')[0]===ui());
+      s.voice=voices.find(v=>tag(v)===ui()+'-in')||voices[0];
+      if(s.voice){
+        s.unlisten?.();
+        s.unlisten=null;
+        clearTimeout(s.timer);
+        speak(s);
+      }else if(final)fail(s);
+      else if(!s.unlisten){
+        const ready=()=>findVoice(s);
+        s.unlisten=()=>s.engine.removeEventListener?.('voiceschanged',ready);
+        s.engine.addEventListener('voiceschanged',ready);
+        s.timer=setTimeout(()=>findVoice(s,true),1500);
+      }
+    }catch(_){fail(s)}
+  }
+  button.addEventListener('click',()=>{
+    if(session){stop();return}
+    if(document.hidden)return;
+    stop();
+    const snap=snapshot();
+    const s=session={...snap,queue:snap.script.match(/[^.!?।]+[.!?।]?/gu).map(x=>x.trim()).filter(Boolean)};
+    paint('loading');
+    if(otherAudio()){fail(s,'busy');return}
+    try{
+      s.engine=window.speechSynthesis;
+      if(!s.engine||typeof s.engine.cancel!=='function'||!window.SpeechSynthesisUtterance){fail(s);return}
+      if(s.engine.speaking||s.engine.pending||s.engine.paused){fail(s,'busy');return}
+      findVoice(s);
+    }catch(_){fail(s)}
+  });
+
+  // Stop before another control can open a mic, navigate or request a reply.
+  document.addEventListener('click',e=>{
+    if((session||fallbackKey)&&!button.contains(e.target)&&e.target.closest('button,a,summary,select,input,textarea,audio'))stop();
+  },true);
+  for(const type of ['input','change','play'])document.addEventListener(type,()=>{
+    if(session||fallbackKey)stop();
+  },true);
+  introLang.addEventListener('change',stop);
+  for(const type of ['blur','pagehide','beforeprint'])window.addEventListener(type,stop);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+  main.addEventListener('scroll',()=>{if(expert)changed()},{passive:true});
+  window.addEventListener('resize',changed);
+  new MutationObserver(changed).observe(document.body,{subtree:true,attributes:true,
+    attributeFilter:['data-view','data-input','data-translation-language','hidden']});
+  stopPageGuide=stop;
+  paint('idle');
 })();
