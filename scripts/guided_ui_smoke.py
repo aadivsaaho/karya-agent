@@ -877,7 +877,7 @@ with tempfile.TemporaryDirectory() as root:
                     # but never accepts a negated or vague second confirmation.
                     page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];execs=[];reads=[];speech=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
-                    approve_words=['approve and save option one','do not save option one','yes']
+                    approve_words=['approve and save option one','do not save option one','Prepare a new trip checklist']
                     def normal_approve_stt(r):
                         uploads.append(r.request.post_data_json)
                         assert len(uploads)<=len(approve_words)
@@ -895,7 +895,13 @@ with tempfile.TemporaryDirectory() as root:
                         assert len(uploads)==3 and [x['answer'] for x in speech]==['work_recover_confirm'] and not execs and not errors
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
                         expect(page.locator('#outcome')).to_be_hidden()
-                    page.close();print('PASS 390: ordinary yes and negated final approval never save, bounded repeat then stop',flush=True)
+                        expect(page.locator('#goal')).to_have_value(task)
+                        approve_words[:]=['start another task'];uploads.clear();speech.clear()
+                        page.locator('#aiVoiceToggle').click()
+                        expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=18000)
+                        assert len(uploads)==1 and not execs and not errors
+                        expect(page.locator('#goal')).to_have_value(task);expect(page.locator('#preview')).to_be_visible()
+                    page.close();print('PASS 390: negated approval and unrelated new task never save or replace prior task; explicit restart pauses safely',flush=True)
 
                     # Accelerate only the existing 180-second session wall
                     # timer, not speech timing. Late welcome cannot re-arm.
