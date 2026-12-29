@@ -751,6 +751,8 @@ with tempfile.TemporaryDirectory() as root:
                         page.evaluate("document.querySelector('#mode').value='demo';document.querySelector('#mode').dispatchEvent(new Event('change'))")
                         expect(page.locator('#goal')).to_have_value('')
                         page.locator('#aiVoiceToggle').click()
+                        hf_wait(page,'hfTracks.length>=4',35000)
+                        expect(page.locator('#voiceCompactPrompt')).to_contain_text('కార్యను అడగండి')
                         hf_wait(page,'hfTracks.length>=6',35000)
                         # Language choice + invalid generic acknowledgement have
                         # both triggered a single bounded rephrase, no mutation.
@@ -884,6 +886,26 @@ with tempfile.TemporaryDirectory() as root:
                         page.locator('#aiVoiceToggle').click()
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
                     page.close();print('PASS 390: one localized missing-topic question, separately read-back details added only after explicit confirmation; original task preserved',flush=True)
+
+                    # An old recorder's late error or stop cannot cancel a new voice session.
+                    page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[]
+                    page.add_init_script(hf_vad+";window.hfRecorders=[];const NativeRecorder=window.MediaRecorder;window.MediaRecorder=class extends NativeRecorder{constructor(...a){super(...a);hfRecorders.push(this)}};")
+                    page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.route(hf_base+'/api/voice/transcribe',lambda r:(uploads.append(r.request),r.abort()))
+                    page.route(hf_base+'/api/voice/guide',lambda r:r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'}))
+                    with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-stale-recorder'}):
+                        page.goto(hf_base);page.evaluate('window.hfVadSilent=true')
+                        page.locator('#aiVoiceToggle').click()
+                        hf_wait(page,'hfRecorders.length===1&&hfRecorders[0].state==="recording"')
+                        page.locator('#aiVoiceToggle').click()
+                        page.locator('#aiVoiceToggle').click()
+                        hf_wait(page,'hfRecorders.length===2&&hfRecorders[1].state==="recording"')
+                        page.evaluate("hfRecorders[0].dispatchEvent(new Event('error'));hfRecorders[0].dispatchEvent(new Event('stop'))")
+                        expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','true')
+                        assert page.evaluate('hfRecorders[1].state==="recording"&&hfTracks.at(-1).readyState==="live"')
+                        page.locator('#aiVoiceToggle').click()
+                        assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and not uploads and not errors
+                    page.close();print('PASS: stale recorder error/stop cannot cancel newer voice session',flush=True)
 
                     # Pending manual permission result after navigation must be disposed.
                     page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[]
