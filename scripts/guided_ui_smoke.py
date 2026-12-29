@@ -788,6 +788,26 @@ with tempfile.TemporaryDirectory() as root:
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
                     page.close();print('PASS 390: explicit one-time conversation language switch, native more-details answer, second switch safely stops; no task or action',flush=True)
 
+
+                    # An actual empty STT response is not converted to a goal
+                    # or replayed automatically; user may speak once more.
+                    page=browser.new_page(viewport={'width':390,'height':844});uploads=[];speech=[];actions=[];errors=[]
+                    page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
+                    def empty_stt(r):
+                        uploads.append(r.request.post_data_json)
+                        r.fulfill(json={'transcript':'' if len(uploads)==1 else 'English','language':'en-IN','reply_language':'en-IN','words':[]})
+                    page.route(hf_base+'/api/voice/transcribe',empty_stt)
+                    page.route(hf_base+'/api/voice/guide',lambda r:(speech.append(r.request.post_data_json),r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})))
+                    page.route(hf_base+'/api/plan',lambda r:(actions.append(r.request),r.abort()))
+                    page.route(hf_base+'/api/execute',lambda r:(actions.append(r.request),r.abort()))
+                    with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-empty'}):
+                        page.goto(hf_base);page.locator('#aiVoiceToggle').click()
+                        hf_wait(page,'hfTracks.length>=4',25000);page.evaluate('window.hfVadSilent=true')
+                        assert len(uploads)==2 and [x['answer'] for x in speech]==['work_language_offer','work_recover_language','work_welcome']
+                        expect(page.locator('#goal')).to_have_value('')
+                        page.locator('#aiVoiceToggle').click();assert not actions and not errors
+                    page.close();print('PASS 390: empty transcript prompts one new turn, no task or automatic plan',flush=True)
+
                     # Silence is not uploaded; exactly one bounded recovery,
                     # then safe stop if still no speech. No plan or save.
                     page=browser.new_page(viewport={'width':320,'height':500});speech=[];uploads=[];errors=[]
@@ -877,7 +897,7 @@ with tempfile.TemporaryDirectory() as root:
                     # but never accepts a negated or vague second confirmation.
                     page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];execs=[];reads=[];speech=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
-                    approve_words=['approve and save option one','do not save option one','Prepare a new trip checklist']
+                    approve_words=['approve and save option one','do not save option one']
                     def normal_approve_stt(r):
                         uploads.append(r.request.post_data_json)
                         assert len(uploads)<=len(approve_words)
@@ -892,9 +912,14 @@ with tempfile.TemporaryDirectory() as root:
                         page.locator('#typedConfirmed').check();page.locator('#plan').click();page.locator('#cards .option').first.click()
                         expect(page.locator('#preview')).to_be_visible();page.locator('#aiVoiceToggle').click()
                         expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=25000)
-                        assert len(uploads)==3 and [x['answer'] for x in speech]==['work_recover_confirm'] and not execs and not errors
+                        assert len(uploads)==2 and not speech and not execs and not errors
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
                         expect(page.locator('#outcome')).to_be_hidden()
+                        expect(page.locator('#goal')).to_have_value(task)
+                        approve_words[:]=['approve and save option one','Prepare a new trip checklist','yes'];uploads.clear();speech.clear()
+                        page.locator('#aiVoiceToggle').click()
+                        expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=25000)
+                        assert len(uploads)==3 and [x['answer'] for x in speech]==['work_recover_confirm'] and not execs and not errors
                         expect(page.locator('#goal')).to_have_value(task)
                         approve_words[:]=['start another task'];uploads.clear();speech.clear()
                         page.locator('#aiVoiceToggle').click()
