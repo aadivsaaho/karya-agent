@@ -589,6 +589,12 @@ with tempfile.TemporaryDirectory() as root:
                             assert not execs
                             voice_box=page.locator('#aiVoiceToggle').bounding_box();back_box=page.locator('#backToWelcome').bounding_box()
                             assert voice_box['x']+voice_box['width']<=back_box['x']
+                            page.set_viewport_size({'width':320,'height':500})
+                            rail=page.locator('#flowNav').bounding_box();main=page.locator('main').bounding_box()
+                            assert main['y']+main['height']<=rail['y']+.5
+                            for control in ('#aiVoiceToggle','#backToWelcome','#editTask'):
+                                expect(page.locator(control)).to_be_visible();box=page.locator(control).bounding_box();assert box['y']>=0 and box['y']+box['height']<=500
+                            page.set_viewport_size({'width':390,'height':844})
                             expect(page.locator('#aiVoiceToggle')).to_be_visible()
                             hf_wait(page,"hfTracks.length>=12",45000)
                             assert len(plans)==1 and not execs
@@ -630,6 +636,7 @@ with tempfile.TemporaryDirectory() as root:
                             page.goto(hf_base);page.locator('#introLang').select_option(lang)
                             expect(page.locator('#guideShell')).to_be_hidden();expect(page.locator('#aiVoiceToggle')).to_be_visible()
                             expect(page.locator('#voiceCompact')).to_be_hidden();assert not uploads and not welcomes
+                            expect(page.locator('#aiVoiceLabel')).to_have_text('KARYA Assistant');expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-label','Start KARYA Assistant')
                             # Home is scrollable inside its reserved rail; CTA can
                             # never be obscured by the one fixed-control equivalent.
                             page.locator('.hero-cta').scroll_into_view_if_needed()
@@ -642,7 +649,7 @@ with tempfile.TemporaryDirectory() as root:
                             page.locator('#backToWelcome').click();expect(page.locator('.hero-cta')).to_be_visible()
                             assert page.locator('main').evaluate('el=>el.scrollTop')==0
                             page.locator('main').evaluate('el=>el.scrollTo(0,0)')
-                            page.locator('#aiVoiceToggle').click();expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','true')
+                            page.locator('#aiVoiceToggle').click();expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','true');expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-label','Stop KARYA Assistant')
                             hf_wait(page,'hfTracks.length>=1')
                             expect(page.locator('#voiceCompact')).to_be_visible()
                             # Await the deliberately held welcome response, then
@@ -652,15 +659,18 @@ with tempfile.TemporaryDirectory() as root:
                             assert len(held)==1 and page.evaluate('hfTracks.length')==1
                             page.locator('#aiVoiceToggle').click();expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false')
                             expect(page.locator('#voiceCompact')).to_be_hidden()
+                            expect(page.locator('#aiVoiceLabel')).to_have_text('KARYA Assistant')
                             held.pop().fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})
                             page.wait_for_timeout(1500);assert page.evaluate('hfTracks.length')==1 and not uploads
                             hold.clear();page.evaluate('window.hfVadSilent=true')
                             page.locator('#aiVoiceToggle').click()
                             hf_wait(page,'hfTracks.length>=3',20000) # second permission preflight, then actual mic after ended
+                            expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-label','Stop KARYA Assistant')
                             assert page.evaluate('hfTracks.some(t=>t.readyState==="live")')
                             assert page.evaluate('hfWatch.every(x=>x[1]===true)'),page.evaluate('hfWatch')
                             page.locator('#aiVoiceToggle').click();expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false')
                             page.wait_for_timeout(1800)
+                            expect(page.locator('#aiVoiceLabel')).to_have_text('KARYA Assistant')
                             assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and not uploads and not plans and not execs and not errors
                             expect(page.locator('#guideShell')).to_be_hidden()
                         page.close();print(f'PASS {w}: single normal AI voice control, permission before welcome, playback-end auto-listen, same-button stop/late response discard',flush=True)
@@ -688,7 +698,7 @@ with tempfile.TemporaryDirectory() as root:
                         def spoken_help(r):
                             uploads.append(r.request.post_data_json)
                             code={'en':'en-IN','te':'te-IN','hi':'hi-IN'}[lang]
-                            r.fulfill(json={'transcript':{'en':'English','te':'తెలుగు','hi':'हिंदी'}[lang] if len(uploads)==1 else question,'language':code,'reply_language':code,'words':[]})
+                            r.fulfill(json={'transcript':{'en':'English, English','te':'తెలుగు తెలుగు','hi':'हिंदी हिंदी'}[lang] if len(uploads)==1 else question,'language':code,'reply_language':code,'words':[]})
                         page.route(hf_base+'/api/voice/transcribe',spoken_help)
                         page.route(hf_base+'/api/voice/guide',lambda r:(speech.append(r.request.post_data_json),r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})))
                         page.route(hf_base+'/api/guide/speak',lambda r:(actions.append(r.request.url),r.abort()))
@@ -701,6 +711,7 @@ with tempfile.TemporaryDirectory() as root:
                             hf_wait(page,'hfTracks.length>=4',20000)
                             page.evaluate('window.hfVadSilent=true')
                             assert len(uploads)==2 and [x['answer'] for x in speech]==['work_language_offer','work_welcome','examples'] and not actions
+                            assert uploads[0]['language']=='unknown' and uploads[1]['language']=={'en':'en-IN','te':'te-IN','hi':'hi-IN'}[lang]
                             expect(page.locator('#voiceCompactAnswer')).to_be_visible()
                             page.locator('#aiVoiceToggle').click();expect(page.locator('#voiceCompact')).to_be_hidden()
                             page.wait_for_timeout(1000)
@@ -715,7 +726,7 @@ with tempfile.TemporaryDirectory() as root:
                     page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];speech=[];readbacks=[];plans=[];execs=[];reads=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                     task_te='నాకు Friday presentation ఉంది, 3 మంది students, 5 slides, budget 600 rupees. Outline, team roles and checklist కావాలి.'
-                    turns=['French','తెలుగులో మాట్లాడండి',task_te,'అవును','అవును, ఇదే నా పని','రిజల్ట్ ఇవ్వండి','వివరాలు చూశాను, ఫలితం తయారు చేయండి']
+                    turns=['Telugu Hindi','తెలుగు తెలుగు',task_te,'అవును','అవును, ఇదే నా పని','రిజల్ట్ ఇవ్వండి','వివరాలు చూశాను, ఫలితం తయారు చేయండి']
                     def recovery_stt(r):
                         data=r.request.post_data_json;uploads.append(data)
                         assert len(uploads)<=len(turns),'Unexpected recovery recording'
@@ -763,14 +774,14 @@ with tempfile.TemporaryDirectory() as root:
                         page.locator('#aiVoiceToggle').click()
                         expect(page.locator('#voiceCompact')).to_be_hidden()
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")') and not errors
-                    page.close();print('PASS 390: wrong spoken language retries; Telugu code-mix task and generic yes recovery, natural explicit task adoption + reviewed local plan, selected spoken language preserved without changing UI',flush=True)
+                    page.close();print('PASS 390: ambiguous mixed-language reply rejected then repeated Telugu accepted; Telugu code-mix task and generic yes recovery, natural explicit task adoption + reviewed local plan, selected spoken language preserved without changing UI',flush=True)
 
 
                     # Language switch is explicit, session-local and cannot
                     # alter the current task. Read-only help stays in scope.
                     page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];speech=[];actions=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
-                    words_switch=['English','switch to Telugu','మరిన్ని వివరాలు చెప్పండి','switch to Hindi']
+                    words_switch=['English','switch to Telugu','తెలుగు తెలుగు','మరిన్ని వివరాలు చెప్పండి','switch to Hindi']
                     def switched_stt(r):
                         uploads.append(r.request.post_data_json);assert len(uploads)<=len(words_switch)
                         r.fulfill(json={'transcript':words_switch[len(uploads)-1],'language':'en-IN','reply_language':'en-IN','words':[]})
@@ -781,13 +792,34 @@ with tempfile.TemporaryDirectory() as root:
                     with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-switch'}):
                         page.goto(hf_base);page.locator('#aiVoiceToggle').click()
                         expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=30000)
-                        assert len(uploads)==4 and not actions and not errors
-                        assert [(x['answer'],x['language']) for x in speech]==[('work_language_offer','en-IN'),('work_welcome','en-IN'),('work_welcome','te-IN'),('more_details','te-IN')]
+                        assert len(uploads)==5 and not actions and not errors
+                        assert [x['language'] for x in uploads]==['unknown','en-IN','unknown','te-IN','te-IN']
+                        assert [(x['answer'],x['language']) for x in speech]==[('work_language_offer','en-IN'),('work_welcome','en-IN'),('work_confirm_language_switch','en-IN'),('work_welcome','te-IN'),('more_details','te-IN')]
                         expect(page.locator('#goal')).to_have_value('')
                         assert page.locator('#introLang').input_value()=='en'
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
-                    page.close();print('PASS 390: explicit one-time conversation language switch, native more-details answer, second switch safely stops; no task or action',flush=True)
+                    page.close();print('PASS 390: explicit one-time conversation language switch requested and separately confirmed before native more-details answer, second switch safely stops; no task or action',flush=True)
 
+
+                    # Explicit decline must not change conversation language or task.
+                    page=browser.new_page(viewport={'width':390,'height':844});uploads=[];speech=[];actions=[];errors=[]
+                    page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
+                    decline=['English, English','switch to Hindi','keep current language','Can you give me some examples?']
+                    def decline_stt(r):
+                        uploads.append(r.request.post_data_json);assert len(uploads)<=len(decline)
+                        r.fulfill(json={'transcript':decline[len(uploads)-1],'language':'en-IN','reply_language':'en-IN','words':[]})
+                    page.route(hf_base+'/api/voice/transcribe',decline_stt)
+                    page.route(hf_base+'/api/voice/guide',lambda r:(speech.append(r.request.post_data_json),r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})))
+                    for endpoint in ('plan','execute','guide/speak'):
+                        page.route(hf_base+'/api/'+endpoint,lambda r:(actions.append(r.request),r.abort()))
+                    with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-switch-decline'}):
+                        page.goto(hf_base);page.locator('#aiVoiceToggle').click()
+                        hf_wait(page,'hfTracks.length>=6',35000);page.evaluate('window.hfVadSilent=true')
+                        assert len(uploads)==4 and not actions and not errors
+                        assert [(x['answer'],x['language']) for x in speech]==[('work_language_offer','en-IN'),('work_welcome','en-IN'),('work_confirm_language_switch','en-IN'),('work_welcome','en-IN'),('examples','en-IN')]
+                        expect(page.locator('#goal')).to_have_value('')
+                        page.locator('#aiVoiceToggle').click()
+                    page.close();print('PASS 390: declined language switch preserves original language and empty task',flush=True)
 
                     # An actual empty STT response is not converted to a goal
                     # or replayed automatically; user may speak once more.
@@ -801,7 +833,7 @@ with tempfile.TemporaryDirectory() as root:
                     def mock_blank_provider(req,opener,cap,service):
                         assert service=='Saaras'
                         provider.append(req.full_url)
-                        return {'transcript':'   ' if len(provider)==1 else 'English','language_code':'en-IN'}
+                        return {'transcript':'   ' if len(provider)==1 else 'English, English','language_code':'en-IN'}
                     page.route(hf_base+'/api/voice/transcribe',empty_stt)
                     page.route(hf_base+'/api/voice/guide',lambda r:(speech.append(r.request.post_data_json),r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})))
                     page.route(hf_base+'/api/plan',lambda r:(actions.append(r.request),r.abort()))
@@ -865,7 +897,12 @@ with tempfile.TemporaryDirectory() as root:
                         expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=25000)
                         assert [x['answer'] for x in speech]==['work_language_offer','work_recover_language'] and not uploads and not errors
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
-                    page.close();print('PASS 320: silence sends no audio, one bounded recovery then stop',flush=True)
+                        expect(page.locator('#voiceCompactStatus')).to_contain_text('No clear microphone speech was detected')
+                        page.locator('#introLang').select_option('te');page.locator('#aiVoiceToggle').click()
+                        hf_wait(page,'hfTracks.length>=5',20000)
+                        assert speech[-1]['answer']=='work_welcome' and speech[-1]['language']=='te-IN' and not uploads
+                        page.locator('#aiVoiceToggle').click();assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
+                    page.close();print('PASS 320: silence sends no audio, one bounded recovery then stop; existing language menu provides explicit fallback without new control',flush=True)
 
                     # First-time user can ask a known product question in the
                     # same work journey without creating a task; exact second

@@ -349,7 +349,7 @@ body:not([data-view="0"]):not(.expert) .guide-shell:not([data-guide-on=true]){di
    The active notice occupies a reserved navigation row, never a second control. */
 body:not(.expert) #guideShell{display:none!important}
 #flowNav{flex-wrap:wrap;align-items:center}
-#flowNav #aiVoiceToggle{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;min-width:84px;margin-inline-end:auto;padding:8px 12px;border-radius:999px;border:1px solid #c9a96b;background:#211d16;color:#f0d89d;box-shadow:0 4px 16px #0009;font-size:12px;font-weight:700;white-space:nowrap}
+#flowNav #aiVoiceToggle{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;min-width:84px;margin-inline-end:auto;margin-block-end:10px;align-self:flex-start;padding:8px 12px;border-radius:999px;border:1px solid #c9a96b;background:#211d16;color:#f0d89d;box-shadow:0 4px 16px #0009;font-size:12px;font-weight:700;white-space:nowrap}
 #flowNav #aiVoiceToggle[aria-pressed=true]{background:#d8bd78;color:#18160f;border-color:#e2ce9b}
 #aiVoiceToggle .ai-voice-dot{display:none;width:7px;height:7px;border-radius:50%;background:#8b2c27;flex:none}
 #aiVoiceToggle[aria-pressed=true] .ai-voice-dot{display:inline-block}

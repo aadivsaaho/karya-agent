@@ -1109,7 +1109,7 @@ class VoiceTests(unittest.TestCase):
     def test_fixed_native_speech_prompts_and_exact_readback_payload(self):
         import voice,re
         from io import BytesIO
-        ids=("work_language_offer","work_welcome","more_details","work_recover_language","work_recover_intake","work_recover_confirm","work_recover_action")
+        ids=("work_language_offer","work_confirm_language_switch","work_welcome","more_details","work_recover_language","work_recover_intake","work_recover_confirm","work_recover_action")
         for answer in ids:
             self.assertIn(answer,voice.GUIDE_ANSWERS)
             for lang in ("en-IN","te-IN","hi-IN"):
