@@ -260,8 +260,9 @@ def check(browser, assets):
     assert ev('mock.clip') == CONTENT
     page.locator('#printResult').click()
     assert ev('mock.printed')
-    page.locator('[data-result-language="hi-IN"]').check()
+    page.locator('[data-result-language="hi-IN"]').click()
     expect(page.locator('.result-language-review')).to_be_visible()
+    expect(page.locator('[data-result-language="hi-IN"]')).to_be_checked()
     expect(page.locator('#savePdf')).to_be_disabled()
     read('Compare with original saved draft')
     expect(page.locator('.result-language-review input')).not_to_be_checked()
