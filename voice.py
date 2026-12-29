@@ -99,7 +99,11 @@ def transcribe(payload,key,open_fn=urlopen):
     request=Request(STT,data=b"".join(parts),headers={"api-subscription-key":key,"Content-Type":f"multipart/form-data; boundary={boundary}"},method="POST")
     d=_request(request,open_fn,64_000,"Saaras")
     try:
-        transcript=string(d.get("transcript"),2000)
+        raw_transcript=d.get("transcript")
+        # Only a successful provider response containing a blank string may
+        # be retried by listening to a fresh utterance. Malformed data and
+        # provider HTTP/rate/transport errors still fail closed.
+        transcript="" if payload.get("guide_allow_empty") is True and isinstance(raw_transcript,str) and not raw_transcript.strip() else string(raw_transcript,2000)
         detected=d.get("language_code")
         if not isinstance(detected,str) or len(detected)>16:detected=None
         # Urdu-dominant Dakhani input can be transcribed via auto detection; use
@@ -109,7 +113,7 @@ def transcribe(payload,key,open_fn=urlopen):
         if isinstance(probability,bool) or not isinstance(probability,(int,float)) or not 0<=probability<=1:
             probability=None
         return {"transcript":transcript,"language":detected if isinstance(detected,str) else None,"reply_language":reply,
-                "language_probability":probability,"words":word_times(d)}
+                "language_probability":probability,"words":word_times(d),**({"no_speech":True} if not transcript else {})}
     except (AttributeError,ValueError,TypeError):raise SarvamError("Speech transcript empty or invalid; try typing instead.") from None
 
 def summary(run,lang):
@@ -137,10 +141,12 @@ WORK_READBACK_PROMPTS={
  "te-IN":"మీ పని ఇదే అయితే, ఇదే నా పని అని చెప్పండి. ప్రశ్న అడగాలంటే, ఈ ప్రశ్న అడగండి అని చెప్పండి.",
  "hi-IN":"काम है तो बोलें: इन शब्दों को मेरा काम बनाएं। गाइड सवाल है तो बोलें: यह सवाल पूछें।",
 }
-def work_task_readback(transcript,lang):
+WORK_DETAIL_READBACK_PROMPTS={"en-IN":"To add this detail to your task, say: add this detail.","te-IN":"ఈ వివరాన్ని మీ పనికి చేర్చాలంటే, ఈ వివరాన్ని చేర్చండి అని చెప్పండి.","hi-IN":"इसे अपने काम में जोड़ने के लिए बोलें: यह जानकारी जोड़ें।"}
+def work_task_readback(transcript,lang,kind="task"):
     """Exact actual transcript followed only by fixed local instructions."""
     if not isinstance(transcript,str) or not transcript.strip() or lang not in SPOKEN_LANGUAGES:return None
-    message=transcript+" "+WORK_READBACK_PROMPTS[lang]
+    if kind not in ("task","detail"):return None
+    message=transcript+" "+(WORK_DETAIL_READBACK_PROMPTS if kind=="detail" else WORK_READBACK_PROMPTS)[lang]
     return message if len(message)<=MAX_SPEECH else None
 
 WORK_EXPORT_PROMPTS={
@@ -203,6 +209,15 @@ def selected_review_summary(run,choice,head,lang):
     return required,True
 
 GUIDE_ANSWERS={
+    "work_detail_topic":{"en-IN":"What is the topic of your presentation or project? If you don't know, say skip detail.","te-IN":"మీ ప్రెజెంటేషన్ లేదా ప్రాజెక్ట్ ఏ విషయం గురించి? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"आपकी प्रस्तुति या प्रोजेक्ट का विषय क्या है? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},
+    "work_detail_date":{"en-IN":"When is it due? If you don't know, say skip detail.","te-IN":"మీ పని ఎప్పటిలోపు పూర్తి కావాలి? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"यह काम कब तक पूरा होना चाहिए? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},
+    "work_detail_format":{"en-IN":"What should the final result include? If you don't know, say skip detail.","te-IN":"చివరికి మీకు ఏ రూపంలో ఫలితం కావాలి? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"अंतिम नतीजे में क्या चाहिए? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},
+    "work_detail_group":{"en-IN":"Which course, year or group is it for? If you don't know, say skip detail.","te-IN":"ఇది ఏ కోర్సు, సంవత్సరం లేదా బృందం కోసం? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"यह किस कोर्स, वर्ष या समूह के लिए है? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},
+    "work_detail_place":{"en-IN":"Which place, and where are you starting from? If you don't know, say skip detail.","te-IN":"ఏ ప్రదేశానికి వెళ్తున్నారు? ఎక్కడి నుంచి బయలుదేరుతారు? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"किस जगह जाना है, और कहाँ से निकलेंगे? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},
+    "work_detail_budget":{"en-IN":"What budget or limit should I keep in mind? If you don't know, say skip detail.","te-IN":"మీ బడ్జెట్ లేదా పరిమితి ఎంత? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"आपका बजट या सीमा क्या है? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},
+    "work_detail_purpose":{"en-IN":"What is the purpose or main requirement? If you don't know, say skip detail.","te-IN":"ఇది ఎందుకు కావాలి? ముఖ్యమైన అవసరం ఏంటి? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"इसका उद्देश्य या मुख्य ज़रूरत क्या है? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},
+    "work_detail_recipient":{"en-IN":"Who should receive the draft? If you don't know, say skip detail.","te-IN":"ఈ డ్రాఫ్ట్ ఎవరికి పంపాలి? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"यह मसौदा किसके लिए है? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},
+    "work_detail_output":{"en-IN":"What result would help you: a draft, plan or checklist? If you don't know, say skip detail.","te-IN":"మీకు ఏది ఉపయోగపడుతుంది? డ్రాఫ్ట్, ప్లాన్ లేదా చెక్‌లిస్ట్? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"कौन-सा नतीजा मदद करेगा: मसौदा, योजना या चेकलिस्ट? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},
     "work_language_offer":{"en-IN":"Hi, welcome to KARYA. I can speak Telugu, Hindi or English. Which language would you like?","te-IN":"నమస్తే! కార్యకు స్వాగతం. నేను తెలుగు, హిందీ, ఇంగ్లీషులో మాట్లాడగలను. మీకు ఏ భాష కావాలి?","hi-IN":"नमस्ते! कार्य में स्वागत है। मैं तेलुगु, हिंदी या अंग्रेज़ी में बात कर सकता हूँ। आप कौन-सी भाषा चाहेंगे?"},
     "work_recover_language":{"en-IN":"Please say Telugu, Hindi or English to choose. No task was changed.","te-IN":"తెలుగు, హిందీ లేదా ఇంగ్లీషు అని చెప్పండి. మీ పనిలో ఏ మార్పూ చేయలేదు.","hi-IN":"तेलुगु, हिंदी या अंग्रेज़ी बोलकर चुनें। आपके काम में कोई बदलाव नहीं हुआ।"},
     "work_recover_intake":{"en-IN":"I didn't recognize your reply. Nothing was changed. Please tell me your task again.","te-IN":"మీ మాట నాకు సరిగ్గా అర్థం కాలేదు. ఏదీ మార్చలేదు. దయచేసి మీ పని మళ్లీ చెప్పండి.","hi-IN":"आपकी बात ठीक से समझ नहीं आई। कुछ बदला नहीं गया। कृपया अपना काम फिर बताएं।"},

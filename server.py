@@ -312,13 +312,16 @@ class Handler(BaseHTTPRequestHandler):
                     readback_lang=b.get("guide_reply_language")
                     if "guide_reply_language" in b and (b.get("guide_readback") is not True or not isinstance(readback_lang,str) or readback_lang not in voice.SPOKEN_LANGUAGES):
                         raise ValueError("Choose a supported guide readback language")
+                    readback_kind=b.get("guide_readback_kind","task")
+                    if "guide_readback_kind" in b and (b.get("guide_readback") is not True or readback_kind not in ("task","detail")):
+                        raise ValueError("Choose a supported readback kind")
                     voice.decode_recording(b)
                     self.server.store.reserve_call(cap,voice_cap)
                     result=voice.transcribe(b,key)
                     if b.get("guide_readback") is True:
                         transcript=result.get("transcript")
                         lang=readback_lang or result.get("reply_language")
-                        message=voice.work_task_readback(transcript,lang)
+                        message=voice.work_task_readback(transcript,lang,readback_kind)
                         if message:
                             result={**result,"guide_readback_message":message,"guide_readback_language":lang,"guide_readback_token":guide_ai.issue_token(message,lang,getattr(self.server.store,"session","private"))}
                     return self.json(200,result)

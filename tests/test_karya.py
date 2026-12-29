@@ -846,6 +846,34 @@ class HTTPTests(unittest.TestCase):
             self.assertEqual(tts.call_count,1)
             with self.s.store.connect() as c:self.assertEqual(c.execute("SELECT count(*) FROM runs").fetchone()[0],0)
 
+    def test_valid_blank_provider_is_only_recoverable_for_opted_in_guide(self):
+        import guide_ai,voice
+        wav=b"RIFF"+bytes(4)+b"WAVE"+bytes(36)
+        body={"audio":base64.b64encode(wav).decode(),"mime":"audio/wav","language":"unknown","consent":True}
+        with patch.dict("os.environ",{"SARVAM_API_KEY":"fake","KARYA_MAX_VOICE_CALLS_PER_DAY":"12","KARYA_MAX_CALLS_PER_DAY":"30"}),patch("voice._request") as provider:
+            provider.return_value={"transcript":"  ","language_code":"te-IN"}
+            with self.assertRaises(HTTPError) as ordinary:self.post("/api/voice/transcribe",body)
+            self.assertEqual(ordinary.exception.code,502)
+            recover=self.post("/api/voice/transcribe",{**body,"guide_allow_empty":True,"guide_readback":True})
+            self.assertEqual(recover["transcript"],"");self.assertIs(recover["no_speech"],True)
+            self.assertNotIn("guide_readback_token",recover)
+            provider.return_value={"transcript":None,"language_code":"te-IN"}
+            with self.assertRaises(HTTPError) as invalid:self.post("/api/voice/transcribe",{**body,"guide_allow_empty":True})
+            self.assertEqual(invalid.exception.code,502)
+            provider.return_value={"transcript":"₹600 Friday","language_code":"en-IN"}
+            for lang in ("te-IN","hi-IN","en-IN"):
+                detail=self.post("/api/voice/transcribe",{**body,"guide_readback":True,"guide_readback_kind":"detail","guide_reply_language":lang})
+                self.assertEqual(detail["transcript"],"₹600 Friday")
+                self.assertEqual(detail["guide_readback_message"],"₹600 Friday "+voice.WORK_DETAIL_READBACK_PROMPTS[lang])
+                self.assertEqual(guide_ai.verify_token(detail["guide_readback_token"],lang,"private"),detail["guide_readback_message"])
+                self.assertNotEqual(detail["guide_readback_message"],voice.work_task_readback("₹600 Friday",lang))
+            n=provider.call_count
+            for extra in ({"guide_readback_kind":"detail"},{"guide_readback":True,"guide_readback_kind":"arbitrary"},{"guide_readback":True,"guide_readback_kind":["detail"]}):
+                with self.assertRaises(HTTPError) as bad:self.post("/api/voice/transcribe",{**body,**extra})
+                self.assertEqual(bad.exception.code,400)
+            self.assertEqual(provider.call_count,n)
+            with self.s.store.connect() as c:self.assertEqual(c.execute("SELECT count(*) FROM runs").fetchone()[0],0)
+
     def test_voice_work_readback_scope_and_selected_review(self):
         import guide_ai,voice
         from unittest.mock import patch
