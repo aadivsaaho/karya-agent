@@ -372,7 +372,9 @@ with tempfile.TemporaryDirectory() as root:
             page=browser.new_page(viewport={'width':320,'height':500});no_key_calls=[]
             page.route(base+'/api/status',lambda r:r.fulfill(json={'live_available':False,'voice_available':False,'translation_available':False,'transliteration_available':False,'max_options':4}))
             page.route(base+'/api/guide/**',lambda r:(no_key_calls.append(r.request.url),r.abort()))
-            page.goto(base);expect(page.locator('#guideShell')).to_be_hidden();page.locator('#aiVoiceToggle').click();expect(page.locator('#voiceCompact')).to_be_visible();assert not no_key_calls
+            page.route(base+'/api/voice/**',lambda r:(no_key_calls.append(r.request.url),r.abort()))
+            page.add_init_script("Object.defineProperty(window,'speechSynthesis',{value:undefined,configurable:true});window.pageGuideMicRequests=0;Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:()=>{window.pageGuideMicRequests++;return Promise.reject(new Error('unexpected microphone'))},configurable:true});")
+            page.goto(base);expect(page.locator('#guideShell')).to_be_hidden();expect(page.locator('#aiVoiceToggle')).to_have_count(0);page.locator('#pageGuide').click();expect(page.locator('#voiceCompact')).to_be_visible();expect(page.locator('#pageGuideText')).to_contain_text('Welcome to Karya');assert not no_key_calls and page.evaluate('window.pageGuideMicRequests')==0
             reveal_legacy_guide_for_regression(page);page.locator('#guideToggle').click();expect(page.locator('#guideAnswer')).to_be_visible()
             expect(page.locator('#guideMic')).to_be_disabled();expect(page.locator('#guideListen')).to_be_disabled()
             page.locator('#guideWords').fill('What can KARYA do?');page.locator('#guideConfirm').click()
