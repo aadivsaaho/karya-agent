@@ -209,6 +209,7 @@ def selected_review_summary(run,choice,head,lang):
     return required,True
 
 GUIDE_ANSWERS={
+ "voice_limit":{"en-IN":"Keep each voice turn under 12 seconds. A pause ends the turn. Type longer tasks to keep all the details.","te-IN":"ఒక్కసారి 12 సెకన్ల లోపు మాట్లాడండి. కాసేపు ఆగితే రికార్డింగ్ ఆగుతుంది. పెద్ద పని అయితే వివరాలు టైప్ చేయండి.","hi-IN":"हर बार 12 सेकंड से कम बोलें। थोड़ा रुकने पर रिकॉर्डिंग बंद होती है। लंबे काम के लिए विवरण टाइप करें।"},
     "work_detail_topic":{"en-IN":"What is the topic of your presentation or project? If you don't know, say skip detail.","te-IN":"మీ ప్రెజెంటేషన్ లేదా ప్రాజెక్ట్ ఏ విషయం గురించి? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"आपकी प्रस्तुति या प्रोजेक्ट का विषय क्या है? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},
     "work_detail_date":{"en-IN":"When is it due? If you don't know, say skip detail.","te-IN":"మీ పని ఎప్పటిలోపు పూర్తి కావాలి? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"यह काम कब तक पूरा होना चाहिए? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},
     "work_detail_format":{"en-IN":"What should the final result include? If you don't know, say skip detail.","te-IN":"చివరికి మీకు ఏ రూపంలో ఫలితం కావాలి? తెలియకపోతే, ఈ వివరాన్ని వదిలేయండి అని చెప్పండి।","hi-IN":"अंतिम नतीजे में क्या चाहिए? पता नहीं तो बोलें: यह जानकारी छोड़ें।"},

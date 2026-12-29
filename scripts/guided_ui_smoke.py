@@ -692,7 +692,7 @@ with tempfile.TemporaryDirectory() as root:
 
                     # Same normal floating session naturally answers a clear
                     # product example question without an extra tap or command.
-                    for w,h,lang,question in [(320,500,'en','Can you give me some examples?'),(390,844,'te','ఉదాహరణలు చెప్పండి'),(1366,900,'hi','उदाहरण बताएं')]:
+                    for w,h,lang,question,answer in [(320,500,'en','Can you give me some examples?','examples'),(390,844,'te','ఉదాహరణలు చెప్పండి','examples'),(1366,900,'hi','उदाहरण बताएं','examples'),(390,844,'te','నాకు సరే దీని గురించి ఇంకా అర్థం కాలేదు. ఒకసారి full details-గా చెప్తావా కార్య గురించి?','more_details'),(320,500,'hi','Karya kaise kaam karta hai?','welcome'),(1366,900,'en','When can I use KARYA?','welcome')]:
                         page=browser.new_page(viewport={'width':w,'height':h});errors=[];uploads=[];speech=[];actions=[]
                         page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                         def spoken_help(r):
@@ -710,7 +710,7 @@ with tempfile.TemporaryDirectory() as root:
                             page.locator('#aiVoiceToggle').click()
                             hf_wait(page,'hfTracks.length>=4',20000)
                             page.evaluate('window.hfVadSilent=true')
-                            assert len(uploads)==2 and [x['answer'] for x in speech]==['work_language_offer','work_welcome','examples'] and not actions
+                            assert len(uploads)==2 and [x['answer'] for x in speech]==['work_language_offer','work_welcome',answer] and not actions
                             assert uploads[0]['language']=='unknown' and uploads[1]['language']=={'en':'en-IN','te':'te-IN','hi':'hi-IN'}[lang]
                             expect(page.locator('#voiceCompactAnswer')).to_be_visible()
                             page.locator('#aiVoiceToggle').click();expect(page.locator('#voiceCompact')).to_be_hidden()
@@ -1036,7 +1036,7 @@ with tempfile.TemporaryDirectory() as root:
                     # assistant, without a model call, language switch, or implicit task adoption.
                     from voice import guide_text
                     for language,say_language,confirm_question,faq_text,task_text,confirm_task in [
-                        ('en-IN','English','ask this question','Give me some examples','Prepare a college presentation checklist for four students next Friday','use these words as my task'),
+                        ('en-IN','English','ask this question','Give me some examples','Can you draft a slide on how KARYA works for my class of 20 students on Friday?','use these words as my task'),
                         ('te-IN','తెలుగు','ఈ ప్రశ్న అడగండి','ఉదాహరణలు చెప్పండి','శుక్రవారం నాలుగు విద్యార్థులకు presentation checklist తయారు చేయండి','ఇదే నా పని'),
                         ('hi-IN','हिंदी','यह सवाल पूछें','Give me some examples','शुक्रवार को चार छात्रों के लिए presentation checklist बनाएं','इन शब्दों को मेरा काम बनाएं')]:
                         page=browser.new_page(viewport={'width':390,'height':844});uploads=[];speech=[];asks=[];plans=[];execs=[];errors=[];tokens={}
@@ -1074,6 +1074,38 @@ with tempfile.TemporaryDirectory() as root:
                             page.locator('#aiVoiceToggle').click()
                             assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
                         page.close();print('PASS: normal floating scope recovery and localized display '+language,flush=True)
+
+                    # A caller may explicitly correct task-versus-question.
+                    # Never adopt the discarded readback or invoke the planner/provider.
+                    page=browser.new_page(viewport={'width':390,'height':844});uploads=[];speech=[];actions=[];errors=[];tokens={}
+                    page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
+                    final_task='శుక్రవారం నాలుగు విద్యార్థులకు presentation checklist తయారు చేయండి'
+                    seq=['తెలుగు','నా కాలేజ్ ప్రాజెక్ట్ కోసం ప్లాన్ తయారు చేయండి','ఈ ప్రశ్న అడగండి','అసలు నీ పని ఏంది?',final_task,'ఇదే నా పని']
+                    def correction_stt(r):
+                        body=r.request.post_data_json;uploads.append(body)
+                        assert len(uploads)<=len(seq),'Unexpected extra capture'
+                        value=seq[len(uploads)-1];d={'transcript':value,'language':'te-IN','reply_language':'te-IN','words':[]}
+                        if body.get('guide_readback'):
+                            token='correction-token-'+str(len(uploads));tokens[token]=work_task_readback(value,'te-IN')
+                            d.update(guide_readback_token=token,guide_readback_message=tokens[token],guide_readback_language='te-IN')
+                        r.fulfill(json=d)
+                    page.route(hf_base+'/api/voice/transcribe',correction_stt)
+                    page.route(hf_base+'/api/voice/guide',lambda r:(speech.append(r.request.post_data_json),r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})))
+                    page.route(hf_base+'/api/guide/speak',lambda r:r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg','text':tokens[r.request.post_data_json['token']]}))
+                    for path in ('guide/ask','plan','execute'):
+                        page.route(hf_base+'/api/'+path,lambda r:(actions.append(r.request.url),r.abort()))
+                    with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-correction'}):
+                        page.goto(hf_base);page.locator('#aiVoiceToggle').click()
+                        expect(page.locator('#voiceCompactAnswer')).to_have_text(guide_text('work_scope_retry','te-IN'),timeout=30000)
+                        expect(page.locator('#goal')).to_have_value('')
+                        expect(page.locator('#voiceCompactAnswer')).to_have_text(guide_text('welcome','te-IN'),timeout=25000)
+                        expect(page.locator('#goal')).to_have_value('')
+                        expect(page.locator('#goal')).to_have_value(final_task.replace('presentation','ప్రెజెంటేషన్').replace('checklist','చెక్‌లిస్ట్'),timeout=30000)
+                        page.evaluate('window.hfVadSilent=true')
+                        assert len(uploads)==6 and not actions and not errors,errors
+                        page.locator('#aiVoiceToggle').click()
+                        assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
+                    page.close();print('PASS: opposite spoken confirmation clears proposed task; natural FAQ returns to actual reviewed task',flush=True)
 
                     # Recovery is strictly one locally rejected question; a model refusal
                     # or a Stop during its fixed recovery reply cannot re-arm the microphone.
