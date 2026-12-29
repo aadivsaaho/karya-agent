@@ -816,7 +816,7 @@ with tempfile.TemporaryDirectory() as root:
                         page.goto(hf_base);page.locator('#aiVoiceToggle').click()
                         hf_wait(page,'hfTracks.length>=6',35000);page.evaluate('window.hfVadSilent=true')
                         assert len(uploads)==4 and not actions and not errors
-                        assert [(x['answer'],x['language']) for x in speech]==[('work_language_offer','en-IN'),('work_welcome','en-IN'),('work_confirm_language_switch','en-IN'),('work_welcome','en-IN'),('examples','en-IN')]
+                        assert [(x['answer'],x['language']) for x in speech]==[('work_language_offer','en-IN'),('work_welcome','en-IN'),('work_confirm_language_switch','en-IN'),('examples','en-IN')],speech # same-language welcome is replayed from the session cache
                         expect(page.locator('#goal')).to_have_value('')
                         page.locator('#aiVoiceToggle').click()
                     page.close();print('PASS 390: declined language switch preserves original language and empty task',flush=True)
