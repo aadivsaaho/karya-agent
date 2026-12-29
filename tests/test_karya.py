@@ -1090,6 +1090,9 @@ class VoiceTests(unittest.TestCase):
                 if lang=="te-IN":self.assertRegex(content,r"[\u0c00-\u0c7f]")
                 if lang=="hi-IN":self.assertRegex(content,r"[\u0900-\u097f]")
         for phrase in ("తెలుగు","హిందీ","ఇంగ్లీషు"):self.assertIn(phrase,voice.guide_text("work_language_offer","te-IN"))
+        self.assertNotIn("use these words as my task",voice.guide_text("work_recover_intake","en-IN"))
+        self.assertNotIn("ఇదే నా పని",voice.guide_text("work_recover_intake","te-IN"))
+        self.assertNotIn("इन शब्दों को मेरा काम बनाएं",voice.guide_text("work_recover_intake","hi-IN"))
         for phrase in ("ఫలితం తయారు చేయండి","వివరాలు చూశాను ఫలితం తయారు చేయండి"):
             self.assertIn(phrase,voice.guide_text("work_confirm","te-IN"))
         for phrase in ("ఇదే నా పని","ఈ ప్రశ్న అడగండి"):self.assertIn(phrase,voice.WORK_READBACK_PROMPTS["te-IN"])
