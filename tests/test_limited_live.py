@@ -17,6 +17,25 @@ class LiveTests(unittest.TestCase):
         self.t=tempfile.TemporaryDirectory();self.root=Path(self.t.name);self.key=self.root/'key';self.key.write_text('dummy-not-a-real-key');self.key.chmod(0o600)
         self.app=make_wsgi(ORIGIN,self.root/'quota.sqlite',self.key,self.root/'sessions',clock=lambda:END-1)
         self.cookie=self.req('/')[1]['Set-Cookie'].split(';')[0]
+    def test_invalid_guide_reply_is_never_signed_or_retried(self):
+        from sarvam import SarvamError
+        question={"question":"What can KARYA do?","language":"en-IN","context":"","previous":"","consent":True}
+        with patch("guide_ai.ask",side_effect=SarvamError("Guide returned an unsupported or unverified answer.","guide_contract")) as ask,patch("guide_ai.issue_token") as sign:
+            status,_,raw=self.req("/api/guide/ask",question,self.cookie)
+            self.assertEqual(status,502,raw)
+            self.assertNotIn("token",json.loads(raw))
+            ask.assert_called_once()
+            sign.assert_not_called()
+    def test_provider_scope_refusal_is_not_signed_or_retried(self):
+        from guide_ai import UNSUPPORTED
+        question={"question":"What languages does KARYA support?","language":"en-IN","context":"","previous":"","consent":True}
+        with patch("guide_ai.ask",return_value={"kind":"unsupported","message":UNSUPPORTED["en-IN"],"field":"none"}) as ask,patch("guide_ai.issue_token") as sign:
+            status,_,raw=self.req("/api/guide/ask",question,self.cookie)
+            self.assertEqual(status,200,raw)
+            self.assertTrue(json.loads(raw)["model_used"])
+            self.assertIsNone(json.loads(raw)["token"])
+            ask.assert_called_once()
+            sign.assert_not_called()
     def tearDown(self):self.t.cleanup()
     def req(self,path,b=None,cookie=None,origin=ORIGIN):
         e={};setup_testing_defaults(e);e.update(PATH_INFO=path,REQUEST_METHOD='POST' if b is not None else 'GET',HTTP_HOST=HOST,QUERY_STRING='');e['wsgi.url_scheme']='https'
