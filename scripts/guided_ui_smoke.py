@@ -535,7 +535,7 @@ with tempfile.TemporaryDirectory() as root:
                     # entry points with synthetic speech/audio interception only.
                     # No real model or transcription call, no natural voice claim.
                     task="Prepare a presentation outline and checklist for a fictional three-student renewable energy class on Friday."
-                    sequence=["English","Give me some examples","What will I get?",task,"use these words as my task","confirm task and create my result","confirm reviewed details and create results","choose first draft","confirm option one","approve and save option one","confirm save option one","save as pdf","confirm pdf download"]
+                    sequence=["English","switch to Telugu","keep current language","Give me some examples","What will I get?",task,"use these words as my task","confirm task and create my result","confirm reviewed details and create results","choose first draft","confirm option one","approve and save option one","confirm save option one","save as pdf","confirm pdf download"]
                     page=browser.new_page(viewport={'width':390,'height':844},accept_downloads=True);errors=[];uploads=[];plans=[];execs=[];reads=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
                     def work_stt(r):
@@ -581,10 +581,10 @@ with tempfile.TemporaryDirectory() as root:
                         with page.expect_download(timeout=90000) as download:
                             page.locator('#aiVoiceToggle').click()
                             expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','true')
-                            hf_wait(page,"hfTracks.length>=6",45000)
+                            hf_wait(page,"hfTracks.length>=8",45000)
                             expect(page.locator('#voiceCompactWords')).to_have_text(task)
                             expect(page.locator('#guideShell')).to_be_hidden()
-                            hf_wait(page,"hfTracks.length>=8",45000)
+                            hf_wait(page,"hfTracks.length>=10",45000)
                             expect(page.locator('#goal')).to_have_value(task)
                             assert not execs
                             voice_box=page.locator('#aiVoiceToggle').bounding_box();back_box=page.locator('#backToWelcome').bounding_box()
@@ -596,14 +596,14 @@ with tempfile.TemporaryDirectory() as root:
                                 expect(page.locator(control)).to_be_visible();box=page.locator(control).bounding_box();assert box['y']>=0 and box['y']+box['height']<=500
                             page.set_viewport_size({'width':390,'height':844})
                             expect(page.locator('#aiVoiceToggle')).to_be_visible()
-                            hf_wait(page,"hfTracks.length>=12",45000)
+                            hf_wait(page,"hfTracks.length>=14",45000)
                             assert len(plans)==1 and not execs
                             expect(page.locator('#preview')).to_be_visible()
                             expect(page.locator('#outcome')).to_be_visible(timeout=15000)
                             expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=25000)
                         expect(page.locator('#guideShell')).to_be_hidden();expect(page.locator('#aiVoiceToggle')).to_be_visible()
-                        assert page.evaluate('hfTracks.length')==14 # permission preflight + language + two help + ten work turns
-                        assert len(uploads)==13 and len(plans)==1 and len(execs)==1,(len(uploads),len(plans),len(execs))
+                        assert page.evaluate('hfTracks.length')==16 # preflight + language + two switch turns + two help + ten work turns
+                        assert len(uploads)==15 and len(plans)==1 and len(execs)==1,(len(uploads),len(plans),len(execs))
                         assert plans[0]['goal']==task and plans[0]['intent_source']=='voice' and plans[0]['transcript_reviewed'] is True
                         assert all(v=='verified' for v in plans[0]['critical_review'].values())
                         saved=hf_server.store.get_run(execs[0]['run'])
@@ -885,6 +885,35 @@ with tempfile.TemporaryDirectory() as root:
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
                     page.close();print('PASS 390: one localized missing-topic question, separately read-back details added only after explicit confirmation; original task preserved',flush=True)
 
+                    # Pending manual permission result after navigation must be disposed.
+                    page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[]
+                    page.add_init_script(hf_vad+";const real=MediaDevices.prototype.getUserMedia;MediaDevices.prototype.getUserMedia=function(...args){return new Promise((resolve,reject)=>{window.releaseManual=()=>real.apply(this,args).then(resolve,reject)})};")
+                    page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.route(hf_base+'/api/voice/transcribe',lambda r:(uploads.append(r.request),r.abort()))
+                    with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-manual-privacy'}):
+                        page.goto(hf_base);page.locator('.hero-cta').click();page.locator('#goal').fill('Keep my draft')
+                        page.locator('#voiceTask').click()
+                        hf_wait(page,'typeof releaseManual==="function"')
+                        page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+                        page.evaluate('releaseManual()')
+                        hf_wait(page,'hfTracks.length===1&&hfTracks.every(t=>t.readyState==="ended")')
+                        expect(page.locator('#goal')).to_have_value('Keep my draft')
+                        assert not uploads and not errors
+                    page.close();print('PASS 390: late manual permission never records or transcribes after pagehide',flush=True)
+
+                    # Force continuous speech at the bounded recording ceiling.
+                    page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];speech=[]
+                    page.add_init_script(hf_vad+";const create=AudioContext.prototype.createAnalyser;AudioContext.prototype.createAnalyser=function(){const n=create.call(this);n.getFloatTimeDomainData=v=>v.fill(.1);return n};const nativeTimeout=window.setTimeout;window.setTimeout=(f,ms,...a)=>nativeTimeout(f,ms===12000?1200:ms,...a);")
+                    page.on('pageerror',lambda e:errors.append(str(e)))
+                    page.route(hf_base+'/api/voice/transcribe',lambda r:(uploads.append(r.request),r.abort()))
+                    page.route(hf_base+'/api/voice/guide',lambda r:(speech.append(r.request.post_data_json),r.fulfill(json={'audio':hf_audio,'mime':'audio/mpeg'})))
+                    with patch.dict(os.environ,{'SARVAM_API_KEY':'fake-cap'}):
+                        page.goto(hf_base);page.locator('#aiVoiceToggle').click()
+                        expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=15000)
+                        expect(page.locator('#voiceCompactStatus')).to_contain_text('Recording reached the time limit')
+                        assert [x['answer'] for x in speech]==['work_language_offer','work_recover_duration'] and not uploads and not errors
+                    page.close();print('PASS: continuous speech duration distinguished from silence; no partial upload',flush=True)
+
                     # Silence is not uploaded; exactly one bounded recovery,
                     # then safe stop if still no speech. No plan or save.
                     page=browser.new_page(viewport={'width':320,'height':500});speech=[];uploads=[];errors=[]
@@ -898,8 +927,14 @@ with tempfile.TemporaryDirectory() as root:
                         assert [x['answer'] for x in speech]==['work_language_offer','work_recover_language'] and not uploads and not errors
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
                         expect(page.locator('#voiceCompactStatus')).to_contain_text('No clear microphone speech was detected')
-                        page.locator('#introLang').select_option('te');page.locator('#aiVoiceToggle').click()
+                        # No language choice yet: retry must ask again, not silently adopt default English.
+                        page.locator('#aiVoiceToggle').click()
                         hf_wait(page,'hfTracks.length>=5',20000)
+                        expect(page.locator('#voiceCompactPrompt')).to_contain_text('English / తెలుగు / हिन्दी')
+                        assert not uploads
+                        page.locator('#aiVoiceToggle').click()
+                        page.locator('#introLang').select_option('te');page.locator('#aiVoiceToggle').click()
+                        hf_wait(page,'hfTracks.length>=7',20000)
                         assert speech[-1]['answer']=='work_welcome' and speech[-1]['language']=='te-IN' and not uploads
                         page.locator('#aiVoiceToggle').click();assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
                     page.close();print('PASS 320: silence sends no audio, one bounded recovery then stop; existing language menu provides explicit fallback without new control',flush=True)
@@ -979,7 +1014,7 @@ with tempfile.TemporaryDirectory() as root:
                     # but never accepts a negated or vague second confirmation.
                     page=browser.new_page(viewport={'width':390,'height':844});errors=[];uploads=[];execs=[];reads=[];speech=[]
                     page.add_init_script(hf_vad);page.on('pageerror',lambda e:errors.append(str(e)))
-                    approve_words=['approve and save option one','do not save option one']
+                    approve_words=['English','approve and save option one','do not save option one']
                     def normal_approve_stt(r):
                         uploads.append(r.request.post_data_json)
                         assert len(uploads)<=len(approve_words)
@@ -994,19 +1029,19 @@ with tempfile.TemporaryDirectory() as root:
                         page.locator('#typedConfirmed').check();page.locator('#plan').click();page.locator('#cards .option').first.click()
                         expect(page.locator('#preview')).to_be_visible();page.locator('#aiVoiceToggle').click()
                         expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=25000)
-                        assert len(uploads)==2 and not speech and not execs and not errors
+                        assert len(uploads)==3 and [x['answer'] for x in speech]==['work_language_offer'] and not execs and not errors
                         assert page.evaluate('hfTracks.every(t=>t.readyState==="ended")')
                         expect(page.locator('#outcome')).to_be_hidden()
                         expect(page.locator('#goal')).to_have_value(task)
-                        approve_words[:]=['approve and save option one','Prepare a new trip checklist','yes'];uploads.clear();speech.clear()
+                        approve_words[:]=['English','approve and save option one','Prepare a new trip checklist','yes'];uploads.clear();speech.clear()
                         page.locator('#aiVoiceToggle').click()
                         expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=25000)
-                        assert len(uploads)==3 and [x['answer'] for x in speech]==['work_recover_confirm'] and not execs and not errors
+                        assert len(uploads)==4 and [x['answer'] for x in speech]==['work_recover_confirm'] and not execs and not errors
                         expect(page.locator('#goal')).to_have_value(task)
-                        approve_words[:]=['సరే, అది కాసేపు ఆపు. Friday interview కోసం ఇంకో checklist కావాలి.'];uploads.clear();speech.clear()
+                        approve_words[:]=['తెలుగు','సరే, అది కాసేపు ఆపు. Friday interview కోసం ఇంకో checklist కావాలి.'];uploads.clear();speech.clear()
                         page.locator('#aiVoiceToggle').click()
                         expect(page.locator('#aiVoiceToggle')).to_have_attribute('aria-pressed','false',timeout=18000)
-                        assert len(uploads)==1 and not execs and not errors
+                        assert len(uploads)==2 and not execs and not errors
                         expect(page.locator('#goal')).to_have_value(task);expect(page.locator('#preview')).to_be_visible()
                     page.close();print('PASS 390: negated approval and unrelated new task never save or replace prior task; explicit restart pauses safely',flush=True)
 
