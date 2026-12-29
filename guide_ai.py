@@ -73,6 +73,8 @@ def ask(request,key,open_fn=urlopen):
     lang=request["language"]
     overview=requires_overview(request["question"])
     prompt=PROMPT+("""\nFor this first-time onboarding overview, kind MUST be help and field none. In a short answer describe ALL FIVE actual stages: user tells a postponed digital task; KARYA prepares draft choices; user reads/checks/reviews them; only explicit user approval/confirmation authorizes saving; then the local file/PDF can be saved/downloaded. Mention all five using ordinary words in the requested language, not vague productivity claims. Do not suggest automatic approval or save. Example meaning, not English output for native requests: Tell us your task. KARYA prepares draft choices. Review the draft, explicitly approve it, and then save or download the local file.""" if overview else "")
+    if lang=="te-IN":
+        prompt+="\nUse short, natural spoken Telugu sentences in Telugu script. Keep the user's exact names, dates, amounts and necessary technical terms; do not invent or change any fact. Ask only one missing relevant question at a time. Use clear sentence punctuation for speech."
     return structured_request(json.dumps(request,ensure_ascii=False),key,prompt,FORMAT,lambda data:parse_reply(data,lang,bool(request["context"]),overview),open_fn,max_tokens=350)
 
 def _b64(raw):return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")

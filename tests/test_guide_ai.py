@@ -35,6 +35,19 @@ class GuideAiTests(unittest.TestCase):
         sent=captured[0];self.assertEqual(sent["model"],"sarvam-105b");self.assertEqual(sent["max_tokens"],350)
         self.assertFalse(sent["stream"]);self.assertNotIn("tools",sent);self.assertEqual(json.loads(sent["messages"][1]["content"]),request)
         self.assertEqual(len(captured),1)
+    def test_telugu_guide_speech_prompt_is_localized_and_one_question_only(self):
+        request,_=guide_ai.validate_request(self.request(question="What detail is missing?",context="Prepare 5 slides on Dec 27, budget ₹600.",language="te-IN"))
+        answer={"kind":"clarify","message":"ప్రెజెంటేషన్ ఎవరికి చూపించాలి?","field":"audience"}
+        captured=[]
+        def fake_open(req,timeout):
+            captured.append(json.loads(req.data));return FakeResponse(json.dumps(envelope(answer),ensure_ascii=False).encode())
+        self.assertEqual(guide_ai.ask(request,"fake",fake_open),answer)
+        self.assertEqual(len(captured),1)
+        prompt=captured[0]["messages"][0]["content"]
+        self.assertIn("short, natural spoken Telugu sentences in Telugu script",prompt)
+        self.assertIn("Ask only one missing relevant question at a time",prompt)
+        self.assertEqual(json.loads(captured[0]["messages"][1]["content"]),request)
+
     def test_advice_response_only_native_and_guard(self):
         for lang,msg in (("en-IN","KARYA prepares local drafts."),("te-IN","కార్య డ్రాఫ్టులను తయారు చేస్తుంది."),("hi-IN","कार्य मसौदे तैयार करता है।")):
             row={"kind":"help","message":msg,"field":"none"}
