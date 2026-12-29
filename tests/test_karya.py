@@ -808,6 +808,44 @@ class HTTPTests(unittest.TestCase):
         for answer in GUIDE_ANSWERS:
             for lang in ("en-IN","te-IN","hi-IN"):
                 self.assertTrue(0<len(guide_text(answer,lang))<=350)
+    def test_selected_conversation_language_only_changes_signed_readback(self):
+        import guide_ai,voice
+        wav=b"RIFF"+bytes(4)+b"WAVE"+bytes(36)
+        body={"audio":base64.b64encode(wav).decode(),"mime":"audio/wav","language":"unknown","consent":True}
+        transcript="Maa college presentation Dec 27, 3 students, budget ₹600."
+        detection={"transcript":transcript,"language":"en-IN","reply_language":"en-IN","words":[]}
+        audio={"audio":base64.b64encode(b"ID3"+bytes(32)).decode(),"mime":"audio/mpeg"}
+        with patch.dict("os.environ",{"SARVAM_API_KEY":"fake","KARYA_MAX_VOICE_CALLS_PER_DAY":"12","KARYA_MAX_CALLS_PER_DAY":"30"}),patch("server.voice.transcribe",return_value=detection) as stt,patch("server.voice.synthesize",side_effect=lambda text,lang,key:{**audio,"text":text}) as tts:
+            for invalid in ({"guide_reply_language":"te-IN"},{"guide_readback":False,"guide_reply_language":"te-IN"},
+                            {"guide_readback":True,"guide_reply_language":"unknown"},{"guide_readback":True,"guide_reply_language":None},{"guide_readback":True,"guide_reply_language":["te-IN"]}):
+                with self.subTest(invalid=invalid),self.assertRaises(HTTPError) as error:
+                    self.post("/api/voice/transcribe",{**body,**invalid})
+                self.assertEqual(error.exception.code,400)
+            stt.assert_not_called();tts.assert_not_called()
+            with self.s.store.connect() as c:self.assertEqual(c.execute("SELECT count(*) FROM calls").fetchone()[0],0)
+            ordinary=self.post("/api/voice/transcribe",body)
+            self.assertEqual(ordinary,detection)
+            captured=self.post("/api/voice/transcribe",{**body,"guide_readback":True,"guide_reply_language":"te-IN"})
+            for field,value in detection.items():self.assertEqual(captured[field],value)
+            self.assertEqual(captured["guide_readback_language"],"te-IN")
+            message=captured["guide_readback_message"];token=captured["guide_readback_token"]
+            self.assertEqual(message,transcript+" "+voice.WORK_READBACK_PROMPTS["te-IN"])
+            self.assertEqual(guide_ai.verify_token(token,"te-IN","private"),message)
+            self.assertEqual(stt.call_count,2)
+            expired=guide_ai.issue_token(message,"te-IN","private",now=0)
+            for wrong in ({"token":token,"language":"en-IN","consent":True},{"token":expired,"language":"te-IN","consent":True},{"token":token+"x","language":"te-IN","consent":True},{"token":token,"language":"te-IN","consent":False}):
+                with self.assertRaises(HTTPError):self.post("/api/guide/speak",wrong)
+            tts.assert_not_called()
+            result=self.post("/api/guide/speak",{"token":token,"language":"te-IN","consent":True})
+            self.assertEqual(result["text"],message)
+            tts.assert_called_once_with(message,"te-IN","fake")
+            # A long exact transcript remains visible but no speech-token is issued.
+            long={**detection,"transcript":"x"*350};stt.return_value=long
+            fallback=self.post("/api/voice/transcribe",{**body,"guide_readback":True,"guide_reply_language":"te-IN"})
+            self.assertEqual(fallback,long);self.assertEqual(stt.call_count,3)
+            self.assertEqual(tts.call_count,1)
+            with self.s.store.connect() as c:self.assertEqual(c.execute("SELECT count(*) FROM runs").fetchone()[0],0)
+
     def test_voice_work_readback_scope_and_selected_review(self):
         import guide_ai,voice
         from unittest.mock import patch
@@ -1036,8 +1074,54 @@ class VoiceTests(unittest.TestCase):
                     self.assertEqual(req.full_url,"https://api.sarvam.ai/text-to-speech")
                     self.assertEqual(body["model"],"bulbul:v3");self.assertEqual(body["speaker"],"shubh")
                     self.assertEqual(body["language_code"],lang);self.assertIn(phrase,body["text"])
+                    self.assertEqual(body["pace"],0.9 if lang=="te-IN" else 1.0)
+                    self.assertEqual(body["output_audio_codec"],"mp3");self.assertEqual(body["speech_sample_rate"],24000)
                     return MockResponse()
                 self.assertEqual(speak(run,lang,"fake",opener)["audio"],encoded)
+    def test_fixed_native_speech_prompts_and_exact_readback_payload(self):
+        import voice,re
+        from io import BytesIO
+        ids=("work_language_offer","work_welcome","more_details","work_recover_language","work_recover_intake","work_recover_confirm","work_recover_action")
+        for answer in ids:
+            self.assertIn(answer,voice.GUIDE_ANSWERS)
+            for lang in ("en-IN","te-IN","hi-IN"):
+                content=voice.guide_text(answer,lang)
+                self.assertLessEqual(len(content),voice.MAX_SPEECH)
+                if lang=="te-IN":self.assertRegex(content,r"[\u0c00-\u0c7f]")
+                if lang=="hi-IN":self.assertRegex(content,r"[\u0900-\u097f]")
+        for phrase in ("తెలుగు","హిందీ","ఇంగ్లీషు"):self.assertIn(phrase,voice.guide_text("work_language_offer","te-IN"))
+        self.assertNotIn("use these words as my task",voice.guide_text("work_recover_intake","en-IN"))
+        self.assertNotIn("ఇదే నా పని",voice.guide_text("work_recover_intake","te-IN"))
+        self.assertNotIn("इन शब्दों को मेरा काम बनाएं",voice.guide_text("work_recover_intake","hi-IN"))
+        for phrase in ("ఫలితం తయారు చేయండి","వివరాలు చూశాను ఫలితం తయారు చేయండి"):
+            self.assertIn(phrase,voice.guide_text("work_confirm","te-IN"))
+        for phrase in ("ఇదే నా పని","ఈ ప్రశ్న అడగండి"):self.assertIn(phrase,voice.WORK_READBACK_PROMPTS["te-IN"])
+        for command in ("పిడిఎఫ్ సేవ్ చేయండి","డాక్యుమెంట్ డౌన్‌లోడ్ చేయండి","టెక్స్ట్ కాపీ చేయండి","ప్రింట్ పిడిఎఫ్","పిడిఎఫ్ డౌన్‌లోడ్ నిర్ధారించండి","డాక్యుమెంట్ డౌన్‌లోడ్ నిర్ధారించండి","టెక్స్ట్ కాపీ నిర్ధారించండి","ప్రింట్ పిడిఎఫ్ నిర్ధారించండి"):
+            self.assertIn(command,voice.WORK_EXPORT_PROMPTS["te-IN"])
+        self.assertLessEqual(len(voice.WORK_EXPORT_PROMPTS["te-IN"]),350)
+        transcript="Maa college presentation, 3 students, Dec 27 10:00 AM, ₹600."
+        exact=voice.work_task_readback(transcript,"te-IN")
+        self.assertTrue(exact.startswith(transcript+" "))
+        encoded=base64.b64encode(b"ID3"+bytes(32)).decode()
+        calls=[]
+        def fake(req,timeout):
+            captured=json.loads(req.data);calls.append(captured)
+            return BytesIO(json.dumps({"audios":[encoded]}).encode())
+        # ROMAN-looking user speech must not be silently rewritten or
+        # transliterated by TTS; only fixed extra narration is native script.
+        self.assertEqual(voice.synthesize(exact,"te-IN","fake",fake)["text"],exact)
+        self.assertEqual(calls[-1]["text"],exact);self.assertEqual(calls[-1]["pace"],0.9)
+        for lang in ("en-IN","te-IN","hi-IN"):
+            text=voice.guide_text("work_language_offer",lang)
+            result=voice.speak_guide("work_language_offer",lang,"fake",fake)
+            self.assertEqual(result["text"],text);self.assertEqual(calls[-1]["text"],text)
+            self.assertEqual(calls[-1]["language_code"],lang)
+            self.assertEqual(calls[-1]["pace"],0.9 if lang=="te-IN" else 1.0)
+        before=len(calls)
+        for lang in ("unknown","xx",None,["te-IN"]):
+            with self.assertRaises(ValueError):voice.synthesize("Synthetic text",lang,"fake",fake)
+        self.assertEqual(len(calls),before)
+
     def test_invalid_recording_no_call(self):
         from voice import decode_recording
         for payload in ({},{**self.recording(),"audio":"not a valid recording"},{**self.recording(),"language":"xx"}):
