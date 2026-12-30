@@ -4,7 +4,8 @@ import re
 from pathlib import Path
 import unittest
 from unittest.mock import patch
-from presentation_contract import student_presentation_contract, student_presentation_issues, student_presentation_prompt
+from presentation_contract import (student_presentation_contract, student_presentation_issues,
+                                   student_presentation_prompt,student_presentation_pair_distinct,_presentation_row_key)
 from sarvam import plan, SarvamError, _WELCOME_GOALS, PLAN_FORMAT
 
 GOALS=(
@@ -126,13 +127,61 @@ class StudentPresentation(unittest.TestCase):
                 self.assertIn("do not invent an end time",prompt)
                 self.assertEqual(req.call_args.args[3]["json_schema"]["schema"]["properties"]["candidates"]["items"]["properties"]["tool"]["enum"],["markdown"])
                 parser=req.call_args.args[4]
-                self.assertEqual(len(parser(response(content,content+"\nExtra useful note."))),2)
+                with self.assertRaises(SarvamError) as duplicate:
+                    parser(response(content,content+"\nExtra useful note."))
+                self.assertEqual(duplicate.exception.diagnostics["category"],"format_contract")
+                self.assertEqual(duplicate.exception.diagnostics["presentation_pair_issue"],"duplicate_outline_roles")
+                changes={
+                    "en-IN":("Explain the problem and its purpose.","Start with a concrete audience question about the problem."),
+                    "te-IN":("సమస్యను వివరించండి.","సమస్యకు ఒక ఉదాహరణను ముందుగా చూపించండి."),
+                    "hi-IN":("समस्या का परिचय दें।","समस्या का एक उपयोगी उदाहरण पहले दिखाएँ।"),
+                }
+                original,replacement=changes[lang]
+                distinct=content.replace(original,replacement,1)
+                self.assertNotEqual(distinct,content)
+                self.assertEqual(len(parser(response(content,distinct))),2)
                 for i in (0,1):
                     bad=content.replace("5.","4.",1)
                     with self.assertRaises(SarvamError) as error:
                         parser(response(bad,content) if i==0 else response(content,bad))
                     self.assertEqual(error.exception.diagnostics["category"],"format_contract")
                     self.assertIn("slide_outline",error.exception.diagnostics["presentation_issues"][0]["issues"])
+    def test_duplicate_core_ignores_title_context_and_cosmetic_changes(self):
+        # Equivalent synthetic rows to the observed hosted title-only pair.
+        # Two individually complete alternatives are not diverse merely
+        # because their names or ancillary sections have changed.
+        first=EN.replace("College project presentation","Solar energy presentation draft",1)
+        title_only=first.replace("Solar energy presentation draft","Solar energy team prep brief",1)
+        self.assertEqual(student_presentation_issues(first,SPEC),[])
+        self.assertEqual(student_presentation_issues(title_only,SPEC),[])
+        self.assertFalse(student_presentation_pair_distinct([first,title_only]))
+        cosmetic=title_only.replace("Context:","Reviewed context:").replace("Verify facts and references.","Review all references and facts.").replace("Open the outline and write the title of slide 1.","Draft the first slide title now.")
+        cosmetic=cosmetic.replace("Explain the problem and its purpose.","  EXPLAIN the problem and its purpose!")
+        self.assertFalse(student_presentation_pair_distinct([first,cosmetic]))
+        self.assertEqual(_presentation_row_key("Solar-panel: **Review**."),_presentation_row_key("SOLAR PANEL review!"))
+        # Native vowel/combining marks must not be stripped as punctuation.
+        self.assertNotEqual(_presentation_row_key("కలం"),_presentation_row_key("కాలం"))
+        self.assertNotEqual(_presentation_row_key("C++ versus Java"),_presentation_row_key("C versus Java"))
+        distinct_outline=title_only.replace("Explain the problem and its purpose.","Begin with a worked example and ask what problem it solves.")
+        distinct_roles=title_only.replace("Student A writes the introduction and checks the topic.","Student A prepares audience questions and organizes opening examples.")
+        for alternate in (distinct_outline,distinct_roles):
+            with self.subTest(alternate=alternate[:50]):
+                self.assertEqual(student_presentation_issues(alternate,SPEC),[])
+                self.assertTrue(student_presentation_pair_distinct([first,alternate]))
+        # No speculative semantic comparison: related but differently
+        # developed approaches pass; a third repeated option is rejected.
+        self.assertTrue(student_presentation_pair_distinct([first,distinct_outline,distinct_roles]))
+        self.assertFalse(student_presentation_pair_distinct([first,distinct_outline,title_only]))
+        with patch("sarvam.structured_request") as req:
+            plan(GOALS[0],"mock",output_language="en-IN")
+            prompt=req.call_args.args[2]
+            self.assertIn("substantively distinct in their slide-outline or team-responsibility rows",prompt)
+            self.assertIn("do not fabricate differences",prompt)
+            parser=req.call_args.args[4]
+            with self.assertRaises(SarvamError) as error:parser(response(first,title_only))
+            self.assertEqual(error.exception.diagnostics,{"category":"format_contract","presentation_pair_issue":"duplicate_outline_roles"})
+            self.assertEqual(len(parser(response(first,distinct_outline))),2)
+
     def test_existing_historical_valid_student_capture(self):
         data=json.loads((Path(__file__).parent/"fixtures/welcome_five_live_dec28.json").read_text())
         rows=data["outputs"]["0"]
@@ -170,7 +219,12 @@ class StudentPresentation(unittest.TestCase):
             self.assertIn(issue,student_presentation_issues(bad,SPEC))
         with patch("sarvam.structured_request") as req:
             plan(GOALS[5],"dummy",output_language="auto")
-            self.assertEqual(len(req.call_args.args[4](response(TE,alternate))),2)
+            parser=req.call_args.args[4]
+            with self.assertRaises(SarvamError) as duplicate:
+                parser(response(TE,alternate))
+            self.assertEqual(duplicate.exception.diagnostics["presentation_pair_issue"],"duplicate_outline_roles")
+            distinct=alternate.replace("సమస్యను వివరించండి.","సమస్యకు ఒక ఉదాహరణను ముందుగా చూపించండి.",1)
+            self.assertEqual(len(parser(response(TE,distinct))),2)
     def test_numbered_nested_headings_still_require_every_row(self):
         slide_rows,tail=EN.split("## Team roles\n",1)
         role_rows,end=tail.split("## Final checklist\n",1)
